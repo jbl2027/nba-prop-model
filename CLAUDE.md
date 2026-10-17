@@ -107,7 +107,8 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   It needs the full browser header set in `nbaprops/http.py` (User-Agent and Referer required).
   Locally (home PC) it passes → used by the backfill gate. In the cloud it is probed once per run
   (`quality.cdn_available()`); on 403 it is disabled for that run and flagged games stay flagged.
-  If the Actions smoke test shows 403, cdn.nba.com is dropped from the daily pipeline entirely
+  Confirmed 403 from GitHub Actions (daily pipeline dry run, 2026-10-17): in the daily pipeline it is
+  effectively dropped (gate flags instead of fixing); only the local backfill uses it. Never re-enable it there
   (no code path depends on it). Never a primary source; never used for schedules or odds.
 - **Official injury report PDFs** (2021-22+, ak-static.cms.nba.com, parsed with pdfplumber;
   `nbaprops/sources/injury_report.py`). Store PARSED rows with report timestamps, not PDFs. For backfill
