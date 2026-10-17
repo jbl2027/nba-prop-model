@@ -129,5 +129,6 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   → `python -m scripts.build_crosswalk` → `python -m scripts.backfill_build --seasons S`
   → `python -m scripts.spot_check_bref --season S` → `python -m scripts.load_supabase --seasons S`
   → `python -m scripts.verify_load` (Supabase counts == local; DB size)
+- Structural baseline + MAE report: `python -m scripts.run_baseline` → `reports/m2_structural_baseline.md`
 - Schema: `sql/001_backfill_schema.sql` (apply once in the Supabase SQL editor; the service key can't run DDL)
 - Prefix Python commands with `PYTHONIOENCODING=utf-8` in Git Bash (player names break cp1252).
