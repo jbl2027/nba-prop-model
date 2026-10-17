@@ -20,7 +20,8 @@ def _cfg() -> tuple[str, dict]:
         load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
     except ImportError:
         pass
-    url, key = os.environ["SUPABASE_URL"].rstrip("/"), os.environ["SUPABASE_SERVICE_KEY"]
+    # strip: pasted secrets often carry a trailing newline, which requests rejects in a header
+    url, key = os.environ["SUPABASE_URL"].strip().rstrip("/"), os.environ["SUPABASE_SERVICE_KEY"].strip()
     return url, {"apikey": key, "Authorization": f"Bearer {key}", "Content-Type": "application/json"}
 
 
