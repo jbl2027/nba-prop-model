@@ -7,6 +7,7 @@ from nbaprops import structural as st
 
 COMP = ["fg2m", "fg2a", "fg3m", "fg3a", "ftm", "fta", "oreb", "dreb", "ast", "stl", "blk", "tov", "pf"]
 KMIN = {c: 10.0 for c in st.COUNTS}
+RMIN = {b: 12.0 for b in st.DRAFT_BUCKETS}
 
 
 def synth(n_dates=60, n_players=12, seed=0):
@@ -16,7 +17,7 @@ def synth(n_dates=60, n_players=12, seed=0):
     for i, d in enumerate(dates):
         season = "2023-24" if i < n_dates // 2 else "2024-25"
         gid = f"g{i}"
-        games.append({"game_id": gid, "season": season, "season_type": "regular", "game_date": d.strftime("%Y-%m-%d"),
+        games.append({"game_id": gid, "season": season, "season_type": "regular", "home": "AAA", "away": "BBB", "game_date": d.strftime("%Y-%m-%d"),
                       "tip_utc": (d + pd.Timedelta(hours=23)).tz_localize("UTC")})
         for p in range(n_players):
             dnp = rng.random() < 0.15
@@ -27,7 +28,9 @@ def synth(n_dates=60, n_players=12, seed=0):
                 row[c] = np.nan if dnp else float(rng.integers(0, 8))
             row["pts"] = np.nan if dnp else 2 * row["fg2m"] + 3 * row["fg3m"] + row["ftm"]
             pgs.append(row)
-    players = pd.DataFrame({"nba_player_id": range(1, n_players + 1), "position": ["G", "F", "C"] * (n_players // 3)})
+    players = pd.DataFrame({"nba_player_id": range(1, n_players + 1), "espn_player_id": [str(100 + p) for p in range(n_players)],
+                            "position": ["G", "F", "C"] * (n_players // 3),
+                            "draft_year": 2020, "draft_round": 1, "draft_number": 5})
     pg = pd.DataFrame(pgs)
     pg["nba_player_id"] = pg["nba_player_id"].astype("Int64")
     return pg, pd.DataFrame(games), players
@@ -35,7 +38,7 @@ def synth(n_dates=60, n_players=12, seed=0):
 
 def run(pg, games, players):
     df = st.prepare(pg, games, players)
-    proj = st.project(df, KMIN).set_index(["game_id", "player_key"]).sort_index()
+    proj = st.project(df, KMIN, RMIN).set_index(["game_id", "player_key"]).sort_index()
     naive = st.naive_baselines(df).set_index(["game_id", "player_key"]).sort_index()
     return proj, naive
 
@@ -62,11 +65,11 @@ def test_shrinkage_formula_by_hand():
 def test_season_pull_toward_prior():
     pg, games, players = synth()
     df = st.prepare(pg, games, players)
-    proj = st.project(df, KMIN)
+    proj = st.project(df, KMIN, RMIN)
     no_pull = st.SEASON_PULL
     try:
         st.SEASON_PULL = 0.0
-        proj0 = st.project(df, KMIN)
+        proj0 = st.project(df, KMIN, RMIN)
     finally:
         st.SEASON_PULL = no_pull
     first_new = proj["season"].eq("2024-25") & ~proj.duplicated(["player_key", "season"])
@@ -102,3 +105,51 @@ def test_perturb_future_leaves_past_unchanged(cut):
     # sanity: the perturbation did reach later projections
     later = base_proj.index.get_level_values(0).isin(games.loc[games["game_date"] > cut_date, "game_id"])
     assert not np.allclose(base_proj.loc[later, "proj_pts"], proj.loc[base_proj.index[later], "proj_pts"])
+
+
+def test_team_change_rule_and_confidence():
+    pg, games, players = synth(n_dates=40, n_players=3)
+    games["season"] = "2024-25"
+    pg["did_not_play"], pg["min"] = False, 30.0
+    later = pg["game_id"].isin([f"g{i}" for i in range(20, 40)]) & (pg["nba_player_id"] == 1)
+    pg.loc[later, "team"] = "BBB"                       # player 1 is traded after 20 games
+    df = st.prepare(pg, games, players)
+    on = st.project(df, KMIN, RMIN).set_index(["game_id", "player_key"])
+    off = st.project(df, KMIN, RMIN, team_change_rule=False).set_index(["game_id", "player_key"])
+    r = on.loc[("g20", "1")]
+    assert r["team_changer"] and r["tc_games"] == 0 and r["prev_team"] == "AAA"
+    assert r["confidence"] == "low" and "team change" in r["confidence_reason"]
+    assert on.loc[("g25", "1"), "confidence"] == "medium"          # games 6-15 with the new team
+    assert not on.loc[("g35", "1"), "team_changer"]                 # rule ends after 15 games
+    assert on.loc[("g19", "1"), "confidence"] == "normal"
+    assert on.loc[("g20", "1"), "proj_ast"] != off.loc[("g20", "1"), "proj_ast"]   # halved padding
+    assert on.loc[("g1", "1"), "confidence"] == "low"               # < 10 career games
+
+
+def test_return_from_absence_and_rookie_prior():
+    pg, games, players = synth(n_dates=40, n_players=3)
+    games["season"] = "2024-25"
+    pg["did_not_play"], pg["min"] = False, 30.0
+    gone = pg["game_id"].isin([f"g{i}" for i in range(15, 27)]) & (pg["nba_player_id"] == 2)
+    pg.loc[gone, "did_not_play"] = True                 # player 2 misses 12 games
+    df = st.prepare(pg, games, players)
+    p = st.project(df, KMIN, {**RMIN, "lottery": 25.0}).set_index(["game_id", "player_key"])
+    assert p.loc[("g27", "2"), "games_missed"] == 12
+    assert [p.loc[(f"g{i}", "2"), "games_since_return"] for i in (27, 28, 29, 30)] == [0, 1, 2, 3]
+    assert p.loc[("g29", "2"), "confidence"] == "low" and p.loc[("g30", "2"), "confidence"] == "normal"
+    assert p.loc[("g0", "1"), "proj_min"] == 25.0       # no history: draft-bucket minutes prior (pick 5)
+
+
+def test_offseason_minutes_carryover():
+    pg, games, players = synth(n_dates=40, n_players=3)
+    pg["did_not_play"] = False
+    pg["min"] = 30.0
+    pg.loc[pg["game_id"].isin(["g17", "g18", "g19"]), "min"] = 5.0   # end-of-season rest games
+    df = st.prepare(pg, games, players)
+    p = st.project(df, KMIN, RMIN).set_index(["game_id", "player_key"])
+    first = p.loc[("g20", "1"), "proj_min"]          # season 2024-25 starts at g20
+    assert p.loc[("g20", "1"), "season"] == "2024-25"
+    mins = np.array([30.0] * 17 + [5.0] * 3)
+    w = 0.5 ** (np.arange(19, -1, -1) / st.MIN_CARRY_HALF_LIFE)
+    assert first == pytest.approx(st.MIN_CARRY_SCALE * (w * mins).sum() / w.sum())
+    assert p.loc[("g19", "1"), "proj_min"] < 20      # in season, the 2-game memory follows the rest games

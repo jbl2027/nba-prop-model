@@ -6,11 +6,13 @@ Graded set: player-games with minutes ≥ 1 that passed the data quality gate an
 at least one earlier game that season (so all three baselines exist). Buckets: all, and structural
 projected minutes ≥ 24. 2021-22 and 2022-23 are tuning seasons (2021-22 also starts cold: no 2020-21
 history); 2023-24, 2024-25 and 2025-26 are one-shot tests, reported separately.
-Writes data/processed/baseline/projections.parquet and reports/m2_structural_baseline.md.
+Writes data/processed/baseline/projections.parquet and reports/m2_structural_baseline.md,
+and the fitted inputs (padding in minutes, rookie minutes prior) to reference/structural_params.json.
 """
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 from pathlib import Path
 
@@ -23,6 +25,8 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "data" / "processed"
 SEASONS = ["2021-22", "2022-23", "2023-24", "2024-25", "2025-26"]
 TUNING = ["2021-22", "2022-23"]
+ROOKIE_SEASONS = ["2021-22", "2022-23", "2023-24", "2024-25"]   # user: rookie minutes prior fitted on 2021-25
+PARAMS = ROOT / "reference" / "structural_params.json"           # frozen inputs for the daily pipeline
 LABEL = {"min": "MIN", "pts": "PTS", "reb": "REB", "ast": "AST", "fg3m": "3PM", "stl": "STL", "blk": "BLK",
          "tov": "TOV", "pra": "PRA", "pr": "P+R", "pa": "P+A", "ra": "R+A"}
 TARGETS = {"pts": 4.45, "reb": 1.84, "ast": 1.30, "fg3m": 0.84, "min": 4.6}  # spec §7, all games
@@ -91,7 +95,11 @@ def main() -> None:
     opp = st.opportunity_rates(tg[tg["game_id"].isin(tune["game_id"])], tune)
     kmin = st.padding_minutes(opp)
     log.info("opportunities per player-minute: %s", {k: round(v, 3) for k, v in opp.items()})
-    proj = st.project(df, kmin)
+    rookie_min = st.fit_rookie_minutes(df, ROOKIE_SEASONS)
+    log.info("rookie minutes prior: %s", {k: round(v, 1) for k, v in rookie_min.items()})
+    PARAMS.write_text(json.dumps({"opportunity_rates": opp, "padding_minutes": kmin, "rookie_minutes": rookie_min,
+                                  "opportunity_seasons": TUNING, "rookie_seasons": ROOKIE_SEASONS}, indent=2))
+    proj = st.project(df, kmin, rookie_min)
     naive = st.naive_baselines(df)
     g = graded(proj, naive, df)
     played = df[df["played"] & (df["min"] >= 1)].groupby("season").size()

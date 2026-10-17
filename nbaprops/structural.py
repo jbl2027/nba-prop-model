@@ -1,5 +1,5 @@
 """Structural baseline ("DARKO-lite", spec §1, §5, §7 baseline c): padded, decayed per-minute component
-rates × decayed minutes. No ML, no context adjustments.
+rates × decayed minutes. No ML, no context adjustments. Same code for backtests and the daily pipeline.
 
     rate_c = (Σ w_g·x_g + k_c·prior_c) / (Σ w_g·n_g + k_c),   w_g = 0.5^(games_ago / h_c)
 
@@ -8,15 +8,23 @@ rates × decayed minutes. No ML, no context adjustments.
   them to minutes using league opportunities per player-minute from the tuning seasons.
 - Makes use padded percentages (n_g = attempts): FG2M = FG2A·FG2%, FG3M = FG3A·FG3%, FTM = FTA·FT%.
   Points = 2·FG2M + 3·FG3M + FTM; combos are sums of projected components.
-- Minutes = decayed mean of minutes played (h = 2 games, no padding); players with no history get the
-  trailing mean minutes of debut appearances.
-- History = games played (min > 0) whose team-game passed the data quality gate (dq_flag false).
-  The most recent game has games_ago = 0. Only games on earlier dates are used (point-in-time:
-  asof_ts = tip − 60 min, and nobody plays twice in a day).
+- Minutes = decayed mean of minutes played (h = 2 games, no padding). Players with no history get the
+  minutes prior of their draft bucket (lottery / first / second / undrafted), fitted on 2021-25 rookies'
+  first 10 games (`fit_rookie_minutes`).
+- History = regular/play-in/playoff games played (min > 0) whose team-game passed the data quality
+  gate. Only games on earlier dates are used (asof_ts = tip − 60 min; nobody plays twice a day).
 - prior_c = position-group (G/F/C) pooled rate over the trailing 365 days before the game date.
-- New season: carried-over sums are multiplied by (1 − SEASON_PULL), an extra pull toward the prior (§1.5).
-Not yet included (registry challengers later): team-changer learning rate (§1.3), rookie draft prior
-(§1.4), role-change detector (§5.3), pace/opponent/context (§4).
+- Season carryover (§1.5): at a player's first game of a new season, carried-over sums are multiplied
+  by (1 − SEASON_PULL), an extra pull toward the prior. Minutes restart from a long-memory
+  average (MIN_CARRY_*, h = 20 games, × 0.95), not the last 2-3 games of the previous season.
+- Team changers (§1.3): for the first TEAM_CHANGE_GAMES games with a new team (team of the row vs team
+  of the last game played, so offseason moves count once the row carries the current roster team),
+  every k_c is halved and every h_c multiplied by 0.7.
+- Confidence: low = no-history/rookie (< 10 career games), team-changer in first 5 games, or within
+  3 games of returning from a 10+ team-game absence; medium = fewer than 5 games this season
+  (carryover-dominated) or team-changer games 6-15; otherwise normal.
+Not yet included (registry challengers): rookie draft/age/height regression for rates (§1.4),
+role-change detector (§5.3), pace/opponent/context (§4).
 """
 from __future__ import annotations
 
@@ -25,9 +33,21 @@ import pandas as pd
 
 SEASON_GAMES = 82
 SEASON_PULL = 0.25           # [SP] spec §1.5
+TEAM_CHANGE_GAMES = 15       # [SP] spec §1.3
+TEAM_CHANGE_K = 0.5
+TEAM_CHANGE_H = 0.7
 ASOF_OFFSET = pd.Timedelta(minutes=60)
 PRIOR_WINDOW = pd.Timedelta(days=365)
-MIN_HALF_LIFE = 2.0          # DARKO minutes half-life (games)
+MIN_HALF_LIFE = 2.0          # DARKO minutes half-life (games), in season
+# Offseason minutes carryover (tuned on 2022-23 opening games, scripts/backtest_cold_start.py): the in-season
+# 2-game memory would carry end-of-season / playoff minutes into opening night, so at a new season the
+# minutes estimate restarts from a long-memory (h = 20 games) average, scaled for early-season
+# rotations. In-season dynamics (h = 2) are unchanged.
+MIN_CARRY_HALF_LIFE = 20.0
+MIN_CARRY_REGULAR_ONLY = False      # playoff minutes included: better on 2022-23
+MIN_CARRY_SCALE = 0.95
+HISTORY_TYPES = ("regular", "playin", "playoffs")
+ABSENCE_GAMES = 10           # spec §2.4: return-from-injury when 10+ games missed
 
 # component: (padding k, opportunity unit, half-life in games). Spec §1 defaults; DARKO half-lives.
 COUNTS = {
@@ -49,6 +69,7 @@ PCTS = {
 }
 STATS = ["min", "pts", "reb", "ast", "fg3m", "stl", "blk", "tov", "pra", "pr", "pa", "ra"]
 POS_GROUP = {"G": "G", "PG": "G", "SG": "G", "F": "F", "SF": "F", "PF": "F", "C": "C"}
+DRAFT_BUCKETS = ("lottery", "first", "second", "undrafted", "unknown")
 
 
 def add_combos(df: pd.DataFrame, prefix: str = "") -> pd.DataFrame:
@@ -61,16 +82,57 @@ def add_combos(df: pd.DataFrame, prefix: str = "") -> pd.DataFrame:
     return df
 
 
+def player_key(nba_player_id: pd.Series, espn_player_id: pd.Series) -> pd.Series:
+    """nba_player_id when mapped through the crosswalk, else 'e:<espn id>' (new players in the cloud)."""
+    nba = pd.Series(nba_player_id).astype("Int64").astype("string")
+    return nba.where(nba.notna(), "e:" + pd.Series(espn_player_id).astype(str)).astype(str)
+
+
+def draft_bucket(bios: pd.DataFrame) -> pd.Series:
+    rnd, num = bios["draft_round"], bios["draft_number"]
+    return pd.Series(np.select([(rnd == 1) & (num <= 14), rnd == 1, rnd == 2], ["lottery", "first", "second"],
+                               "undrafted"), index=bios.index)
+
+
+def bio_frame(players: pd.DataFrame) -> pd.DataFrame:
+    """player_key, pos_group, draft_bucket from player bios (players table and/or ESPN-only bios)."""
+    b = players.copy()
+    if "player_key" not in b:
+        b["player_key"] = player_key(b["nba_player_id"], b.get("espn_player_id"))
+    b["pos_group"] = b["position"].map(POS_GROUP)
+    b["draft_bucket"] = draft_bucket(b)
+    return b.drop_duplicates("player_key")[["player_key", "pos_group", "draft_bucket", "draft_year"]]
+
+
+def team_game_numbers(games: pd.DataFrame) -> pd.DataFrame:
+    """(game_id, team) -> team_game_no: the team's game count within the season, in tip order."""
+    tg = pd.concat([games[["game_id", "season", "tip_utc", "home"]].rename(columns={"home": "team"}),
+                    games[["game_id", "season", "tip_utc", "away"]].rename(columns={"away": "team"})])
+    tg = tg.sort_values("tip_utc")
+    tg["team_game_no"] = tg.groupby(["season", "team"]).cumcount()
+    return tg[["game_id", "team", "team_game_no"]]
+
+
 def prepare(player_games: pd.DataFrame, games: pd.DataFrame, players: pd.DataFrame) -> pd.DataFrame:
-    """One row per (game, player) with game timing, position group and the played/history flag."""
+    """One row per (game, player) with timing, bio, team game number and the played/history flag.
+
+    Rows with is_target=True (live projections) carry the player's current team and no stats.
+    """
     g = games[["game_id", "season", "season_type", "game_date", "tip_utc"]]
     df = player_games.merge(g, on="game_id", how="inner")
-    df["player_key"] = np.where(df["nba_player_id"].notna(), df["nba_player_id"].astype("string"),
-                                "e:" + df["espn_player_id"].astype(str))
-    pos = dict(zip(players["nba_player_id"].astype("string"), players["position"].map(POS_GROUP)))
-    df["pos_group"] = df["player_key"].map(pos).fillna("F")
+    if "is_target" not in df:
+        df["is_target"] = False
+    df["is_target"] = df["is_target"].fillna(False).astype(bool)
+    df = df[df["season_type"].isin(HISTORY_TYPES) | df["is_target"]].copy()
+    df["player_key"] = player_key(df["nba_player_id"], df["espn_player_id"])
+    bios = bio_frame(players)
+    df = df.merge(bios, on="player_key", how="left")
+    df["pos_group"] = df["pos_group"].fillna("F")
+    df["draft_bucket"] = df["draft_bucket"].fillna("unknown")
+    df = df.merge(team_game_numbers(games), on=["game_id", "team"], how="left")
     df["game_date"] = pd.to_datetime(df["game_date"])
-    df["played"] = ~df["did_not_play"] & (df["min"].fillna(0) > 0) & ~df["dq_flag"]
+    df["played"] = (~df["did_not_play"].fillna(True).astype(bool) & (df["min"].fillna(0) > 0)
+                    & ~df["dq_flag"].fillna(False).astype(bool) & ~df["is_target"])
     cols = list(COUNTS) + ["min", "fg2m", "fg3m", "ftm", "pts"]
     df[cols] = df[cols].fillna(0.0)
     return df.sort_values(["tip_utc", "game_id", "player_key"]).reset_index(drop=True)
@@ -99,6 +161,26 @@ def padding_minutes(opp_rates: dict[str, float]) -> dict[str, float]:
     return {c: k / opp_rates[unit] for c, (k, unit, _) in COUNTS.items()}
 
 
+def fit_rookie_minutes(df: pd.DataFrame, seasons: list[str], first_n: int = 10) -> dict[str, float]:
+    """Mean minutes over the first `first_n` games played by no-history players, by draft bucket.
+
+    No-history = first game in our data falls in `seasons`, excluding the first season of data
+    (where everyone is new) unless the player was drafted that summer.
+    """
+    h = df[df["played"]]
+    first_season = h.groupby("player_key")["season"].min()
+    data_start = df["season"].min()
+    new = first_season[first_season.isin(seasons)]
+    start_year = new.str[:4].astype(int)
+    dy = h.drop_duplicates("player_key").set_index("player_key")["draft_year"].reindex(new.index)
+    new = new[(new != data_start) | (dy == start_year)]
+    r = h[h["player_key"].isin(new.index)]
+    r = r[r["season"] == r["player_key"].map(new)].groupby("player_key").head(first_n)
+    out = r.groupby("draft_bucket")["min"].mean().to_dict()
+    out["unknown"] = float(r["min"].mean())
+    return {b: float(out.get(b, out["unknown"])) for b in DRAFT_BUCKETS}
+
+
 def position_priors(df: pd.DataFrame) -> pd.DataFrame:
     """Per (pos_group, game_date): pooled per-minute rates and percentages over [date − 365 d, date)."""
     h = df[df["played"]]
@@ -121,30 +203,20 @@ def position_priors(df: pd.DataFrame) -> pd.DataFrame:
     return pd.concat(rows, ignore_index=True)
 
 
-def debut_minutes_prior(df: pd.DataFrame) -> pd.Series:
-    """Trailing-365-day mean minutes of debut appearances (no earlier game in our data), by game_date."""
-    h = df[df["played"]]
-    first = h[~h.duplicated("player_key")]
-    daily = first.groupby("game_date")["min"].agg(["sum", "count"]).sort_index()
-    dates = np.array(sorted(df["game_date"].unique()), dtype="datetime64[ns]")
-    cum = np.vstack([[0, 0], daily.cumsum().values])
-    hi = np.searchsorted(daily.index.values, dates, side="left")
-    lo = np.searchsorted(daily.index.values, dates - PRIOR_WINDOW.to_timedelta64(), side="left")
-    s, n = (cum[hi] - cum[lo]).T
-    return pd.Series(np.where(n > 0, s / np.maximum(n, 1), np.nan), index=pd.DatetimeIndex(dates))
-
-
-def project(df: pd.DataFrame, kmin: dict[str, float]) -> pd.DataFrame:
-    """Structural projections (proj_*) for every row of `df` (from `prepare`), using only earlier games."""
+def project(df: pd.DataFrame, kmin: dict[str, float], rookie_min: dict[str, float],
+            team_change_rule: bool = True) -> pd.DataFrame:
+    """Structural projections (proj_*) and confidence for every row of `df` (from `prepare`)."""
     df = df.merge(position_priors(df), on=["pos_group", "game_date"], how="left")
-    df["prior_min"] = df["game_date"].map(debut_minutes_prior(df))
 
     cnt = list(COUNTS)
     k_c = np.array([kmin[c] for c in cnt])
-    d_c = 0.5 ** (1 / np.array([COUNTS[c][2] for c in cnt]))
+    h_c = np.array([COUNTS[c][2] for c in cnt], dtype=float)
     k_p = np.array([v[2] for v in PCTS.values()], dtype=float)
-    d_p = 0.5 ** (1 / np.array([v[3] for v in PCTS.values()]))
+    h_p = np.array([v[3] for v in PCTS.values()], dtype=float)
+    d_c, d_p = 0.5 ** (1 / h_c), 0.5 ** (1 / h_p)
+    f_c, f_p = 0.5 ** (1 / (TEAM_CHANGE_H * h_c)), 0.5 ** (1 / (TEAM_CHANGE_H * h_p))
     d_m = 0.5 ** (1 / MIN_HALF_LIFE)
+    d_l = 0.5 ** (1 / MIN_CARRY_HALF_LIFE)
 
     X = df[cnt].to_numpy(float)
     MIN = df["min"].to_numpy(float)
@@ -154,39 +226,71 @@ def project(df: pd.DataFrame, kmin: dict[str, float]) -> pd.DataFrame:
     PP = df[[f"prior_{p}" for p in PCTS]].to_numpy(float)
     played = df["played"].to_numpy()
     season = df["season"].to_numpy()
+    team = df["team"].to_numpy()
+    tgn = df["team_game_no"].to_numpy(float)
+    rmin = df["draft_bucket"].map(rookie_min).to_numpy(float)
+    carry_ok = (df["season_type"] == "regular").to_numpy() if MIN_CARRY_REGULAR_ONLY else np.ones(len(df), bool)
 
     n = len(df)
     rate = np.full((n, len(cnt)), np.nan)
     pct = np.full((n, len(PCTS)), np.nan)
     mins = np.full(n, np.nan)
-    n_hist = np.zeros(n, dtype=int)
+    info = {k: np.zeros(n, dtype=int) for k in ("n_hist", "n_season", "tc_games", "games_missed")}
+    since_ret = np.full(n, -1)
+    tc_flag = np.zeros(n, dtype=bool)
+    prev_team = np.full(n, None, dtype=object)
     for _, idx in df.groupby("player_key", sort=False).indices.items():
         sx = np.zeros(len(cnt)); sn = np.zeros(len(cnt))
         sm = np.zeros(len(PCTS)); sa = np.zeros(len(PCTS))
-        smin = sw = 0.0
-        last_season, games = None, 0
+        smin = sw = slong = swlong = 0.0
+        last_season = last_team = tc_team = None
+        last_tgn = np.nan
+        games = season_games = tc_count = 0
+        ret = None                                     # played games since a 10+ game absence
         for i in idx:                                  # rows are in tip order
             if last_season is not None and season[i] != last_season:
                 pull = 1 - SEASON_PULL
                 sx *= pull; sn *= pull; sm *= pull; sa *= pull
-                last_season = season[i]
-            rate[i] = (sx + k_c * PC[i]) / (sn + k_c)
-            pct[i] = (sm + k_p * PP[i]) / (sa + k_p)
-            mins[i] = smin / sw if sw > 0 else np.nan
-            n_hist[i] = games
+                if swlong > 0:                         # restart minutes from the long-memory average
+                    smin = MIN_CARRY_SCALE * slong / swlong * sw
+                last_season, season_games, last_tgn, ret = season[i], 0, np.nan, None
+            if last_team is not None and team[i] != last_team and team[i] != tc_team:
+                tc_team, tc_count = team[i], 0         # new team (trade or offseason move)
+            tc = team_change_rule and tc_team == team[i] and tc_count < TEAM_CHANGE_GAMES
+            missed = int(tgn[i] - last_tgn - 1) if team[i] == last_team and not np.isnan(last_tgn) else 0
+            ret_i = 0 if missed >= ABSENCE_GAMES else ret
+
+            kk = TEAM_CHANGE_K if tc else 1.0
+            rate[i] = (sx + kk * k_c * PC[i]) / (sn + kk * k_c)
+            pct[i] = (sm + kk * k_p * PP[i]) / (sa + kk * k_p)
+            mins[i] = smin / sw if sw > 0 else rmin[i]
+            info["n_hist"][i], info["n_season"][i] = games, season_games
+            info["tc_games"][i], info["games_missed"][i] = (tc_count if tc else 0), missed
+            since_ret[i] = -1 if ret_i is None else ret_i
+            tc_flag[i], prev_team[i] = tc, last_team
+
             if played[i]:
-                # decay existing sums by one game, then add this game with weight 1 (games_ago = 0 next time)
-                sx = sx * d_c + X[i]; sn = sn * d_c + MIN[i]
-                sm = sm * d_p + MK[i]; sa = sa * d_p + AT[i]
+                dc, dp = (f_c, f_p) if tc else (d_c, d_p)
+                sx = sx * dc + X[i]; sn = sn * dc + MIN[i]
+                sm = sm * dp + MK[i]; sa = sa * dp + AT[i]
                 smin = smin * d_m + MIN[i]; sw = sw * d_m + 1.0
-                last_season = season[i]
-                games += 1
+                if carry_ok[i]:
+                    slong = slong * d_l + MIN[i]; swlong = swlong * d_l + 1.0
+                last_season, last_team, last_tgn = season[i], team[i], tgn[i]
+                games += 1; season_games += 1
+                if tc:
+                    tc_count += 1
+                ret = None if ret_i is None or ret_i + 1 > 5 else ret_i + 1
 
     out = df[["game_id", "player_key", "nba_player_id", "espn_player_id", "player_name", "team", "season",
-              "season_type", "game_date", "tip_utc", "pos_group", "played"]].copy()
+              "season_type", "game_date", "tip_utc", "pos_group", "draft_bucket", "played", "is_target"]].copy()
     out["asof_ts"] = out["tip_utc"] - ASOF_OFFSET
-    out["n_hist"] = n_hist
-    out["proj_min"] = np.where(np.isnan(mins), df["prior_min"].to_numpy(), mins)
+    for k, v in info.items():
+        out[k] = v
+    out["games_since_return"] = np.where(since_ret >= 0, since_ret, np.nan)
+    out["team_changer"] = tc_flag
+    out["prev_team"] = prev_team
+    out["proj_min"] = mins
     for j, c in enumerate(cnt):
         out[f"proj_{c}"] = out["proj_min"] * rate[:, j]
     for j, p in enumerate(PCTS):
@@ -195,7 +299,25 @@ def project(df: pd.DataFrame, kmin: dict[str, float]) -> pd.DataFrame:
     out["proj_fg3m"] = out["proj_fg3a"] * out["proj_fg3_pct"]
     out["proj_ftm"] = out["proj_fta"] * out["proj_ft_pct"]
     out["proj_pts"] = 2 * out["proj_fg2m"] + 3 * out["proj_fg3m"] + out["proj_ftm"]
-    return add_combos(out, "proj_")
+    out = add_combos(out, "proj_")
+    out["confidence"], out["confidence_reason"] = confidence(out)
+    return out
+
+
+def confidence(p: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
+    low = {"rookie/no history": p["n_hist"] < 10,
+           "team change (first 5)": p["team_changer"] & (p["tc_games"] < 5),
+           "return from 10+ game absence": p["games_since_return"] <= 2}
+    med = {"early season (carryover)": p["n_season"] < 5,
+           "team change (games 6-15)": p["team_changer"]}
+    level = pd.Series("normal", index=p.index)
+    reason = pd.Series("", index=p.index)
+    for lvl, rules in (("medium", med), ("low", low)):
+        hit = pd.concat(rules, axis=1)
+        any_ = hit.any(axis=1)
+        level[any_] = lvl
+        reason[any_] = hit[any_].apply(lambda r: "; ".join(k for k, v in r.items() if v), axis=1)
+    return level, reason
 
 
 def naive_baselines(df: pd.DataFrame) -> pd.DataFrame:
