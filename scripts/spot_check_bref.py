@@ -25,6 +25,8 @@ PLAYERS = [
     ("Jalen Brunson", "brunsja01", 1628973),
     ("Lachlan Olbrich", "olbrila01", 1642950),
 ]
+# seasons before 2025-26 (Wembanyama/Olbrich not in the league for all of them)
+PLAYERS_OLDER = PLAYERS[:2] + [PLAYERS[3], ("LeBron James", "jamesle01", 2544), ("Stephen Curry", "curryst01", 201939)]
 STATS = {"MP": "min", "PTS": "pts", "TRB": "reb", "AST": "ast", "3P": "fg3m", "STL": "stl", "BLK": "blk",
          "TOV": "tov", "FGA": "fga", "FTA": "fta"}
 
@@ -58,7 +60,7 @@ def main() -> None:
     pg["reb"], pg["fga"] = pg["oreb"] + pg["dreb"], pg["fg2a"] + pg["fg3a"]
 
     summary = []
-    for name, bref_id, pid in PLAYERS:
+    for name, bref_id, pid in (PLAYERS if args.season == "2025-26" else PLAYERS_OLDER):
         b = bref_log(bref_id, int(args.season[:4]) + 1)
         ours = pg[pg["nba_player_id"] == pid][["game_date", "source", "dq_flag", *STATS.values()]]
         j = b.merge(ours, on="game_date", how="outer", indicator=True)

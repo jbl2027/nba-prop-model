@@ -65,7 +65,7 @@ def espn_season(season: str) -> None:
     n_core = 0
     for gid in ids:
         rec = rawstore.load("espn/summary", gid)
-        if rec and not espn.has_pickcenter_line(rec["payload"]):
+        if not rec or not espn.has_pickcenter_line(rec["payload"]):  # incl. games with no summary
             n_core += 1
             _try(f"espn core odds {gid}", lambda: rawstore.cached("espn/core_odds", gid, lambda: espn.core_odds(gid)))
     log.info("espn %s core odds: %d games needed the core odds list", season, n_core)

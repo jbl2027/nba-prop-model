@@ -1,11 +1,12 @@
 kind,id,name,why
-game_no_espn_box,401869402,,ESPN summary 404; box players not cross-checked
-game_no_espn_box,401871334,,ESPN summary 404; box players not cross-checked
-game_no_espn_box,401871337,,ESPN summary 404; box players not cross-checked
-game_no_espn_box,401873343,,ESPN summary 404; box players not cross-checked
+player_box_row,202693,Markieff Morris,0042100105 MIA: 0 stat-line candidates
+game_espn_only,401607495,IND@LAL 2023-12-09,no nba_api game (e.g. NBA Cup final is not in the stats game log)
+game_espn_only,401734908,MIL@OKC 2024-12-17,no nba_api game (e.g. NBA Cup final is not in the stats game log)
+game_no_espn_box,401869402,2025-26,ESPN summary 404; box players not cross-checked
+game_no_espn_box,401871334,2025-26,ESPN summary 404; box players not cross-checked
+game_no_espn_box,401871337,2025-26,ESPN summary 404; box players not cross-checked
+game_no_espn_box,401873343,2025-26,ESPN summary 404; box players not cross-checked
 game_espn_only,401809839,SAS@NYK 2025-12-16,no nba_api game (e.g. NBA Cup final is not in the stats game log)
-player,1641877,Nathan Mensah,0 ESPN search matches
-player,1643092,Niwa Tait-Jones,0 ESPN search matches
 player_box_row,1642950,Lachlan Olbrich,0022500295 CHI: 0 stat-line candidates
 player_box_row,1642950,Lachlan Olbrich,0022500314 CHI: 0 stat-line candidates
 player_box_row,1642950,Lachlan Olbrich,0022500329 CHI: 0 stat-line candidates
@@ -105,3 +106,5 @@ player_box_row,1630631,Jose Alvarado,0042500303 NYK: no ESPN box for team-game
 player_box_row,1628404,Josh Hart,0042500303 NYK: no ESPN box for team-game
 player_box_row,1629013,Landry Shamet,0042500303 NYK: no ESPN box for team-game
 player_box_row,1629011,Mitchell Robinson,0042500303 NYK: no ESPN box for team-game
+player,1643092,Niwa Tait-Jones,0 ESPN search matches
+player_conflict,1630286,Trevon Scott,2 game(s) under ESPN id(s) 4711005: kept as alias (duplicate ESPN record)

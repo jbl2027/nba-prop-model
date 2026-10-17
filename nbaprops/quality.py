@@ -109,7 +109,8 @@ def _dq(issue: dict, ctx: dict, status: str, resolution: str | None) -> dict:
 
 def resolve_game(nba_game_id: str | None, espn_game_id: str, get_summary: Callable[[bool], dict],
                  nba_to_espn: dict[int, str], ref_minutes: dict[str, dict[int, float]] | None = None,
-                 get_cdn: Callable[[], dict] | None = None, retries: int = 1) -> dict:
+                 get_cdn: Callable[[], dict] | None = None, retries: int = 1,
+                 espn_aliases: dict[str, int] | None = None) -> dict:
     """Run the gate for one game.
 
     get_summary(refresh) returns the ESPN summary (refresh=True forces a re-download).
@@ -118,7 +119,7 @@ def resolve_game(nba_game_id: str | None, espn_game_id: str, get_summary: Callab
     Returns {"rows": player rows with source + dq_flag, "summary": ESPN summary or None,
              "cdn": cdn game or None, "team_source": team -> "espn"/"cdn", "dq": data_quality records}.
     """
-    espn_to_nba = {v: k for k, v in nba_to_espn.items()}
+    espn_to_nba = {**(espn_aliases or {}), **{v: k for k, v in nba_to_espn.items()}}
     ctx = {"nba_game_id": nba_game_id, "espn_game_id": espn_game_id, "attempts": 0}
     summ, rows, issues = None, [], []
     for attempt in range(retries + 1):

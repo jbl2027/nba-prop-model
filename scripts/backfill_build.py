@@ -55,7 +55,7 @@ def summary_getter(gid: str):
     return get
 
 
-def build_season(season: str, nba_to_espn: dict[int, str]) -> dict[str, pd.DataFrame]:
+def build_season(season: str, nba_to_espn: dict[int, str], aliases: dict[str, int]) -> dict[str, pd.DataFrame]:
     tag = season.replace("-", "_")
     es = int(season[:4]) + 1
     sched = espn_games(es)
@@ -75,7 +75,8 @@ def build_season(season: str, nba_to_espn: dict[int, str]) -> dict[str, pd.DataF
         nid = e2n.get(eid)
         res = quality.resolve_game(
             nid, eid, summary_getter(eid), nba_to_espn, ref_minutes=ref.get(nid),
-            get_cdn=(lambda nid=nid: rawstore.cached("cdn/boxscore", nid, lambda: cdn_nba.boxscore(nid))) if nid else None)
+            get_cdn=(lambda nid=nid: rawstore.cached("cdn/boxscore", nid, lambda: cdn_nba.boxscore(nid))) if nid else None,
+            espn_aliases=aliases)
         summ = res["summary"]
         g = tables.game_record(summ, srow, nid, season)
         if res["cdn"] is not None and g["n_ot"] is None:
@@ -93,9 +94,9 @@ def build_season(season: str, nba_to_espn: dict[int, str]) -> dict[str, pd.DataF
         if res["cdn"] is not None:
             totals.update({t: v for t, v in tables.team_totals_cdn(res["cdn"]).items() if res["team_source"].get(t) == "cdn"})
         tgs += [{**r, "source": res["team_source"].get(r["team"], r["source"])} for r in tables.team_game_rows(g, totals, "espn")]
-        if summ:
-            core = lambda eid=eid: (rawstore.load("espn/core_odds", eid) or {"payload": []})["payload"]
-            ln = espn.pregame_line(eid, summ, get_core=core)
+        core = lambda eid=eid: (rawstore.load("espn/core_odds", eid) or {"payload": []})["payload"]
+        ln = espn.pregame_line(eid, summ or {"pickcenter": []}, get_core=core)
+        if ln:
             src = "espn/summary" if ln and ln["source"] == "espn_pickcenter" else "espn/core_odds"
             rec = tables.line_record(g, ln, (rawstore.load(src, eid) or {}).get("fetched_at_utc"))
             if rec:
@@ -149,10 +150,12 @@ def main() -> None:
     ap.add_argument("--seasons", default="2025-26")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    px = pd.read_csv(REF / "player_xwalk.csv", dtype={"espn_player_id": str})
+    px = pd.read_csv(REF / "player_xwalk.csv", dtype={"espn_player_id": str, "espn_alt_ids": str})
     nba_to_espn = dict(zip(px["nba_player_id"].astype(int), px["espn_player_id"]))
+    aliases = {a: int(pid) for pid, alts in zip(px["nba_player_id"], px["espn_alt_ids"].fillna(""))
+               for a in alts.split(";") if a}
     for season in args.seasons.split(","):
-        out = build_season(season, nba_to_espn)
+        out = build_season(season, nba_to_espn, aliases)
         d = OUT / season
         d.mkdir(parents=True, exist_ok=True)
         for name, df in out.items():

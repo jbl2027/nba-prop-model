@@ -89,8 +89,11 @@ def resolve_votes(votes: pd.DataFrame) -> pd.DataFrame:
     for pid, g in votes.groupby("nba_player_id"):
         c = collections.Counter(g["espn_player_id"])
         (best, n), = c.most_common(1)
+        # ESPN occasionally has two athlete records for one person (e.g. a 10-day stint years earlier).
+        # Minority ids are kept as aliases so their box rows still map; the majority id is primary.
         out.append({"nba_player_id": pid, "espn_player_id": best, "n_games": n,
-                    "n_conflict": len(g) - n, "method": "box:" + "/".join(sorted(set(g["method"])))})
+                    "n_conflict": len(g) - n, "method": "box:" + "/".join(sorted(set(g["method"]))),
+                    "espn_alt_ids": ";".join(sorted(k for k in c if k != best))})
     df = pd.DataFrame(out)
     # One ESPN id must not serve two NBA ids.
     dup = df["espn_player_id"].duplicated(keep=False)

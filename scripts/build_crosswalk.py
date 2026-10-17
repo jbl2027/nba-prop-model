@@ -187,7 +187,12 @@ def main() -> None:
                                                 espn.search_players)
                              if len(roster_un) else (pd.DataFrame(), roster_un))
     allmap = pd.concat([mapped, roster_map, search_map], ignore_index=True)
-    allmap["espn_id_shared"] = allmap["espn_player_id"].duplicated(keep=False)
+    allmap["espn_alt_ids"] = allmap["espn_alt_ids"].fillna("")
+    every = pd.concat([allmap["espn_player_id"],
+                       allmap["espn_alt_ids"].str.split(";").explode().loc[lambda x: x != ""]])
+    shared = set(every[every.duplicated()])
+    allmap["espn_id_shared"] = allmap["espn_player_id"].isin(shared) | allmap["espn_alt_ids"].map(
+        lambda a: any(x in shared for x in a.split(";") if x))
     names = universe.set_index("nba_player_id")["player_name"]
     allmap.insert(1, "nba_name", allmap["nba_player_id"].map(names))
     allmap.sort_values("nba_name").to_csv(REF / "player_xwalk.csv", index=False)
@@ -196,7 +201,8 @@ def main() -> None:
     un += [{"kind": "player", "id": r.nba_player_id, "name": r.player_name, "why": r.why}
            for r in roster_un.itertuples()] if len(roster_un) else []
     un += [{"kind": "player_conflict", "id": r.nba_player_id, "name": r.nba_name,
-            "why": f"{r.n_conflict} game(s) voted for a different ESPN id"} for r in allmap.itertuples() if r.n_conflict]
+            "why": f"{r.n_conflict} game(s) under ESPN id(s) {r.espn_alt_ids}: kept as alias (duplicate ESPN record)"}
+           for r in allmap.itertuples() if r.n_conflict]
     un += [{"kind": "espn_id_shared", "id": r.nba_player_id, "name": r.nba_name, "why": f"espn {r.espn_player_id}"}
            for r in allmap.itertuples() if r.espn_id_shared]
     pd.DataFrame(un, columns=["kind", "id", "name", "why"]).to_csv(REF / "xwalk_unmapped.csv", index=False)
