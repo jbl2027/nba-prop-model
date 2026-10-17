@@ -25,6 +25,29 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
    Report MAE by stat AND by minutes bucket (all games; projected 24+ min).
 5. **No DvP features and no hot-hand/streak features** unless added as feature-registry challengers.
 6. Spread/total are **features only** (blowout risk, implied team total), never betting lines/targets.
+7. **Train/serve parity.** Model features may only use stats the daily cloud pipeline can obtain
+   every day. The daily box-score source is ESPN, so **no features from stats.nba.com-only data**
+   (tracking: potential assists, rebound chances; hustle stats; stats.nba.com advanced tables).
+   Compute usage, possessions and pace from box-score components (FGA, FTA, OREB, TOV, MIN).
+   stats.nba.com backfill data may still be stored, for research only.
+8. **IDs:** join nba_api (historical) and ESPN (live) only through the crosswalk
+   (`reference/player_xwalk.csv`, `reference/game_xwalk_<season>.csv`, built by
+   `scripts/build_crosswalk.py`). Unmapped players/games are logged in `reference/xwalk_unmapped.csv`,
+   never dropped silently.
+
+## Known leaks
+- **ESPN historical spreads/totals (accepted for Phase 1).** ESPN's historical pregame lines carry no
+  timestamp and are most likely closing lines, i.e. slightly after `asof_ts`. Accepted as a small known
+  leak for backfill/training. From opening night every live spread/total snapshot is stored with its
+  fetch timestamp, and features use the last snapshot ≤ `asof_ts`. Phase 2 challenger: ESPN-closing-line
+  version vs the net-rating/pace proxy (spec §4.2); keep whichever wins out-of-sample.
+
+## Known ESPN data gaps (found building the 2025-26 crosswalk)
+- 4 of 1,321 2025-26 games (all playoffs, e.g. ESPN 401869402) return 404 from every ESPN summary
+  endpoint tried → no ESPN box score. The daily pipeline must retry, then fall back (cdn.nba.com) or flag.
+- ESPN sometimes lists a player as an id-less `"--"` row with blank stats even though he played
+  (Lachlan Olbrich: 22 of 37 games). Daily ingest must reconcile player points vs team score and flag
+  mismatched games instead of trusting the box.
 
 ## Architecture
 - Python for all data/modeling (`nbaprops/` package, `scripts/` entry points, `tests/`).
@@ -40,14 +63,18 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
 ## Data sources & constraints
 - **stats.nba.com (nba_api): local backfill ONLY** (blocks cloud IPs). Rate limit ~1 req / 0.6 s with
   retries + backoff (`nbaprops/http.py`).
-- **cdn.nba.com** live endpoints (scoreboard, boxscore, schedule, odds) for the daily cloud pipeline.
+- **ESPN = primary daily source** (scoreboard/schedule, game-summary box scores, pickcenter
+  spreads/totals; `nbaprops/sources/espn.py`). cdn.nba.com returned 403 from GitHub Actions in the
+  first smoke test.
+- **cdn.nba.com** (scoreboard, boxscore, schedule, odds) is an **optional fallback only**. It needs the
+  full browser header set in `nbaprops/http.py` (User-Agent and Referer are required).
 - **Official injury report PDFs** (2021-22+, ak-static.cms.nba.com, parsed with pdfplumber;
   `nbaprops/sources/injury_report.py`). Store PARSED rows with report timestamps, not PDFs. For backfill
   fetch only the slots needed (last report ≥ 30–60 min before each tip).
   - URL format: hourly `_HHAM.pdf` through 2025-12-21; 15-min `_HH_MMAM.pdf` from 2025-12-22.
     Missing slot = HTTP 403. Use the timestamp **inside** the PDF (an `_05PM` file is stamped 5:30 PM).
-- **ESPN** public APIs: scoreboard; historical pregame spread/total (summary `pickcenter`, then core
-  `odds`; skip "Live" providers). Untimestamped, probably closing lines → small known PIT violation.
+- ESPN historical pregame spread/total: summary `pickcenter`, then core `odds`; skip "Live" providers.
+  See "Known leaks".
 - Fallback historical source: sportsdataverse releases on GitHub (no NBA odds there).
 - Static arena table: coordinates, time zone, altitude flag.
 
@@ -55,7 +82,8 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
 **Phase 1 — launch by Oct 20 (season opener)**
 0. Smoke test of every daily source from GitHub Actions (`.github/workflows/smoke_test.yml`,
    manual trigger; `python -m scripts.smoke_test`). Historical spreads + injury URL pattern checks.
-1. Local backfill 2021-22 → 2025-26 (no injury PDFs yet): player logs (traditional, advanced, tracking),
+1. Local backfill 2021-22 → 2025-26 (no injury PDFs yet): player logs (traditional, advanced, tracking —
+   tracking/advanced are research-only per the parity rule),
    team stats, schedule/rest/B2B/travel/tz/altitude, draft/age/height, spreads/totals (or spec §4 proxy).
    Load to Supabase; 5 player spot-checks vs Basketball Reference, row counts, DB size.
 2. Structural baseline (no ML) per spec §1 & §5 with DEFAULT k_s, h_s; leakage test; test-season MAE vs

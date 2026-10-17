@@ -62,8 +62,23 @@ def check(name: str, expect_fail: bool = False):
     return deco
 
 
-# ---------- cdn.nba.com ----------
-_sched_cache: dict = {}
+# ---------- cdn.nba.com (optional fallback only) ----------
+CDN_HEADER_VARIANTS = {
+    "full-chrome-143": dict(http.BROWSER_HEADERS),
+    "minimal-ua+referer": {"User-Agent": http.CHROME_UA, "Referer": "https://www.nba.com/"},
+    "no-origin": {k: v for k, v in http.BROWSER_HEADERS.items() if k != "Origin"},
+}
+
+
+@check("cdn.nba.com scoreboard: browser-header variants")
+def t_cdn_headers():
+    import requests
+    out = []
+    for name, hdrs in CDN_HEADER_VARIANTS.items():
+        r = requests.get(cdn_nba.SCOREBOARD_URL, headers=hdrs, timeout=20)
+        out.append(f"{name}={r.status_code}")
+    status = "PASS" if any(x.endswith("=200") for x in out) else "FAIL"
+    return status, " ".join(out)
 
 
 @check("cdn.nba.com scoreboard (today)")
@@ -75,48 +90,83 @@ def t_scoreboard():
 @check("cdn.nba.com schedule (scheduleLeagueV2_1)")
 def t_schedule():
     sched = cdn_nba.schedule()
-    _sched_cache["s"] = sched
     n = sum(len(d["games"]) for d in sched["gameDates"])
     done = len(cdn_nba.completed_games(sched))
     return "PASS", f"season={sched['seasonYear']} games={n} final={done}"
 
 
-@check("cdn.nba.com boxscore (most recent final game)")
-def t_boxscore():
-    sched = _sched_cache.get("s") or cdn_nba.schedule()
-    done = cdn_nba.completed_games(sched)
-    if not done:
-        return "WARN", "no final games in current schedule yet"
-    g = done[-1]
-    box = cdn_nba.boxscore(g["gameId"])
-    players = [p for t in ("homeTeam", "awayTeam") for p in box[t]["players"]]
-    played = [p for p in players if p.get("played") == "1"]
-    pts = sum(p["statistics"]["points"] for p in played)
-    ok = pts == box["homeTeam"]["score"] + box["awayTeam"]["score"]
-    return ("PASS" if ok else "WARN"), (
-        f"game={g['gameId']} {box['awayTeam']['teamTricode']}@{box['homeTeam']['teamTricode']} "
-        f"players={len(players)} played={len(played)} player-pts-sum==team-score:{ok}")
-
-
-@check("cdn.nba.com boxscore (historical 2021-22 game 0022100001)")
-def t_boxscore_hist():
-    box = cdn_nba.boxscore("0022100001")
-    return "PASS", f"{box['awayTeam']['teamTricode']}@{box['homeTeam']['teamTricode']} " \
-                   f"{box['awayTeam']['score']}-{box['homeTeam']['score']}"
+def _cdn_box(game_id: str, label: str):
+    @check(f"cdn.nba.com boxscore ({label} {game_id})")
+    def t():
+        box = cdn_nba.boxscore(game_id)  # hits boxscore_<id>.json directly, no schedule lookup
+        players = [p for t in ("homeTeam", "awayTeam") for p in box[t]["players"]]
+        played = [p for p in players if p.get("played") == "1"]
+        pts = sum(p["statistics"]["points"] for p in played)
+        ok = pts == box["homeTeam"]["score"] + box["awayTeam"]["score"]
+        return ("PASS" if ok else "WARN"), (
+            f"{box['awayTeam']['teamTricode']}@{box['homeTeam']['teamTricode']} "
+            f"played={len(played)} player-pts-sum==team-score:{ok}")
+    return t
 
 
 @check("cdn.nba.com odds (today)")
 def t_odds():
     j = cdn_nba.odds_today()
     games = j.get("games", [])
-    with_spread = 0
-    for g in games:
-        for m in g.get("markets", []):
-            if m.get("name") == "spread" and m.get("books"):
-                with_spread += 1
-                break
-    status = "PASS" if games else "WARN"
-    return status, f"games={len(games)} with_spread={with_spread}" + ("" if games else " (no games today)")
+    return ("PASS" if games else "WARN"), f"games={len(games)}"
+
+
+# ---------- ESPN (primary daily source) ----------
+_espn_cache: dict = {}
+
+
+@check("ESPN scoreboard (today)")
+def t_espn():
+    today = dt.datetime.now(ET).strftime("%Y%m%d")
+    events = espn.scoreboard(today).get("events", [])
+    _espn_cache["today"] = events
+    return "PASS", f"date={today} events={len(events)}"
+
+
+@check("ESPN schedule: 2026-27 regular season, all 30 teams")
+def t_espn_schedule():
+    from nbaprops.reference.teams import TEAMS
+    ids: set[str] = set()
+    for tri, (_, espn_id, _, _) in TEAMS.items():
+        ids |= {e["id"] for e in espn.team_schedule(espn_id, 2027, 2)}
+    status = "PASS" if len(ids) >= 1200 else "WARN"
+    return status, f"unique games={len(ids)} (full season = 1230; NBA Cup games may be TBD)"
+
+
+@check("ESPN summary box score (2025-26 final game): parse + points reconcile")
+def t_espn_box():
+    events = espn.scoreboard("20260310")["events"]
+    ev = next(e for e in events if espn.game_row(e)["completed"])
+    g = espn.game_row(ev)
+    rows = espn.parse_boxscore(espn.summary(ev["id"]))
+    played = [r for r in rows if not r["did_not_play"]]
+    bad = []
+    for tri, score in ((g["home"], g["home_score"]), (g["away"], g["away_score"])):
+        pts = sum(r["pts"] for r in played if r["team"] == tri)
+        recon = sum(2 * r["fg2m"] + 3 * r["fg3m"] + r["ftm"] for r in played if r["team"] == tri)
+        if not (pts == recon == score):
+            bad.append(f"{tri}: pts={pts} 2*FG2M+3*FG3M+FTM={recon} score={score}")
+    status = "PASS" if not bad else "FAIL"
+    return status, (f"{g['away']}@{g['home']} {g['away_score']}-{g['home_score']} players={len(rows)} "
+                    f"played={len(played)} dnp={len(rows) - len(played)} " + ("; ".join(bad) or "reconciled"))
+
+
+@check("ESPN live spread/total snapshot (today's games)")
+def t_espn_live_line():
+    events = _espn_cache.get("today") or espn.scoreboard(dt.datetime.now(ET).strftime("%Y%m%d"))["events"]
+    pre = [e for e in events if not espn.game_row(e)["completed"]][:5]
+    if not pre:
+        return "WARN", "no upcoming games today"
+    got = [espn.pregame_line(e["id"]) for e in pre]
+    hit = [g for g in got if g]
+    status = "PASS" if hit else "WARN"
+    ex = hit[0] if hit else None
+    return status, f"{len(hit)}/{len(pre)} upcoming games have spread+total; e.g. {ex}"
 
 
 # ---------- Injury report ----------
@@ -161,14 +211,6 @@ def _injury_hist(slot: dt.datetime, label: str):
         return status, (f"{url.rsplit('/', 1)[1]} report_ts={rows[0].report_ts} rows={len(rows)} "
                         f"incomplete={bad} {dict(c)}")
     return t
-
-
-# ---------- ESPN ----------
-@check("ESPN scoreboard (today)")
-def t_espn():
-    today = dt.datetime.now(ET).strftime("%Y%m%d")
-    j = espn.scoreboard(today)
-    return "PASS", f"date={today} events={len(j.get('events', []))}"
 
 
 # ---------- stats.nba.com (expected to be blocked from cloud IPs) ----------
@@ -232,10 +274,12 @@ def main() -> int:
 
     print(f"Smoke test @ {dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds')} "
           f"host={platform.node()} runner={'github-actions' if os.environ.get('GITHUB_ACTIONS') else 'local'}")
-    checks = [t_scoreboard, t_schedule, t_boxscore, t_boxscore_hist, t_odds,
+    checks = [t_cdn_headers, t_scoreboard, t_schedule,
+              _cdn_box("0022500500", "2025-26 game"), _cdn_box("0022100001", "2021-22 game"), t_odds,
+              t_espn, t_espn_schedule, t_espn_box, t_espn_live_line,
               t_injury_live, t_injury_index,
               *[_injury_hist(s, lbl) for s, lbl in INJURY_HIST_SLOTS],
-              t_espn, t_stats,
+              t_stats,
               *[_hist_spreads(s, d) for s, d in SEASON_SAMPLE_DATES.items()],
               t_cdn_hist_odds, t_sdv]
     for c in checks:
@@ -256,8 +300,10 @@ def main() -> int:
                    "runner": "github-actions" if os.environ.get("GITHUB_ACTIONS") else "local",
                    "results": RESULTS}, f, indent=2)
 
-    # Exit non-zero only on hard failures of the sources the daily pipeline depends on.
-    critical = [r for r in RESULTS if r["status"] == "FAIL" and not r["check"].startswith("(a)")]
+    # Exit non-zero only on hard failures of the sources the daily pipeline depends on
+    # (ESPN + injury PDFs). cdn.nba.com is an optional fallback.
+    critical = [r for r in RESULTS if r["status"] == "FAIL"
+                and not r["check"].startswith(("(a)", "cdn.nba.com"))]
     return 1 if critical else 0
 
 

@@ -1,0 +1,107 @@
+kind,id,name,why
+game_no_espn_box,401869402,,ESPN summary 404; box players not cross-checked
+game_no_espn_box,401871334,,ESPN summary 404; box players not cross-checked
+game_no_espn_box,401871337,,ESPN summary 404; box players not cross-checked
+game_no_espn_box,401873343,,ESPN summary 404; box players not cross-checked
+game_espn_only,401809839,SAS@NYK 2025-12-16,no nba_api game (e.g. NBA Cup final is not in the stats game log)
+player,1641877,Nathan Mensah,0 ESPN search matches
+player,1643092,Niwa Tait-Jones,0 ESPN search matches
+player_box_row,1642950,Lachlan Olbrich,0022500295 CHI: 0 stat-line candidates
+player_box_row,1642950,Lachlan Olbrich,0022500314 CHI: 0 stat-line candidates
+player_box_row,1642950,Lachlan Olbrich,0022500329 CHI: 0 stat-line candidates
+player_box_row,1642950,Lachlan Olbrich,0022500345 CHI: 0 stat-line candidates
+player_box_row,1642950,Lachlan Olbrich,0022500361 CHI: 0 stat-line candidates
+player_box_row,1642950,Lachlan Olbrich,0022500503 CHI: 0 stat-line candidates
+player_box_row,1642950,Lachlan Olbrich,0022500517 CHI: 0 stat-line candidates
+player_box_row,1642950,Lachlan Olbrich,0022500546 CHI: 0 stat-line candidates
+player_box_row,203482,Kelly Olynyk,0022500568 SAS: 0 stat-line candidates
+player_box_row,1642950,Lachlan Olbrich,0022500603 CHI: 0 stat-line candidates
+player_box_row,1642950,Lachlan Olbrich,0022500614 CHI: 0 stat-line candidates
+player_box_row,1628396,Tony Bradley,0022500641 IND: 0 stat-line candidates
+player_box_row,1642950,Lachlan Olbrich,0022500661 CHI: 0 stat-line candidates
+player_box_row,1642950,Lachlan Olbrich,0022500692 CHI: 0 stat-line candidates
+player_box_row,1642950,Lachlan Olbrich,0022500705 CHI: 0 stat-line candidates
+player_box_row,1642950,Lachlan Olbrich,0022500722 CHI: 0 stat-line candidates
+player_box_row,1642950,Lachlan Olbrich,0022500736 CHI: 0 stat-line candidates
+player_box_row,1642950,Lachlan Olbrich,0022500752 CHI: 0 stat-line candidates
+player_box_row,1642950,Lachlan Olbrich,0022500778 CHI: 0 stat-line candidates
+player_box_row,1642950,Lachlan Olbrich,0022500836 CHI: 0 stat-line candidates
+player_box_row,1642950,Lachlan Olbrich,0022500870 CHI: 0 stat-line candidates
+player_box_row,1642950,Lachlan Olbrich,0022500889 CHI: 0 stat-line candidates
+player_box_row,1642950,Lachlan Olbrich,0022500905 CHI: 0 stat-line candidates
+player_box_row,1642950,Lachlan Olbrich,0022500930 CHI: 0 stat-line candidates
+player_box_row,202685,Jonas Valanciunas,0042500166 DEN: no ESPN box for team-game
+player_box_row,203501,Tim Hardaway Jr.,0042500166 DEN: no ESPN box for team-game
+player_box_row,1628971,Bruce Brown,0042500166 DEN: no ESPN box for team-game
+player_box_row,1630192,Zeke Nnaji,0042500166 DEN: no ESPN box for team-game
+player_box_row,1631128,Christian Braun,0042500166 DEN: no ESPN box for team-game
+player_box_row,203999,Nikola Jokić,0042500166 DEN: no ESPN box for team-game
+player_box_row,1627750,Jamal Murray,0042500166 DEN: no ESPN box for team-game
+player_box_row,1642461,Spencer Jones,0042500166 DEN: no ESPN box for team-game
+player_box_row,1629661,Cameron Johnson,0042500166 DEN: no ESPN box for team-game
+player_box_row,1626145,Tyus Jones,0042500166 DEN: no ESPN box for team-game
+player_box_row,203944,Julius Randle,0042500166 MIN: no ESPN box for team-game
+player_box_row,1630538,Bones Hyland,0042500166 MIN: no ESPN box for team-game
+player_box_row,1630183,Jaden McDaniels,0042500166 MIN: no ESPN box for team-game
+player_box_row,1630545,Terrence Shannon Jr,0042500166 MIN: no ESPN box for team-game
+player_box_row,201144,Mike Conley,0042500166 MIN: no ESPN box for team-game
+player_box_row,203497,Rudy Gobert,0042500166 MIN: no ESPN box for team-game
+player_box_row,1629675,Naz Reid,0042500166 MIN: no ESPN box for team-game
+player_box_row,1641740,Jaylen Clark,0042500166 MIN: no ESPN box for team-game
+player_box_row,1629731,Dean Wade,0042500202 CLE: no ESPN box for team-game
+player_box_row,1631165,Keon Ellis,0042500202 CLE: no ESPN box for team-game
+player_box_row,201935,James Harden,0042500202 CLE: no ESPN box for team-game
+player_box_row,203471,Dennis Schröder,0042500202 CLE: no ESPN box for team-game
+player_box_row,1628378,Donovan Mitchell,0042500202 CLE: no ESPN box for team-game
+player_box_row,1629622,Max Strus,0042500202 CLE: no ESPN box for team-game
+player_box_row,1628386,Jarrett Allen,0042500202 CLE: no ESPN box for team-game
+player_box_row,1642281,Jaylon Tyson,0042500202 CLE: no ESPN box for team-game
+player_box_row,1630596,Evan Mobley,0042500202 CLE: no ESPN box for team-game
+player_box_row,1642450,Daniss Jenkins,0042500202 DET: no ESPN box for team-game
+player_box_row,1630595,Cade Cunningham,0042500202 DET: no ESPN box for team-game
+player_box_row,1631105,Jalen Duren,0042500202 DET: no ESPN box for team-game
+player_box_row,202699,Tobias Harris,0042500202 DET: no ESPN box for team-game
+player_box_row,1629750,Javonte Green,0042500202 DET: no ESPN box for team-game
+player_box_row,1641709,Ausar Thompson,0042500202 DET: no ESPN box for team-game
+player_box_row,1627747,Caris LeVert,0042500202 DET: no ESPN box for team-game
+player_box_row,1629130,Duncan Robinson,0042500202 DET: no ESPN box for team-game
+player_box_row,1641842,Ronald Holland II,0042500202 DET: no ESPN box for team-game
+player_box_row,1630191,Isaiah Stewart,0042500202 DET: no ESPN box for team-game
+player_box_row,201935,James Harden,0042500205 CLE: no ESPN box for team-game
+player_box_row,1630241,Sam Merrill,0042500205 CLE: no ESPN box for team-game
+player_box_row,1629622,Max Strus,0042500205 CLE: no ESPN box for team-game
+player_box_row,203471,Dennis Schröder,0042500205 CLE: no ESPN box for team-game
+player_box_row,1628386,Jarrett Allen,0042500205 CLE: no ESPN box for team-game
+player_box_row,1642281,Jaylon Tyson,0042500205 CLE: no ESPN box for team-game
+player_box_row,1629731,Dean Wade,0042500205 CLE: no ESPN box for team-game
+player_box_row,1630596,Evan Mobley,0042500205 CLE: no ESPN box for team-game
+player_box_row,1628378,Donovan Mitchell,0042500205 CLE: no ESPN box for team-game
+player_box_row,1628989,Kevin Huerter,0042500205 DET: no ESPN box for team-game
+player_box_row,1630191,Isaiah Stewart,0042500205 DET: no ESPN box for team-game
+player_box_row,1641709,Ausar Thompson,0042500205 DET: no ESPN box for team-game
+player_box_row,1630194,Paul Reed,0042500205 DET: no ESPN box for team-game
+player_box_row,202699,Tobias Harris,0042500205 DET: no ESPN box for team-game
+player_box_row,1631105,Jalen Duren,0042500205 DET: no ESPN box for team-game
+player_box_row,1631204,Marcus Sasser,0042500205 DET: no ESPN box for team-game
+player_box_row,1627747,Caris LeVert,0042500205 DET: no ESPN box for team-game
+player_box_row,1630595,Cade Cunningham,0042500205 DET: no ESPN box for team-game
+player_box_row,1642450,Daniss Jenkins,0042500205 DET: no ESPN box for team-game
+player_box_row,1629622,Max Strus,0042500303 CLE: no ESPN box for team-game
+player_box_row,201935,James Harden,0042500303 CLE: no ESPN box for team-game
+player_box_row,203471,Dennis Schröder,0042500303 CLE: no ESPN box for team-game
+player_box_row,1628378,Donovan Mitchell,0042500303 CLE: no ESPN box for team-game
+player_box_row,1629731,Dean Wade,0042500303 CLE: no ESPN box for team-game
+player_box_row,1630596,Evan Mobley,0042500303 CLE: no ESPN box for team-game
+player_box_row,1628386,Jarrett Allen,0042500303 CLE: no ESPN box for team-game
+player_box_row,1630241,Sam Merrill,0042500303 CLE: no ESPN box for team-game
+player_box_row,1642281,Jaylon Tyson,0042500303 CLE: no ESPN box for team-game
+player_box_row,203903,Jordan Clarkson,0042500303 NYK: no ESPN box for team-game
+player_box_row,1626157,Karl-Anthony Towns,0042500303 NYK: no ESPN box for team-game
+player_box_row,1628384,OG Anunoby,0042500303 NYK: no ESPN box for team-game
+player_box_row,1628973,Jalen Brunson,0042500303 NYK: no ESPN box for team-game
+player_box_row,1628969,Mikal Bridges,0042500303 NYK: no ESPN box for team-game
+player_box_row,1630540,Miles McBride,0042500303 NYK: no ESPN box for team-game
+player_box_row,1630631,Jose Alvarado,0042500303 NYK: no ESPN box for team-game
+player_box_row,1628404,Josh Hart,0042500303 NYK: no ESPN box for team-game
+player_box_row,1629013,Landry Shamet,0042500303 NYK: no ESPN box for team-game
+player_box_row,1629011,Mitchell Robinson,0042500303 NYK: no ESPN box for team-game
