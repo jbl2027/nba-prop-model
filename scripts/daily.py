@@ -27,7 +27,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from nbaprops import quality, rawstore
+from nbaprops import db, quality, rawstore
 from nbaprops.pipeline import inputs, overnight, projector, summary
 from nbaprops.pipeline.inputs import ET
 from nbaprops.pipeline.store import LocalStore, SupabaseStore
@@ -224,6 +224,8 @@ def main() -> None:
         if bad:
             sys.exit(f"unknown mode(s): {bad}")
     kind = "live" if live else "replay"
+    if args.store == "supabase" and not db.exists("pipeline_runs"):
+        sys.exit("Supabase pipeline tables missing: apply sql/002_daily_pipeline.sql in the SQL editor first")
     sup = SupabaseStore()
     store = sup if args.store == "supabase" else LocalStore(Path(args.local_dir or ROOT / "data" / "pipeline" / kind), sup)
     statuses = [run_one(m, args, dt.datetime.now(dt.timezone.utc) if i else started, store, live)
