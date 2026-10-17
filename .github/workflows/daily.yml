@@ -1,0 +1,73 @@
+name: daily
+
+# GitHub cron is UTC and can fire late. Each slot fires twice (EDT and EST offsets); scripts.daily picks
+# the mode from the ET clock (overnight 02:00-08:59, morning 09:45-12:29, pretip 17:00-18:59) and skips
+# a mode that already succeeded for the date, so the extra firing is a no-op.
+on:
+  schedule:
+    - cron: "15 9 * * *"     # overnight: 05:15 EDT / 04:15 EST
+    - cron: "0 14 * * *"     # morning:   10:00 EDT (09:00 EST -> no-op)
+    - cron: "0 15 * * *"     # morning:   10:00 EST (11:00 EDT -> already done)
+    - cron: "30 21 * * *"    # pretip:    17:30 EDT (16:30 EST -> no-op)
+    - cron: "30 22 * * *"    # pretip:    17:30 EST (18:30 EDT -> already done)
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "auto | overnight | morning | pretip, or a comma list (e.g. morning,overnight)"
+        default: auto
+      date:
+        description: "ET date (YYYY-MM-DD); blank = today (overnight: yesterday)"
+        default: ""
+      replay:
+        description: "Replay a past date as if live"
+        type: boolean
+        default: false
+      include_started:
+        description: "Live sources, but also project games already tipped (run_kind=test)"
+        type: boolean
+        default: false
+      store:
+        description: "supabase, or local (writes only to the run artifact)"
+        type: choice
+        options: [supabase, local]
+        default: supabase
+      force:
+        type: boolean
+        default: false
+
+concurrency:
+  group: daily
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Run pipeline
+        env:
+          MODE: ${{ inputs.mode || 'auto' }}
+          DATE: ${{ inputs.date }}
+          REPLAY: ${{ inputs.replay && '--replay' || '' }}
+          STARTED: ${{ inputs.include_started && '--include-started' || '' }}
+          STORE: ${{ inputs.store || 'supabase' }}
+          FORCE: ${{ inputs.force && '--force' || '' }}
+        run: |
+          python -m scripts.daily --mode "$MODE" ${DATE:+--date "$DATE"} $REPLAY $STARTED $FORCE \
+            --store "$STORE" --local-dir pipeline_out
+      - uses: actions/upload-artifact@v4
+        if: always() && inputs.store == 'local'
+        with:
+          name: pipeline-out
+          path: pipeline_out
+          if-no-files-found: ignore

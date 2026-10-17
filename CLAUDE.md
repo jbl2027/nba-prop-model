@@ -60,6 +60,33 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
 - NBA Cup final: ESPN-only game (`nba_cup_final = true`, no nba_game_id). Real game for rest/fatigue,
   but not in official season stats (Basketball Reference / nba_api omit it).
 
+## Opening night / cold start (structural model, `nbaprops/structural.py`)
+- Season carryover = previous season's decayed estimate + 25% pull toward the prior (spec §1.5), BUT
+  minutes restart from a long-memory average (h = 20 games, all game types, × 0.95; tuned on 2022-23
+  only, `scripts/tune_min_carry.py`). The spec's 2-game minutes memory alone carried end-of-season /
+  playoff minutes into opening night and lost to a plain last-season average (`reports/m3_cold_start.md`).
+- Team changers (spec §1.3, mandatory): first 15 games with a new team (row team vs team of last game
+  played; current team comes from the ESPN roster) -> padding × 0.5, half-lives × 0.7.
+- No-history players: position-average rates; minutes prior by draft bucket (lottery / rest of 1st /
+  2nd / undrafted) fitted on 2021-25 rookies' first 10 games -> `reference/structural_params.json`.
+- Confidence on every projection: low = < 10 career games, team-changer first 5 games, or within 3
+  games of returning from a 10+ team-game absence; medium = < 5 games this season or team-changer
+  games 6-15; else normal.
+
+## Daily pipeline (`scripts/daily.py`, `.github/workflows/daily.yml`, `nbaprops/pipeline/`)
+- overnight (~5 AM ET): ingest box scores (target date + 2-day catch-up + open DQ retries) through the
+  quality gate, recompute team context, grade every stored projection version -> `grades`.
+- morning (~10 AM ET) and pretip (~5:30 PM ET): ESPN rosters (current team), official injury report
+  (last report <= as-of; ESPN roster flags only for teams the report doesn't cover), spread/total
+  snapshot (timestamped), projections -> `projections` (one row per run_id × game × player; every
+  version kept). Pretip skips games that already tipped. Placeholder P(play) table until Milestone 5.
+- Cron fires twice per slot (EDT/EST); the script picks the mode from the ET clock and skips a mode that
+  already succeeded for the date. Summary Markdown goes to the Actions run summary page.
+- Replays (`--replay --date D --store local`) simulate the as-of time with knowable-then data (box
+  listing as roster, official PDF <= as-of, ESPN closing line) and write only to `data/pipeline/`.
+  `--include-started` = live sources on a slate that already tipped (run_kind `test`), for checks only.
+- Preseason games are ingested (season_type `preseason`) but never used as history.
+
 ## Architecture
 - Python for all data/modeling (`nbaprops/` package, `scripts/` entry points, `tests/`).
 - Historical backfill runs ONCE locally on the home PC. Daily automation runs on GitHub Actions
@@ -130,5 +157,9 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   → `python -m scripts.spot_check_bref --season S` → `python -m scripts.load_supabase --seasons S`
   → `python -m scripts.verify_load` (Supabase counts == local; DB size)
 - Structural baseline + MAE report: `python -m scripts.run_baseline` → `reports/m2_structural_baseline.md`
-- Schema: `sql/001_backfill_schema.sql` (apply once in the Supabase SQL editor; the service key can't run DDL)
+- Schema: `sql/001_backfill_schema.sql`, then `sql/002_daily_pipeline.sql` (apply once each in the Supabase
+  SQL editor; the service key can't run DDL)
+- Cold start backtest: `python -m scripts.backtest_cold_start` → `reports/m3_cold_start.md`
+- Daily pipeline: `python -m scripts.daily --mode auto|overnight|morning|pretip[,..] [--date D] [--replay]
+  [--include-started] [--store supabase|local]`
 - Prefix Python commands with `PYTHONIOENCODING=utf-8` in Git Bash (player names break cp1252).

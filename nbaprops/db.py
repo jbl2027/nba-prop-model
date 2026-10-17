@@ -61,10 +61,47 @@ def rpc(fn: str, **args):
     return r.json()
 
 
-def count(table: str, **filters) -> int:
+def count(table: str, _raw: dict[str, str] | None = None, **filters) -> int:
     url, h = _cfg()
-    params = {"select": "*", **{k: f"eq.{v}" for k, v in filters.items()}}
+    params = {"select": "*", **{k: f"eq.{v}" for k, v in filters.items()}, **(_raw or {})}
     r = requests.head(f"{url}/rest/v1/{table}", headers={**h, "Prefer": "count=exact", "Range": "0-0"},
                       params=params, timeout=60)
     r.raise_for_status()
     return int(r.headers["Content-Range"].split("/")[-1])
+
+
+def select(table: str, columns: str = "*", filters: dict[str, str] | None = None, order: str | None = None,
+           page: int = BATCH, workers: int = 8) -> pd.DataFrame:
+    """All rows of a table/filter as a DataFrame, paged by Range header (PostgREST max rows = 1000).
+
+    filters are raw PostgREST operators, e.g. {"game_date": "gte.2025-10-01", "game_id": "in.(1,2)"}.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    url, h = _cfg()
+    params = {"select": columns, **(filters or {})}
+    if order:
+        params["order"] = order
+    total = count(table, _raw=filters or {})
+    if total == 0:
+        return pd.DataFrame()
+
+    def get(start: int) -> list[dict]:
+        hh = {**h, "Range-Unit": "items", "Range": f"{start}-{start + page - 1}"}
+        for attempt in range(4):
+            r = requests.get(f"{url}/rest/v1/{table}", headers=hh, params=params, timeout=120)
+            if r.status_code < 300:
+                return r.json()
+            if attempt == 3:
+                r.raise_for_status()
+        return []
+
+    with ThreadPoolExecutor(workers) as ex:
+        chunks = list(ex.map(get, range(0, total, page)))
+    return pd.DataFrame([row for c in chunks for row in c])
+
+
+def exists(table: str) -> bool:
+    url, h = _cfg()
+    r = requests.head(f"{url}/rest/v1/{table}", headers={**h, "Range": "0-0"}, params={"select": "*"}, timeout=60)
+    return r.status_code < 300

@@ -78,22 +78,11 @@ def build_season(season: str, nba_to_espn: dict[int, str], aliases: dict[str, in
             get_cdn=(lambda nid=nid: rawstore.cached("cdn/boxscore", nid, lambda: cdn_nba.boxscore(nid))) if nid else None,
             espn_aliases=aliases)
         summ = res["summary"]
-        g = tables.game_record(summ, srow, nid, season)
-        if res["cdn"] is not None and g["n_ot"] is None:
-            g["n_ot"] = max(0, int(res["cdn"].get("period", 4)) - 4)
+        built = tables.assemble_game(res, srow, nid, season)
+        g = built["game"]
         games.append(g)
-        for r in res["rows"]:
-            if not r.get("espn_player_id"):
-                if r["did_not_play"]:
-                    continue  # id-less DNP placeholder; a real miss is caught by the gate
-                r["espn_player_id"] = f"nba:{r['nba_player_id']}"
-            pgs.append({"game_id": eid, **r})
-        totals = {}
-        if summ:
-            totals.update({t: v for t, v in tables.team_totals_espn(summ).items() if res["team_source"].get(t) == "espn"})
-        if res["cdn"] is not None:
-            totals.update({t: v for t, v in tables.team_totals_cdn(res["cdn"]).items() if res["team_source"].get(t) == "cdn"})
-        tgs += [{**r, "source": res["team_source"].get(r["team"], r["source"])} for r in tables.team_game_rows(g, totals, "espn")]
+        pgs += built["player_games"]
+        tgs += built["team_games"]
         core = lambda eid=eid: (rawstore.load("espn/core_odds", eid) or {"payload": []})["payload"]
         ln = espn.pregame_line(eid, summ or {"pickcenter": []}, get_core=core)
         if ln:
@@ -113,7 +102,7 @@ def build_season(season: str, nba_to_espn: dict[int, str], aliases: dict[str, in
     pg["nba_player_id"] = pg["nba_player_id"].astype("Int64")
     out = {
         "games": games_df,
-        "player_games": pg.drop(columns=["jersey"]),
+        "player_games": pg,
         "team_games": pd.DataFrame(tgs),
         "game_lines": pd.DataFrame(lines),
         "team_context": tables.team_context(games_df),

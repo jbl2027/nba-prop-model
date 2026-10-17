@@ -1,0 +1,115 @@
+"""Live projections: the same structural code as the backtests (train/serve parity), applied to today's
+roster rows appended to the stored history. Only games that tipped before the as-of time are history.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import os
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from nbaprops import structural as st
+
+PARAMS = Path(__file__).resolve().parents[2] / "reference" / "structural_params.json"
+PG_COLS = ("game_id,espn_player_id,nba_player_id,player_name,team,did_not_play,min,fg2m,fg2a,fg3m,fg3a,"
+           "ftm,fta,oreb,dreb,ast,stl,blk,tov,pf,pts,dq_flag")
+GAME_COLS = "game_id,season,season_type,game_date,tip_utc,home,away,home_score,away_score,n_ot"
+BIO_COLS = "nba_player_id,espn_player_id,player_name,position,draft_year,draft_round,draft_number"
+PROJ_OUT = ["min", "pts", "reb", "ast", "fg3m", "stl", "blk", "tov", "pra", "pr", "pa", "ra",
+            "fg2a", "fg3a", "fta", "fg2m", "ftm", "oreb", "dreb"]
+
+
+def model_version() -> str:
+    sha = os.environ.get("GITHUB_SHA", "")[:7]
+    return "structural-v1" + (f"@{sha}" if sha else "")
+
+
+def load_params() -> dict:
+    return json.loads(PARAMS.read_text())
+
+
+def load_history(store, asof_utc: dt.datetime) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(games, player_games) for games that tipped before asof."""
+    games = store.read("games", GAME_COLS)
+    games["tip_utc"] = pd.to_datetime(games["tip_utc"], utc=True)
+    games = games[games["tip_utc"] < pd.Timestamp(asof_utc)]
+    pg = store.read("player_games", PG_COLS)
+    pg = pg[pg["game_id"].isin(games["game_id"])]
+    pg["nba_player_id"] = pd.to_numeric(pg["nba_player_id"], errors="coerce").astype("Int64")
+    return games, pg
+
+
+def load_bios(store, e2n: dict[str, int]) -> pd.DataFrame:
+    """players (keyed by nba id) + ESPN-only bios (players not in the crosswalk get 'e:<espn id>')."""
+    players = store.read("players", BIO_COLS)
+    eb = store.read("espn_bios", "espn_player_id,player_name,position,draft_year,draft_round,draft_number")
+    frames = []
+    if len(players):
+        p = players.copy()
+        p["player_key"] = st.player_key(pd.to_numeric(p["nba_player_id"]), p["espn_player_id"])
+        frames.append(p)
+    if len(eb):
+        e = eb.copy()
+        nba = e["espn_player_id"].map(e2n)
+        e["player_key"] = st.player_key(nba, e["espn_player_id"])
+        frames.append(e)
+    b = pd.concat(frames, ignore_index=True).drop_duplicates("player_key")
+    for c in ("draft_year", "draft_round", "draft_number"):
+        b[c] = pd.to_numeric(b[c], errors="coerce")
+    return b
+
+
+def target_rows(games: list[dict], roster: pd.DataFrame, e2n: dict[str, int]) -> pd.DataFrame:
+    """One player_games-shaped row per roster player per target game (stats empty, is_target=True)."""
+    rows = []
+    for g in games:
+        for r in roster[roster["team"].isin([g["home"], g["away"]])].itertuples(index=False):
+            rows.append({"game_id": g["espn_game_id"], "espn_player_id": r.espn_player_id,
+                         "nba_player_id": e2n.get(r.espn_player_id), "player_name": r.player_name,
+                         "team": r.team, "did_not_play": False, "dq_flag": False, "is_target": True})
+    t = pd.DataFrame(rows)
+    t["nba_player_id"] = pd.to_numeric(t["nba_player_id"]).astype("Int64")
+    return t
+
+
+def game_frame(games: list[dict]) -> pd.DataFrame:
+    return pd.DataFrame([{"game_id": g["espn_game_id"], "season": g["season"], "season_type": g["season_type"],
+                          "game_date": g["game_date"], "tip_utc": pd.Timestamp(g["tip_utc"]).tz_convert("UTC"),
+                          "home": g["home"], "away": g["away"]} for g in games])
+
+
+def project_slate(hist_games: pd.DataFrame, hist_pg: pd.DataFrame, bios: pd.DataFrame, games: list[dict],
+                  roster: pd.DataFrame, e2n: dict[str, int], params: dict) -> pd.DataFrame:
+    tg = target_rows(games, roster, e2n)
+    all_games = pd.concat([hist_games, game_frame(games)], ignore_index=True).drop_duplicates("game_id", keep="last")
+    pg = pd.concat([hist_pg.assign(is_target=False), tg], ignore_index=True)
+    df = st.prepare(pg, all_games, bios)
+    proj = st.project(df, params["padding_minutes"], params["rookie_minutes"])
+    return proj[proj["is_target"]].copy()
+
+
+def finalize(proj: pd.DataFrame, roster: pd.DataFrame, games: list[dict], lines: pd.DataFrame, run: dict) -> pd.DataFrame:
+    """Projection table rows: model output + injury status / P(play) + line snapshot + run metadata."""
+    gi = {g["espn_game_id"]: g for g in games}
+    inj = roster.set_index(["team", "espn_player_id"])[["injury_status", "injury_source", "injury_report_ts", "p_play"]]
+    out = proj.join(inj, on=["team", "espn_player_id"])
+    out["p_play"] = out["p_play"].fillna(1.0)
+    out["opp"] = [gi[g]["away"] if t == gi[g]["home"] else gi[g]["home"] for g, t in zip(out["game_id"], out["team"])]
+    out["is_home"] = [t == gi[g]["home"] for g, t in zip(out["game_id"], out["team"])]
+    if len(lines):
+        ln = lines.drop_duplicates("game_id", keep="last").set_index("game_id")[["spread_home", "total"]]
+        out = out.join(ln, on="game_id")
+    else:
+        out["spread_home"], out["total"] = np.nan, np.nan
+    cols = {"run_id": run["run_id"], "run_kind": run["run_kind"], "mode": run["mode"],
+            "model_version": run["model_version"], "asof_utc": run["asof_utc"]}
+    out = out.assign(**cols)
+    out["game_date"] = out["game_date"].dt.date.astype(str)
+    keep = (list(cols) + ["game_id", "game_date", "tip_utc", "team", "opp", "is_home", "player_key", "nba_player_id",
+                          "espn_player_id", "player_name", "pos_group", "injury_status", "injury_source",
+                          "injury_report_ts", "p_play", "confidence", "confidence_reason", "team_changer", "n_hist",
+                          "n_season", "games_since_return", "spread_home", "total"] + [f"proj_{c}" for c in PROJ_OUT])
+    return out[keep].reset_index(drop=True)

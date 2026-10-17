@@ -94,6 +94,32 @@ def team_game_rows(game: dict, totals: dict[str, dict], source: str) -> list[dic
     return rows
 
 
+def assemble_game(res: dict, sched: dict, nba_game_id: str | None, season: str) -> dict:
+    """games / player_games / team_games rows for one game from quality.resolve_game output.
+
+    Shared by the backfill and the daily ingest so both build identical rows.
+    """
+    summ = res["summary"]
+    g = game_record(summ, sched, nba_game_id, season)
+    if res["cdn"] is not None and g["n_ot"] is None:
+        g["n_ot"] = max(0, int(res["cdn"].get("period", 4)) - 4)
+    pgs = []
+    for r in res["rows"]:
+        r = {k: v for k, v in r.items() if k != "jersey"}
+        if not r.get("espn_player_id"):
+            if r["did_not_play"] or r.get("nba_player_id") is None:
+                continue  # id-less DNP placeholder; a real miss is caught by the gate
+            r["espn_player_id"] = f"nba:{r['nba_player_id']}"
+        pgs.append({"game_id": g["game_id"], **r})
+    totals = {}
+    if summ:
+        totals.update({t: v for t, v in team_totals_espn(summ).items() if res["team_source"].get(t) == "espn"})
+    if res["cdn"] is not None:
+        totals.update({t: v for t, v in team_totals_cdn(res["cdn"]).items() if res["team_source"].get(t) == "cdn"})
+    tgs = [{**r, "source": res["team_source"].get(r["team"], r["source"])} for r in team_game_rows(g, totals, "espn")]
+    return {"game": g, "player_games": pgs, "team_games": tgs}
+
+
 # ---------------------------------------------------------------- spreads / totals
 def line_record(game: dict, line: dict | None, fetched_at_utc: str | None) -> dict | None:
     """spread_home < 0 means the home team is favored. Parsed from `details` ("LAL -7.5" / "EVEN")."""

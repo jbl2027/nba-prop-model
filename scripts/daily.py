@@ -1,0 +1,236 @@
+"""Daily pipeline entry point (GitHub Actions cron, manual dispatch, or local dry runs).
+
+    python -m scripts.daily --mode auto                         # cron: picks the mode from the ET clock
+    python -m scripts.daily --mode morning --date 2026-10-20    # explicit live run
+    python -m scripts.daily --mode pretip --date 2025-10-21 --replay --store local   # replay as if live
+
+Modes:
+  overnight  ingest the target date's box scores (+2 days catch-up, + open data-quality retries) through
+             the quality gate, recompute team context, grade every stored projection version for them.
+             Default target: yesterday (ET).
+  morning    rosters, injury report, spread/total snapshot, projections (~10 AM ET).
+  pretip     same again (~5:30 PM ET) as a new version; games that already tipped are skipped.
+Every run writes a pipeline_runs row and a Markdown summary ($GITHUB_STEP_SUMMARY when on Actions).
+Live scheduled runs are idempotent: a mode that already succeeded for the date is skipped (--force reruns).
+Replays simulate the as-of time (morning 10:00, pretip 17:30, overnight 05:00 next day ET) and use only
+data knowable then; --store local writes to data/pipeline/<kind>/ and never touches Supabase.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import logging
+import os
+import sys
+import traceback
+from pathlib import Path
+
+import pandas as pd
+
+from nbaprops import quality, rawstore
+from nbaprops.pipeline import inputs, overnight, projector, summary
+from nbaprops.pipeline.inputs import ET
+from nbaprops.pipeline.store import LocalStore, SupabaseStore
+from nbaprops.sources import espn
+from nbaprops import tables
+
+log = logging.getLogger("daily")
+ROOT = Path(__file__).resolve().parents[1]
+WINDOWS = {"overnight": (dt.time(2, 0), dt.time(8, 59)), "morning": (dt.time(9, 45), dt.time(12, 29)),
+           "pretip": (dt.time(17, 0), dt.time(18, 59))}   # cron fires twice (EDT/EST); see daily.yml
+REPLAY_ASOF = {"morning": dt.time(10, 0), "pretip": dt.time(17, 30), "overnight": dt.time(5, 0)}
+MAX_NEW_BIOS = 80
+
+
+def auto_mode(now_et: dt.datetime) -> str | None:
+    return next((m for m, (a, b) in WINDOWS.items() if a <= now_et.time() <= b), None)
+
+
+def replay_asof(mode: str, date: dt.date) -> dt.datetime:
+    day = date + dt.timedelta(days=1) if mode == "overnight" else date
+    return dt.datetime.combine(day, REPLAY_ASOF[mode], ET).astimezone(dt.timezone.utc)
+
+
+def already_done(store, date: dt.date, mode: str) -> bool:
+    try:
+        runs = store.read("pipeline_runs", "run_id,status",
+                          {"target_date": f"eq.{date}", "mode": f"eq.{mode}", "run_kind": "eq.live"})
+    except Exception:  # noqa: BLE001 - a missing table must not stop the run
+        return False
+    return bool(len(runs) and (runs["status"] == "ok").any())
+
+
+def cached_summary(gid: str) -> dict:
+    return rawstore.cached("espn/summary", gid, lambda: espn.summary(gid))
+
+
+# ------------------------------------------------------------------ morning / pretip
+def run_slate(store, run: dict, live: bool, now_utc: dt.datetime) -> tuple[str, dict]:
+    target = dt.date.fromisoformat(run["target_date"])
+    games = [g for g in inputs.slate(target)
+             if not live or run["run_kind"] == "test" or pd.Timestamp(g["tip_utc"]) > pd.Timestamp(now_utc)]
+    info: dict[str, str] = {}
+    if not games:
+        info["slate"] = "no games left to project"
+        return summary.slate_md(run, pd.DataFrame(), [], info), {"games": 0}
+    teams = sorted({t for g in games for t in (g["home"], g["away"])})
+    info["slate"] = f"{len(games)} games ({', '.join(sorted({g['season_type'] for g in games}))})"
+    e2n, n2e = inputs.crosswalk()
+
+    get_summary = (lambda gid: espn.summary(gid)) if live else cached_summary
+    roster = inputs.live_rosters(teams) if live else inputs.box_rosters([g["espn_game_id"] for g in games], get_summary)
+    roster = roster.drop_duplicates(["team", "espn_player_id"])
+    info["rosters"] = f"{len(roster)} players, {roster['team'].nunique()} teams ({roster['source'].iloc[0]})"
+
+    asof_et = pd.Timestamp(run["asof_utc"]).tz_convert(ET).to_pydatetime()
+    report = inputs.latest_report(asof_et, asof_et - dt.timedelta(hours=30))
+    roster, rep = inputs.injury_status(roster, target, now_utc, live, report)
+    n_off = int((roster["injury_source"] == "official_report").sum())
+    n_espn = int((roster["injury_source"] == "espn_roster").sum())
+    rep_ts = report[0][0].report_ts if report[0] else None
+    info["injury report"] = (f"official {rep_ts} ET: {len(rep)} rows for this date, {n_off} matched to rosters"
+                             if rep_ts else "no official report published yet")
+    if live:
+        info["injury fallback"] = f"ESPN roster flags used for {n_espn} players (teams without official rows)"
+
+    lines = inputs.line_snapshots(games, live, get_summary)
+    info["spreads/totals"] = (f"{len(lines)}/{len(games)} games" + ("" if live else " (ESPN closing line: known leak)"))
+
+    bios = projector.load_bios(store, e2n)
+    if live:   # ESPN bios for roster players we have never seen (rookies, two-ways)
+        keys = set(bios["player_key"])
+        new = [e for e in roster["espn_player_id"] if (str(e2n[e]) if e in e2n else f"e:{e}") not in keys]
+        fetched = []
+        for e in new[:MAX_NEW_BIOS]:
+            try:
+                fetched.append({**tables.player_bio(espn.athlete(e)), "fetched_at_utc": now_utc.isoformat()})
+            except Exception as ex:  # noqa: BLE001
+                log.warning("no ESPN bio for %s: %s", e, ex)
+        if fetched:
+            store.upsert("espn_bios", pd.DataFrame(fetched))
+            bios = projector.load_bios(store, e2n)
+        info["new player bios"] = f"{len(fetched)} fetched"
+
+    hist_games, hist_pg = projector.load_history(store, run["asof_utc"])
+    info["history"] = f"{len(hist_pg):,} player-games through {hist_games['game_date'].max()}"
+    proj = projector.project_slate(hist_games, hist_pg, bios, games, roster, e2n, projector.load_params())
+    out = projector.finalize(proj, roster, games, lines, run)
+
+    r = roster.merge(proj.drop_duplicates(["team", "espn_player_id"])[["team", "espn_player_id", "prev_team",
+                                                                       "team_changer"]],
+                     on=["team", "espn_player_id"], how="left")
+    r = r.assign(snapshot_date=run["target_date"], run_id=run["run_id"],
+                 nba_player_id=r["espn_player_id"].map(e2n).astype("Int64"))
+    store.upsert("rosters", r[["snapshot_date", "team", "espn_player_id", "nba_player_id", "player_name", "position",
+                               "jersey", "espn_injury_status", "espn_injury_date", "prev_team", "team_changer",
+                               "source", "run_id", "fetched_at_utc"]])
+    if len(rep):
+        store.upsert("injury_reports", rep.assign(nba_player_id=rep["espn_player_id"].map(e2n).astype("Int64"),
+                                                  fetched_at_utc=now_utc.isoformat()))
+    if len(lines) and live:
+        store.upsert("game_lines", lines)
+    store.upsert("projections", out)
+    tc = out.drop_duplicates("player_key")
+    info["team changers"] = f"{int(tc['team_changer'].sum())} players in their first 15 games with a new team"
+    return summary.slate_md(run, out, games, info), {"games": len(games), "players": int(out["player_key"].nunique()),
+                                                     "rows": len(out), **info}
+
+
+# ------------------------------------------------------------------ overnight
+def run_overnight(store, run: dict, live: bool, now_utc: dt.datetime) -> tuple[str, dict]:
+    target = dt.date.fromisoformat(run["target_date"])
+    e2n, n2e = inputs.crosswalk()
+    games = overnight.games_to_ingest(store, target, now_utc)
+    info = {"cdn.nba.com fallback": "available" if quality.cdn_available() else "unavailable (403): flag only"}
+    frames = overnight.ingest(store, games, e2n, n2e)
+    g = frames["games"]
+    for t in ("games", "player_games", "team_games", "game_lines", "data_quality"):
+        store.upsert(t, frames[t])
+    store.upsert("team_context", overnight.team_context_for(store, g))
+    dq = frames["data_quality"]
+    info["games ingested"] = f"{len(g)} ({', '.join(f'{k} {v}' for k, v in g['season_type'].value_counts().items())})" if len(g) else "0"
+    info["player-games"] = f"{len(frames['player_games'])}, flagged {int(frames['player_games']['dq_flag'].sum()) if len(g) else 0}"
+    info["data quality"] = (f"{len(dq)} issues ({int((dq['status'] == 'open').sum())} open)" if len(dq) else "clean")
+
+    proj = store.read("projections", "*", {"game_id": f"in.({','.join(g['game_id'])})"}) if len(g) else pd.DataFrame()
+    if len(proj) and not live:   # a replay grades only replay projections
+        proj = proj[proj["run_kind"] == "replay"]
+    grades = overnight.grade(proj, frames["player_games"], now_utc) if len(proj) else pd.DataFrame()
+    store.upsert("grades", grades)
+    info["projections graded"] = f"{len(grades)} rows from {proj['run_id'].nunique() if len(proj) else 0} versions"
+    return summary.overnight_md(run, info, grades, dq), {"games": len(g), "graded": len(grades), **info}
+
+
+def run_one(mode: str, args, started: dt.datetime, store, live: bool) -> str:
+    now_et = started.astimezone(ET)
+    if args.date:
+        target = dt.date.fromisoformat(args.date)
+    else:
+        target = now_et.date() - dt.timedelta(days=1) if mode == "overnight" else now_et.date()
+    asof = started if live else replay_asof(mode, target)
+    kind = "replay" if not live else ("test" if args.include_started else "live")
+    if live and args.mode == "auto" and not args.force and already_done(store, target, mode):
+        log.info("%s for %s already done; skipping", mode, target)
+        return "skipped"
+    run = {"run_id": f"{target}_{mode}_{kind}_{started:%Y%m%dT%H%M%SZ}", "run_kind": kind, "mode": mode,
+           "target_date": target.isoformat(), "asof_utc": asof, "started_utc": started,
+           "model_version": projector.model_version()}
+    status, md, meta = "ok", "", {}
+    try:
+        fn = run_overnight if mode == "overnight" else run_slate
+        md, meta = fn(store, run, live, asof)
+    except Exception:  # noqa: BLE001 - record the failure, then fail the job
+        status = "failed"
+        md = f"## {mode} {target} FAILED\n\n```\n{traceback.format_exc()[-3000:]}\n```\n"
+        log.exception("run failed")
+    run_row = {**run, "finished_utc": dt.datetime.now(dt.timezone.utc), "status": status, "summary": meta}
+    try:
+        store.upsert("pipeline_runs", pd.DataFrame([run_row]))
+    except Exception:  # noqa: BLE001
+        log.exception("could not write pipeline_runs")
+    for path in filter(None, [os.environ.get("GITHUB_STEP_SUMMARY"), args.summary_file]):
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(md + "\n")
+    print(md)
+    return status
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--mode", default="auto", help="auto | overnight | morning | pretip, or a comma list run in order")
+    ap.add_argument("--date", help="ET slate date (overnight: the date to ingest); default today / yesterday")
+    ap.add_argument("--replay", action="store_true", help="simulate a past date as if live")
+    ap.add_argument("--include-started", action="store_true",
+                    help="live sources, but also project games that already tipped (run_kind=test; for checks)")
+    ap.add_argument("--store", default="supabase", choices=["supabase", "local"])
+    ap.add_argument("--local-dir", default=None)
+    ap.add_argument("--force", action="store_true")
+    ap.add_argument("--summary-file", default=None)
+    args = ap.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+
+    started = dt.datetime.now(dt.timezone.utc)
+    live = not args.replay
+    if not live and not args.date:
+        sys.exit("--replay needs --date")
+    if args.mode == "auto":
+        modes = [auto_mode(started.astimezone(ET))]
+        if modes == [None]:
+            log.info("no mode scheduled at %s ET", started.astimezone(ET).strftime("%H:%M"))
+            return
+    else:
+        modes = args.mode.split(",")
+        bad = set(modes) - set(WINDOWS)
+        if bad:
+            sys.exit(f"unknown mode(s): {bad}")
+    kind = "live" if live else "replay"
+    sup = SupabaseStore()
+    store = sup if args.store == "supabase" else LocalStore(Path(args.local_dir or ROOT / "data" / "pipeline" / kind), sup)
+    statuses = [run_one(m, args, dt.datetime.now(dt.timezone.utc) if i else started, store, live)
+                for i, m in enumerate(modes)]
+    if "failed" in statuses:
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
