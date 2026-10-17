@@ -1,6 +1,6 @@
 """Build the nba_api <-> ESPN player and game ID crosswalk. Runs LOCALLY (needs stats.nba.com).
 
-    python -m scripts.build_crosswalk [--season 2025-26] [--active-season 2026-27]
+    python -m scripts.build_crosswalk [--seasons 2021-22,...,2025-26] [--active-season 2026-27]
 
 Writes (committed, small, read by the cloud pipeline and tests):
     reference/game_xwalk_<season>.csv        nba_game_id <-> espn_game_id
@@ -120,44 +120,65 @@ def espn_rosters() -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--season", default="2025-26")
-    ap.add_argument("--active-season", default="2026-27")
-    args = ap.parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    espn_season = int(args.season[:4]) + 1
-    tag = args.season.replace("-", "_")
-    (REF / "xwalk_inputs").mkdir(parents=True, exist_ok=True)
-
-    # ---- games ----
-    ng = nba_games(args.season)
+def season_games_and_votes(season: str):
+    """Match one season's games, then collect player votes from the shared box scores."""
+    espn_season = int(season[:4]) + 1
+    tag = season.replace("-", "_")
+    ng = nba_games(season)
     eg = espn_games(espn_season)
     eg_done = eg[eg["completed"]]
     matched, nba_un, espn_un = xw.match_games(ng, eg_done[["espn_game_id", "game_date", "team_a", "team_b", "home", "away"]])
-    log.info("games: nba=%d espn(final)=%d matched=%d nba_unmatched=%d espn_only=%d",
-             len(ng), len(eg_done), len(matched), len(nba_un), len(espn_un))
+    log.info("%s games: nba=%d espn(final)=%d matched=%d nba_unmatched=%d espn_only=%d",
+             season, len(ng), len(eg_done), len(matched), len(nba_un), len(espn_un))
     ng.to_csv(REF / "xwalk_inputs" / f"nba_games_{tag}.csv", index=False)
     matched.to_csv(REF / f"game_xwalk_{tag}.csv", index=False)
 
-    # ---- players via shared box scores ----
-    nb = nba_player_box(args.season)
+    nb = nba_player_box(season)
     eb, no_summary = espn_player_box(matched["espn_game_id"].tolist())
-    no_id = eb[eb["espn_player_id"].isna()]
-    if (~no_id["did_not_play"]).any():
-        log.warning("ESPN played rows without an athlete id: %s", no_id[~no_id["did_not_play"]].to_dict("records"))
     eb = eb[~eb["did_not_play"] & eb["espn_player_id"].notna()].merge(matched[["nba_game_id", "espn_game_id"]], on="espn_game_id")
     votes, box_un = xw.match_players_in_boxes(nb, eb)
-    mapped = xw.resolve_votes(votes)
+    un = [{"kind": "game", "id": r.nba_game_id, "name": f"{r.team_a}-{r.team_b} {r.game_date}", "why": "no ESPN final"}
+          for r in nba_un.itertuples()]
+    un += [{"kind": "game_no_espn_box", "id": g, "name": season, "why": "ESPN summary 404; box players not cross-checked"}
+           for g in no_summary]
+    un += [{"kind": "game_espn_only", "id": r.espn_game_id, "name": f"{r.away}@{r.home} {r.game_date}",
+            "why": "no nba_api game (e.g. NBA Cup final is not in the stats game log)"} for r in espn_un.itertuples()]
+    un += [{"kind": "player_box_row", "id": r["nba_player_id"], "name": r["player_name"],
+            "why": f"{r['nba_game_id']} {r['team']}: {r['why']}"} for r in box_un.to_dict("records")]
+    played = nb.assign(season=season)[["nba_player_id", "player_name", "team", "game_date", "season"]]
+    summary = dict(season=season, nba=len(ng), matched=len(matched), unmatched=len(nba_un), espn_only=len(espn_un),
+                   no_box=len(no_summary), box_unmatched=len(box_un))
+    return votes, played, un, summary
 
-    # ---- universe: everyone who played in the season + everyone active now ----
-    played = nb.sort_values("game_date").groupby("nba_player_id").agg(
-        player_name=("player_name", "last"), team=("team", "last")).reset_index()
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--seasons", default="2021-22,2022-23,2023-24,2024-25,2025-26")
+    ap.add_argument("--active-season", default="2026-27")
+    args = ap.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    (REF / "xwalk_inputs").mkdir(parents=True, exist_ok=True)
+
+    votes, played, un, summaries = [], [], [], []
+    for season in args.seasons.split(","):
+        v, p, u, s = season_games_and_votes(season)
+        votes.append(v), played.append(p), summaries.append(s)
+        un += u
+    mapped = xw.resolve_votes(pd.concat(votes, ignore_index=True))
+
+    # ---- universe: everyone who played in any backfill season + everyone active now ----
+    nb = pd.concat(played, ignore_index=True)
+    last = nb.sort_values("game_date").groupby("nba_player_id").agg(
+        player_name=("player_name", "last"), team=("team", "last"),
+        seasons=("season", lambda s: "+".join(sorted(set(s))))).reset_index()
+    seasons_by_player = last.set_index("nba_player_id")["seasons"]
     active = nba_active(args.active_season)
-    universe = pd.concat([played.assign(src=f"played_{tag}"), active.assign(src=f"active_{args.active_season}")])
+    universe = pd.concat([last.drop(columns="seasons").assign(src="played"),
+                          active.assign(src=f"active_{args.active_season}")])
     universe = universe.groupby("nba_player_id").agg(
         player_name=("player_name", "last"), team=("team", "last"),
         src=("src", lambda s: "+".join(sorted(set(s))))).reset_index()
+    universe["seasons"] = universe["nba_player_id"].map(seasons_by_player).fillna("")
     universe.to_csv(REF / "xwalk_inputs" / "player_universe.csv", index=False)
 
     rest = universe[~universe["nba_player_id"].isin(mapped["nba_player_id"])]
@@ -172,17 +193,8 @@ def main() -> None:
     allmap.sort_values("nba_name").to_csv(REF / "player_xwalk.csv", index=False)
 
     # ---- unmapped log: nothing dropped silently ----
-    un = []
-    un += [{"kind": "game", "id": r.nba_game_id, "name": f"{r.team_a}-{r.team_b} {r.game_date}", "why": "no ESPN final"}
-           for r in nba_un.itertuples()]
-    un += [{"kind": "game_no_espn_box", "id": g, "name": "", "why": "ESPN summary 404; box players not cross-checked"}
-           for g in no_summary]
-    un += [{"kind": "game_espn_only", "id": r.espn_game_id, "name": f"{r.away}@{r.home} {r.game_date}",
-            "why": "no nba_api game (e.g. NBA Cup final is not in the stats game log)"} for r in espn_un.itertuples()]
     un += [{"kind": "player", "id": r.nba_player_id, "name": r.player_name, "why": r.why}
            for r in roster_un.itertuples()] if len(roster_un) else []
-    un += [{"kind": "player_box_row", "id": r["nba_player_id"], "name": r["player_name"],
-            "why": f"{r['nba_game_id']} {r['team']}: {r['why']}"} for r in box_un.to_dict("records")]
     un += [{"kind": "player_conflict", "id": r.nba_player_id, "name": r.nba_name,
             "why": f"{r.n_conflict} game(s) voted for a different ESPN id"} for r in allmap.itertuples() if r.n_conflict]
     un += [{"kind": "espn_id_shared", "id": r.nba_player_id, "name": r.nba_name, "why": f"espn {r.espn_player_id}"}
@@ -190,14 +202,11 @@ def main() -> None:
     pd.DataFrame(un, columns=["kind", "id", "name", "why"]).to_csv(REF / "xwalk_unmapped.csv", index=False)
 
     print("\n=== Crosswalk summary ===")
-    print(f"games  {args.season}: nba_api={len(ng)}  matched={len(matched)}  unmatched={len(nba_un)}  "
-          f"espn-only={len(espn_un)}")
-    print(f"games with no ESPN box score: {no_summary}")
+    print(pd.DataFrame(summaries).to_string(index=False))
     print(f"players universe={len(universe)}  mapped={allmap['nba_player_id'].nunique()}  "
           f"unmapped={len(roster_un)}")
     print(allmap["method"].value_counts().to_string())
-    print(f"box rows unmatched={len(box_un)}  conflicts={int((allmap['n_conflict'] > 0).sum())}  "
-          f"shared espn ids={int(allmap['espn_id_shared'].sum())}")
+    print(f"conflicts={int((allmap['n_conflict'] > 0).sum())}  shared espn ids={int(allmap['espn_id_shared'].sum())}")
     act = universe[universe["src"].str.contains("active")]
     print(f"active {args.active_season}: {len(act)}  mapped={act['nba_player_id'].isin(allmap['nba_player_id']).sum()}")
 

@@ -1,7 +1,7 @@
 """ESPN public site/core APIs: the daily cloud data source (schedule, box scores, spreads/totals).
 
-cdn.nba.com returns 403 from both GitHub Actions and the home PC, so ESPN is primary;
-cdn.nba.com is kept only as an optional fallback (nbaprops/sources/cdn_nba.py).
+cdn.nba.com returned 403 from GitHub Actions, so ESPN is primary; cdn.nba.com is only the data
+quality gate's box-score fallback where it is reachable (nbaprops/quality.py).
 """
 from __future__ import annotations
 
@@ -42,6 +42,11 @@ def team_schedule(espn_team_id: str, season: int, seasontype: int) -> list[dict]
 
 def team_roster(espn_team_id: str) -> list[dict]:
     return _json(f"{SITE}/teams/{espn_team_id}/roster").get("athletes", [])
+
+
+def athlete(espn_player_id: str) -> dict:
+    """Core athlete record: dateOfBirth, height (in), weight (lb), position, draft {year, round, selection}."""
+    return _json(f"{CORE}/athletes/{espn_player_id}")
 
 
 def search_players(query: str, limit: int = 10) -> list[dict]:
@@ -139,10 +144,15 @@ def _is_pregame(p: dict) -> bool:
     return "live" not in name.lower() and p.get("spread") is not None and p.get("overUnder") is not None
 
 
-def pregame_line(event_id: str, summ: dict | None = None) -> dict | None:
+def has_pickcenter_line(summ: dict) -> bool:
+    return any(_is_pregame(p) for p in summ.get("pickcenter") or [])
+
+
+def pregame_line(event_id: str, summ: dict | None = None, get_core=None) -> dict | None:
     """Best available pregame spread/total for an event, or None.
 
-    Tries summary.pickcenter first, then the core odds list. In-game ("Live") providers are skipped.
+    Tries summary.pickcenter first, then the core odds list (get_core() -> items; default: live fetch).
+    In-game ("Live") providers are skipped.
     Historical values are untimestamped (probably closing lines): see "Known leaks" in CLAUDE.md.
     Live values must be stored as snapshots with fetch timestamps.
     """
@@ -151,7 +161,7 @@ def pregame_line(event_id: str, summ: dict | None = None) -> dict | None:
         if _is_pregame(p):
             return {"source": "espn_pickcenter", "provider": p["provider"].get("name"),
                     "spread": p["spread"], "total": p["overUnder"], "details": p.get("details")}
-    for p in core_odds(event_id):
+    for p in (get_core or (lambda: core_odds(event_id)))():
         if _is_pregame(p):
             return {"source": "espn_core", "provider": p["provider"].get("name"),
                     "spread": p["spread"], "total": p["overUnder"], "details": p.get("details")}

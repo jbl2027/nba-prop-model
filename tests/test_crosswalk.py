@@ -1,5 +1,5 @@
-"""Crosswalk coverage: every 2025-26 nba_api game and every player in the universe (played in 2025-26
-or active in 2026-27) must map to an ESPN id. Built by `python -m scripts.build_crosswalk`."""
+"""Crosswalk coverage: every backfill-season nba_api game and every player in the universe (played in any
+backfill season or active in 2026-27) must map to an ESPN id. Built by `python -m scripts.build_crosswalk`."""
 from pathlib import Path
 
 import pandas as pd
@@ -31,22 +31,28 @@ def test_statline_fallback_and_votes():
     assert r.iloc[0]["n_conflict"] == 0
 
 
+SEASONS = ["2021_22", "2022_23", "2023_24", "2024_25", "2025_26"]
+
+
 @needs_ref
-def test_every_2025_26_game_maps():
-    games = pd.read_csv(REF / "xwalk_inputs" / "nba_games_2025_26.csv", dtype=str)
-    xw = pd.read_csv(REF / "game_xwalk_2025_26.csv", dtype=str)
+@pytest.mark.parametrize("tag", SEASONS)
+def test_every_game_maps(tag):
+    if not (REF / f"game_xwalk_{tag}.csv").exists():
+        pytest.skip(f"{tag} crosswalk not built")
+    games = pd.read_csv(REF / "xwalk_inputs" / f"nba_games_{tag}.csv", dtype=str)
+    xw = pd.read_csv(REF / f"game_xwalk_{tag}.csv", dtype=str)
     missing = set(games["nba_game_id"]) - set(xw["nba_game_id"])
-    assert not missing, f"unmapped 2025-26 games: {sorted(missing)[:10]}"
+    assert not missing, f"unmapped {tag} games: {sorted(missing)[:10]}"
     assert xw["espn_game_id"].is_unique
 
 
 @needs_ref
-def test_every_2025_26_player_maps():
+def test_every_player_who_played_maps():
     uni = pd.read_csv(REF / "xwalk_inputs" / "player_universe.csv")
     xw = pd.read_csv(REF / "player_xwalk.csv", dtype={"espn_player_id": str})
-    played = uni[uni["src"].str.contains("played_2025_26")]
+    played = uni[uni["src"].str.contains("played")]
     missing = played[~played["nba_player_id"].isin(xw["nba_player_id"])]
-    assert missing.empty, "unmapped 2025-26 players:\n" + missing.to_string()
+    assert missing.empty, "unmapped players who played:\n" + missing.to_string()
     assert xw["nba_player_id"].is_unique
     assert not xw["espn_id_shared"].any(), xw[xw["espn_id_shared"]].to_string()
 

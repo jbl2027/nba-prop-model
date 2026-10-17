@@ -49,6 +49,17 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   (Lachlan Olbrich: 22 of 37 games). Daily ingest must reconcile player points vs team score and flag
   mismatched games instead of trusting the box.
 
+## Data quality gate (`nbaprops/quality.py`; daily ingest AND backfill)
+- Checks per team-game: player points sum == team score; no player with minutes in a reference
+  source (nba_api in backfill, cdn.nba.com if reachable) but blank/missing/id-less on ESPN; box exists.
+- On failure: retry ESPN later (backfill: re-download at most every 12 h), then cdn.nba.com fallback
+  if available (replace that team's rows when cdn reconciles). Otherwise the whole team-game keeps
+  `dq_flag = true` → **excluded from training and grading** until fixed.
+- Every issue goes to the `data_quality` table (status open/fixed, resolution, attempts).
+- A missing ESPN box score after retries is logged and skipped; it never blocks the pipeline.
+- NBA Cup final: ESPN-only game (`nba_cup_final = true`, no nba_game_id). Real game for rest/fatigue,
+  but not in official season stats (Basketball Reference / nba_api omit it).
+
 ## Architecture
 - Python for all data/modeling (`nbaprops/` package, `scripts/` entry points, `tests/`).
 - Historical backfill runs ONCE locally on the home PC. Daily automation runs on GitHub Actions
@@ -64,10 +75,13 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
 - **stats.nba.com (nba_api): local backfill ONLY** (blocks cloud IPs). Rate limit ~1 req / 0.6 s with
   retries + backoff (`nbaprops/http.py`).
 - **ESPN = primary daily source** (scoreboard/schedule, game-summary box scores, pickcenter
-  spreads/totals; `nbaprops/sources/espn.py`). cdn.nba.com returned 403 from GitHub Actions in the
-  first smoke test.
-- **cdn.nba.com** (scoreboard, boxscore, schedule, odds) is an **optional fallback only**. It needs the
-  full browser header set in `nbaprops/http.py` (User-Agent and Referer are required).
+  spreads/totals, core athlete bios; `nbaprops/sources/espn.py`).
+- **cdn.nba.com role: box-score fallback for the data quality gate ONLY, and only where it passes.**
+  It needs the full browser header set in `nbaprops/http.py` (User-Agent and Referer required).
+  Locally (home PC) it passes → used by the backfill gate. In the cloud it is probed once per run
+  (`quality.cdn_available()`); on 403 it is disabled for that run and flagged games stay flagged.
+  If the Actions smoke test shows 403, cdn.nba.com is dropped from the daily pipeline entirely
+  (no code path depends on it). Never a primary source; never used for schedules or odds.
 - **Official injury report PDFs** (2021-22+, ak-static.cms.nba.com, parsed with pdfplumber;
   `nbaprops/sources/injury_report.py`). Store PARSED rows with report timestamps, not PDFs. For backfill
   fetch only the slots needed (last report ≥ 30–60 min before each tip).
@@ -111,3 +125,8 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
 - Setup: `py -3.12 -m venv .venv && .venv/Scripts/python -m pip install -r requirements.txt`
 - Tests: `.venv/Scripts/python -m pytest -q`
 - Smoke test: `.venv/Scripts/python -m scripts.smoke_test`
+- Backfill (resumable; rerun to retry failures): `python -m scripts.backfill_download --seasons S --stages espn,nba,bio[,tracking]`
+  → `python -m scripts.build_crosswalk` → `python -m scripts.backfill_build --seasons S`
+  → `python -m scripts.spot_check_bref --season S` → `python -m scripts.load_supabase --seasons S`
+- Schema: `sql/001_backfill_schema.sql` (apply once in the Supabase SQL editor; the service key can't run DDL)
+- Prefix Python commands with `PYTHONIOENCODING=utf-8` in Git Bash (player names break cp1252).
