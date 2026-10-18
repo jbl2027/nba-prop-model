@@ -22,7 +22,8 @@ def _line(spread_home, total, home) -> str:
     return f"{s} · O/U {total:g}"
 
 
-def slate_md(run: dict, proj: pd.DataFrame, games: list[dict], info: dict, min_minutes: float = 8.0) -> str:
+def slate_md(run: dict, proj: pd.DataFrame, games: list[dict], info: dict, min_minutes: float = 10.0) -> str:
+    """Per-game tables; shows players with expected minutes (P(play) × projected minutes) >= min_minutes."""
     kind = " · **REPLAY**" if run["run_kind"] == "replay" else ""
     out = [f"## NBA projections · {run['target_date']} · {run['mode']}{kind}", "",
            f"Run `{run['run_id']}` · as-of {_time(run['asof_utc'])} · model `{run['model_version']}`", "",
@@ -31,7 +32,9 @@ def slate_md(run: dict, proj: pd.DataFrame, games: list[dict], info: dict, min_m
         out.append(f"| {k} | {v} |")
     if not len(proj):
         return "\n".join(out + ["", "_No games to project._"]) + "\n"
-    out += ["", "Projections are conditional on playing; P(play) from the injury report (placeholder table). "
+    out += ["", f"Projections are conditional on playing. P(play): injury report status (placeholder table) when "
+            f"listed, else share of his last 10 active games he appeared in. Shown: expected minutes "
+            f"(P(play) × MIN) ≥ {min_minutes:g}. "
             "Confidence: low = rookie/no history, team-changer first 5 games, or back from 10+ game absence; "
             "med = first 5 games of the season (carryover) or team-changer games 6-15."]
     for g in sorted(games, key=lambda g: g["tip_utc"]):
@@ -42,8 +45,9 @@ def slate_md(run: dict, proj: pd.DataFrame, games: list[dict], info: dict, min_m
         out += ["", f"### {g['away']} @ {g['home']} · {_time(g['tip_utc'])} · {_line(r0['spread_home'], r0['total'], g['home'])}"]
         for team in (g["away"], g["home"]):
             t = p[p["team"] == team].sort_values("proj_min", ascending=False)
-            show = t[(t["p_play"] > 0) & (t["proj_min"] >= min_minutes)]
-            out += ["", f"**{team}** · projected minutes of shown players: {show['proj_min'].sum():.0f}", "",
+            exp = t["p_play"] * t["proj_min"]
+            show = t[(t["p_play"] > 0) & (exp >= min_minutes)]
+            out += ["", f"**{team}** · expected team minutes (all roster, P(play) × MIN): {exp.sum():.0f}", "",
                     "| player | status | P(play) | conf | " + " | ".join(l for _, l in SHOW) + " |",
                     "|---|---|---|---|" + "---|" * len(SHOW)]
             for r in show.itertuples(index=False):
@@ -55,7 +59,7 @@ def slate_md(run: dict, proj: pd.DataFrame, games: list[dict], info: dict, min_m
                 out.append(f"\nOut: {', '.join(out_list)}")
             hidden = len(t) - len(show) - len(out_list)
             if hidden > 0:
-                out.append(f"\n_{hidden} more roster players projected under {min_minutes:g} min (stored, not shown)._")
+                out.append(f"\n_{hidden} more roster players under {min_minutes:g} expected min (stored, not shown)._")
     lc = proj.drop_duplicates("player_key")["confidence"].value_counts()
     out += ["", f"Players projected: {proj['player_key'].nunique()} · confidence low {lc.get('low', 0)}, "
             f"medium {lc.get('medium', 0)}, normal {lc.get('normal', 0)}"]

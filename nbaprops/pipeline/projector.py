@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from nbaprops import availability as av
 from nbaprops import structural as st
 
 PARAMS = Path(__file__).resolve().parents[2] / "reference" / "structural_params.json"
@@ -88,15 +89,19 @@ def project_slate(hist_games: pd.DataFrame, hist_pg: pd.DataFrame, bios: pd.Data
     pg = pd.concat([hist_pg.assign(is_target=False), tg], ignore_index=True)
     df = st.prepare(pg, all_games, bios)
     proj = st.project(df, params["padding_minutes"], params["rookie_minutes"])
+    share = av.appearance_share(df, all_games, params["appearance_prior"], rows=df["is_target"].to_numpy())
+    proj = proj.join(share)
     return proj[proj["is_target"]].copy()
 
 
 def finalize(proj: pd.DataFrame, roster: pd.DataFrame, games: list[dict], lines: pd.DataFrame, run: dict) -> pd.DataFrame:
-    """Projection table rows: model output + injury status / P(play) + line snapshot + run metadata."""
+    """Projection table rows: model output + injury status / P(play) + line snapshot + run metadata.
+    P(play): injury status table when listed (official report or ESPN flag), else the appearance share."""
     gi = {g["espn_game_id"]: g for g in games}
     inj = roster.set_index(["team", "espn_player_id"])[["injury_status", "injury_source", "injury_report_ts", "p_play"]]
     out = proj.join(inj, on=["team", "espn_player_id"])
-    out["p_play"] = out["p_play"].fillna(1.0)
+    unlisted = out["injury_status"].isna()
+    out["p_play"] = out["p_play"].where(~unlisted, out["app_share"]).fillna(1.0)
     out["opp"] = [gi[g]["away"] if t == gi[g]["home"] else gi[g]["home"] for g, t in zip(out["game_id"], out["team"])]
     out["is_home"] = [t == gi[g]["home"] for g, t in zip(out["game_id"], out["team"])]
     if len(lines):

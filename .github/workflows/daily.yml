@@ -1,15 +1,11 @@
 name: daily
 
-# GitHub cron is UTC and can fire late. Each slot fires twice (EDT and EST offsets); scripts.daily picks
-# the mode from the ET clock (overnight 02:00-08:59, morning 09:45-12:29, pretip 17:00-18:59) and skips
-# a mode that already succeeded for the date, so the extra firing is a no-op.
+# GitHub cron is UTC and often fires 1-4 h late (or not at all) at busy times. So it fires hourly at an
+# off-peak minute and scripts.daily --mode auto runs whatever is due on the ET clock and not yet done
+# (overnight from 03:00, morning 09:45-16:59, pretip from 17:00). A run with nothing due exits in seconds.
 on:
   schedule:
-    - cron: "15 9 * * *"     # overnight: 05:15 EDT / 04:15 EST
-    - cron: "0 14 * * *"     # morning:   10:00 EDT (09:00 EST -> no-op)
-    - cron: "0 15 * * *"     # morning:   10:00 EST (11:00 EDT -> already done)
-    - cron: "30 21 * * *"    # pretip:    17:30 EDT (16:30 EST -> no-op)
-    - cron: "30 22 * * *"    # pretip:    17:30 EST (18:30 EDT -> already done)
+    - cron: "17 * * * *"
   workflow_dispatch:
     inputs:
       mode:

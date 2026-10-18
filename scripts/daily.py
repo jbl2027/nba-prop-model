@@ -1,6 +1,6 @@
 """Daily pipeline entry point (GitHub Actions cron, manual dispatch, or local dry runs).
 
-    python -m scripts.daily --mode auto                         # cron: picks the mode from the ET clock
+    python -m scripts.daily --mode auto                         # cron: whatever is due and not yet done
     python -m scripts.daily --mode morning --date 2026-10-20    # explicit live run
     python -m scripts.daily --mode pretip --date 2025-10-21 --replay --store local   # replay as if live
 
@@ -11,7 +11,8 @@ Modes:
   morning    rosters, injury report, spread/total snapshot, projections (~10 AM ET).
   pretip     same again (~5:30 PM ET) as a new version; games that already tipped are skipped.
 Every run writes a pipeline_runs row and a Markdown summary ($GITHUB_STEP_SUMMARY when on Actions).
-Live scheduled runs are idempotent: a mode that already succeeded for the date is skipped (--force reruns).
+--mode auto (hourly cron) runs every mode that is due on the ET clock and has not yet succeeded for its date:
+overnight from 03:00 (yesterday's games, first), morning 09:45-16:59, pretip from 17:00 (--force reruns).
 Replays simulate the as-of time (morning 10:00, pretip 17:30, overnight 05:00 next day ET) and use only
 data knowable then; --store local writes to data/pipeline/<kind>/ and never touches Supabase.
 """
@@ -36,14 +37,20 @@ from nbaprops import tables
 
 log = logging.getLogger("daily")
 ROOT = Path(__file__).resolve().parents[1]
-WINDOWS = {"overnight": (dt.time(2, 0), dt.time(8, 59)), "morning": (dt.time(9, 45), dt.time(12, 29)),
-           "pretip": (dt.time(17, 0), dt.time(18, 59))}   # cron fires twice (EDT/EST); see daily.yml
+# ET clock: a mode is due from its start time until it has succeeded for the date (GitHub cron fires hourly
+# and is often 1-4 h late, so there are no narrow windows). Morning is skipped once pretip is due.
+WINDOWS = {"overnight": (dt.time(3, 0), dt.time(23, 59)), "morning": (dt.time(9, 45), dt.time(16, 59)),
+           "pretip": (dt.time(17, 0), dt.time(23, 59))}
 REPLAY_ASOF = {"morning": dt.time(10, 0), "pretip": dt.time(17, 30), "overnight": dt.time(5, 0)}
 MAX_NEW_BIOS = 80
 
 
-def auto_mode(now_et: dt.datetime) -> str | None:
-    return next((m for m, (a, b) in WINDOWS.items() if a <= now_et.time() <= b), None)
+def due_modes(now_et: dt.datetime, done) -> list[tuple[str, dt.date]]:
+    """(mode, target date) still due at now_et, in run order; done(date, mode) -> already succeeded.
+    Overnight (yesterday's games) runs first so the slate projections see last night's box scores."""
+    today, t = now_et.date(), now_et.time()
+    targets = {"overnight": today - dt.timedelta(days=1), "morning": today, "pretip": today}
+    return [(m, targets[m]) for m, (a, b) in WINDOWS.items() if a <= t <= b and not done(targets[m], m)]
 
 
 def replay_asof(mode: str, date: dt.date) -> dt.datetime:
@@ -161,17 +168,9 @@ def run_overnight(store, run: dict, live: bool, now_utc: dt.datetime) -> tuple[s
     return summary.overnight_md(run, info, grades, dq), {"games": len(g), "graded": len(grades), **info}
 
 
-def run_one(mode: str, args, started: dt.datetime, store, live: bool) -> str:
-    now_et = started.astimezone(ET)
-    if args.date:
-        target = dt.date.fromisoformat(args.date)
-    else:
-        target = now_et.date() - dt.timedelta(days=1) if mode == "overnight" else now_et.date()
+def run_one(mode: str, target: dt.date, args, started: dt.datetime, store, live: bool) -> str:
     asof = started if live else replay_asof(mode, target)
     kind = "replay" if not live else ("test" if args.include_started else "live")
-    if live and args.mode == "auto" and not args.force and already_done(store, target, mode):
-        log.info("%s for %s already done; skipping", mode, target)
-        return "skipped"
     run = {"run_id": f"{target}_{mode}_{kind}_{started:%Y%m%dT%H%M%SZ}", "run_kind": kind, "mode": mode,
            "target_date": target.isoformat(), "asof_utc": asof, "started_utc": started,
            "model_version": projector.model_version()}
@@ -213,23 +212,30 @@ def main() -> None:
     live = not args.replay
     if not live and not args.date:
         sys.exit("--replay needs --date")
-    if args.mode == "auto":
-        modes = [auto_mode(started.astimezone(ET))]
-        if modes == [None]:
-            log.info("no mode scheduled at %s ET", started.astimezone(ET).strftime("%H:%M"))
-            return
-    else:
-        modes = args.mode.split(",")
-        bad = set(modes) - set(WINDOWS)
+    kind = "live" if live else "replay"
+    if args.mode == "auto" and not live:
+        sys.exit("--replay needs explicit --mode")
+    if args.mode != "auto":
+        bad = set(args.mode.split(",")) - set(WINDOWS)
         if bad:
             sys.exit(f"unknown mode(s): {bad}")
-    kind = "live" if live else "replay"
     if args.store == "supabase" and not db.exists("pipeline_runs"):
         sys.exit("Supabase pipeline tables missing: apply sql/002_daily_pipeline.sql in the SQL editor first")
     sup = SupabaseStore()
     store = sup if args.store == "supabase" else LocalStore(Path(args.local_dir or ROOT / "data" / "pipeline" / kind), sup)
-    statuses = [run_one(m, args, dt.datetime.now(dt.timezone.utc) if i else started, store, live)
-                for i, m in enumerate(modes)]
+    now_et = started.astimezone(ET)
+    if args.mode == "auto":
+        todo = due_modes(now_et, (lambda d, m: False) if args.force else (lambda d, m: already_done(store, d, m)))
+        if not todo:
+            log.info("nothing due at %s ET", now_et.strftime("%H:%M"))
+            return
+        log.info("due: %s", ", ".join(f"{m} {d}" for m, d in todo))
+    else:
+        default = {"overnight": now_et.date() - dt.timedelta(days=1)}
+        todo = [(m, dt.date.fromisoformat(args.date) if args.date else default.get(m, now_et.date()))
+                for m in args.mode.split(",")]
+    statuses = [run_one(m, d, args, dt.datetime.now(dt.timezone.utc) if i else started, store, live)
+                for i, (m, d) in enumerate(todo)]
     if "failed" in statuses:
         sys.exit(1)
 

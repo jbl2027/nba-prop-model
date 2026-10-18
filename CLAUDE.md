@@ -79,9 +79,17 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
 - morning (~10 AM ET) and pretip (~5:30 PM ET): ESPN rosters (current team), official injury report
   (last report <= as-of; ESPN roster flags only for teams the report doesn't cover), spread/total
   snapshot (timestamped), projections -> `projections` (one row per run_id × game × player; every
-  version kept). Pretip skips games that already tipped. Placeholder P(play) table until Milestone 5.
-- Cron fires twice per slot (EDT/EST); the script picks the mode from the ET clock and skips a mode that
-  already succeeded for the date. Summary Markdown goes to the Actions run summary page.
+  version kept). Pretip skips games that already tipped. Placeholder P(play) table until Milestone 5
+  for players ON the report; players not on it get the appearance share (`nbaprops/availability.py`):
+  share of his last 10 ACTIVE (box-listed) games he appeared in, 82-game carryover across seasons,
+  draft-bucket prior with no history (`reports/m3_stopgaps.md`). The user asked for "team's last 10
+  games"; that version counts injured games as misses and lost on 2022-23, so active games are used.
+  Team minutes are NOT scaled to 240 (tested at the user's request; worse minutes MAE everywhere).
+  The Actions summary shows players with expected minutes (P(play) × MIN) >= 10.
+- Cron fires hourly at :17 UTC (GitHub cron is often 1-4 h late or skipped: observed 2026-10-17/18);
+  `--mode auto` runs every mode due on the ET clock and not yet `ok` for its date, overnight first
+  (from 03:00), then morning (09:45-16:59) or pretip (from 17:00). Summary Markdown goes to the Actions
+  run summary page.
 - Replays (`--replay --date D --store local`) simulate the as-of time with knowable-then data (box
   listing as roster, official PDF <= as-of, ESPN closing line) and write only to `data/pipeline/`.
   `--include-started` = live sources on a slate that already tipped (run_kind `test`), for checks only.
@@ -161,6 +169,8 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
 - Schema: `sql/001_backfill_schema.sql`, then `sql/002_daily_pipeline.sql` (apply once each in the Supabase
   SQL editor; the service key can't run DDL)
 - Cold start backtest: `python -m scripts.backtest_cold_start` → `reports/m3_cold_start.md`
+- Stopgaps backtest (appearance-share P(play), 240-minute scaling): `python -m scripts.backtest_stopgaps`
+  → `reports/m3_stopgaps.md` (+ `appearance_prior` in `reference/structural_params.json`)
 - Daily pipeline: `python -m scripts.daily --mode auto|overnight|morning|pretip[,..] [--date D] [--replay]
   [--include-started] [--store supabase|local]`
 - Prefix Python commands with `PYTHONIOENCODING=utf-8` in Git Bash (player names break cp1252).

@@ -11,12 +11,18 @@ from nbaprops.sources import injury_report as ir
 from scripts import daily
 
 
-def test_auto_mode_windows_handle_both_utc_offsets():
+def test_due_modes_survive_late_cron_and_skip_done():
     at = lambda h, m: dt.datetime(2026, 11, 3, h, m, tzinfo=ET)
-    assert daily.auto_mode(at(5, 15)) == "overnight"
-    assert daily.auto_mode(at(10, 0)) == "morning" and daily.auto_mode(at(9, 0)) is None
-    assert daily.auto_mode(at(17, 30)) == "pretip" and daily.auto_mode(at(16, 30)) is None
-    assert daily.auto_mode(at(14, 0)) is None
+    nothing = lambda d, m: False
+    assert daily.due_modes(at(2, 0), nothing) == []
+    assert daily.due_modes(at(5, 15), nothing) == [("overnight", dt.date(2026, 11, 2))]
+    # cron 3 h late: overnight still runs, then morning, in that order
+    assert daily.due_modes(at(13, 1), nothing) == [("overnight", dt.date(2026, 11, 2)), ("morning", dt.date(2026, 11, 3))]
+    done = lambda d, m: m in ("overnight", "morning")
+    assert daily.due_modes(at(14, 0), done) == []
+    assert daily.due_modes(at(19, 18), done) == [("pretip", dt.date(2026, 11, 3))]
+    # morning never ran: once pretip is due, only pretip
+    assert daily.due_modes(at(17, 30), lambda d, m: m == "overnight") == [("pretip", dt.date(2026, 11, 3))]
 
 
 def test_replay_asof():
@@ -98,3 +104,20 @@ def test_grade_excludes_dq_and_dnp():
     assert g.loc["1", "err_pts"] == -1 and g.loc["1", "err_reb"] == 5 and g.loc["1", "played"]
     assert g.loc["2", "dq_excluded"] and np.isnan(g.loc["2", "err_pts"])
     assert not g.loc["3", "played"] and not g.loc["4", "played"] and np.isnan(g.loc["4", "err_min"])
+
+
+def test_finalize_uses_appearance_share_only_for_unlisted():
+    from nbaprops.pipeline import projector
+    proj = pd.DataFrame({"game_id": "g", "team": ["AAA", "AAA", "AAA"], "espn_player_id": ["1", "2", "3"],
+                         "app_share": [0.6, 0.7, 0.8], "game_date": pd.to_datetime("2026-10-20"),
+                         "tip_utc": pd.Timestamp("2026-10-20T23:30Z")})
+    for c in ["player_key", "nba_player_id", "player_name", "pos_group", "confidence", "confidence_reason",
+              "team_changer", "n_hist", "n_season", "games_since_return"] + [f"proj_{c}" for c in projector.PROJ_OUT]:
+        proj[c] = 1
+    roster = pd.DataFrame({"team": "AAA", "espn_player_id": ["1", "2", "3"],
+                           "injury_status": [None, "Questionable", "Available"],
+                           "injury_source": ["none", "official_report", "official_report"],
+                           "injury_report_ts": None, "p_play": [1.0, 0.55, 1.0]})
+    run = {"run_id": "r", "run_kind": "test", "mode": "morning", "model_version": "v", "asof_utc": "x"}
+    out = projector.finalize(proj, roster, [{"espn_game_id": "g", "home": "AAA", "away": "BBB"}], pd.DataFrame(), run)
+    assert out["p_play"].tolist() == [0.6, 0.55, 1.0]
