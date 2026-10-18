@@ -19,9 +19,11 @@ KEYS = {
     "players": "nba_player_id", "espn_bios": "espn_player_id", "pipeline_runs": "run_id",
     "rosters": "snapshot_date,team,espn_player_id", "injury_reports": "report_ts,game_date,team,player_name",
     "projections": "run_id,game_id,player_key", "grades": "run_id,game_id,player_key",
+    "baseline_preds": "game_id,player_key,method",
 }
 # tables written only by the pipeline: a LocalStore never reads these from the fallback
-PIPELINE_TABLES = {"pipeline_runs", "rosters", "injury_reports", "espn_bios", "projections", "grades"}
+PIPELINE_TABLES = {"pipeline_runs", "rosters", "injury_reports", "espn_bios", "projections", "grades",
+                   "baseline_preds"}
 
 
 def _apply(df: pd.DataFrame, filters: dict[str, str] | None) -> pd.DataFrame:

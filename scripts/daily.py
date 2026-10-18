@@ -67,6 +67,13 @@ def already_done(store, date: dt.date, mode: str) -> bool:
     return bool(len(runs) and (runs["status"] == "ok").any())
 
 
+def scheduled_game(g: dict) -> dict:
+    return {"game_id": g["espn_game_id"], "nba_game_id": None, "season": g["season"], "season_type": g["season_type"],
+            "game_date": g["game_date"], "tip_utc": g["tip_utc"], "home": g["home"], "away": g["away"],
+            "home_score": None, "away_score": None, "n_ot": None, "venue_id": None, "neutral_site": None,
+            "nba_cup_final": False}
+
+
 def cached_summary(gid: str) -> dict:
     return rawstore.cached("espn/summary", gid, lambda: espn.summary(gid))
 
@@ -134,6 +141,11 @@ def run_slate(store, run: dict, live: bool, now_utc: dt.datetime) -> tuple[str, 
     if len(rep):
         store.upsert("injury_reports", rep.assign(nba_player_id=rep["espn_player_id"].map(e2n).astype("Int64"),
                                                   fetched_at_utc=now_utc.isoformat()))
+    if live:   # slate games as scheduled rows (no score) so line snapshots satisfy the games FK;
+        known = store.read("games", "game_id", {"game_id": f"in.({','.join(g['espn_game_id'] for g in games)})"})
+        new = [g for g in games if g["espn_game_id"] not in set(known.get("game_id", []))]
+        if new:    # overnight ingest later overwrites them with the final rows
+            store.upsert("games", pd.DataFrame([scheduled_game(g) for g in new]))
     if len(lines) and live:
         store.upsert("game_lines", lines)
     store.upsert("projections", out)
@@ -165,6 +177,15 @@ def run_overnight(store, run: dict, live: bool, now_utc: dt.datetime) -> tuple[s
     grades = overnight.grade(proj, frames["player_games"], now_utc) if len(proj) else pd.DataFrame()
     store.upsert("grades", grades)
     info["projections graded"] = f"{len(grades)} rows from {proj['run_id'].nunique() if len(proj) else 0} versions"
+    if len(g):   # season-average baseline for the dashboard accuracy view (needs sql/003)
+        hist_games, hist_pg = projector.load_history(store, now_utc)
+        base = overnight.season_avg_baseline(hist_games, hist_pg, g["game_id"], now_utc)
+        try:
+            store.upsert("baseline_preds", base)
+            info["season-avg baseline"] = f"{len(base)} player-games"
+        except RuntimeError as e:
+            log.warning("baseline_preds not written: %s", e)
+            info["season-avg baseline"] = "not written (apply sql/003_dashboard_views.sql)"
     return summary.overnight_md(run, info, grades, dq), {"games": len(g), "graded": len(grades), **info}
 
 

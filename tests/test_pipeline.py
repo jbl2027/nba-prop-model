@@ -121,3 +121,18 @@ def test_finalize_uses_appearance_share_only_for_unlisted():
     run = {"run_id": "r", "run_kind": "test", "mode": "morning", "model_version": "v", "asof_utc": "x"}
     out = projector.finalize(proj, roster, [{"espn_game_id": "g", "home": "AAA", "away": "BBB"}], pd.DataFrame(), run)
     assert out["p_play"].tolist() == [0.6, 0.55, 1.0]
+
+
+def test_season_avg_baseline_this_season_and_last_season_fallback():
+    dates = ["2025-03-01", "2025-03-03", "2025-10-21", "2025-10-23"]
+    games = pd.DataFrame({"game_id": ["a", "b", "c", "d"], "season": ["2024-25", "2024-25", "2025-26", "2025-26"],
+                          "season_type": "regular", "game_date": dates,
+                          "tip_utc": pd.to_datetime([f"{d}T23:30Z" for d in dates])})
+    pg = pd.DataFrame({"game_id": ["a", "b", "c", "d"], "espn_player_id": "e1", "nba_player_id": pd.array([7] * 4, "Int64"),
+                       "did_not_play": False, "dq_flag": False, "min": [30, 20, 34, 36], "pts": [20, 10, 30, 0],
+                       "fg2m": 0, "fg3m": 0, "ftm": 0, "oreb": 1, "dreb": 3, "ast": [2, 4, 6, 8], "stl": 0, "blk": 0, "tov": 1})
+    b = overnight.season_avg_baseline(games, pg, ["c", "d"], dt.datetime(2025, 10, 24, tzinfo=dt.timezone.utc))
+    b = b.set_index("game_id")
+    assert b.loc["c", "source"] == "last_season" and b.loc["c", "b_pts"] == 15 and b.loc["c", "n_games"] == 2
+    assert b.loc["d", "source"] == "this_season" and b.loc["d", "b_pts"] == 30 and b.loc["d", "b_ast"] == 6
+    assert b.loc["d", "b_pra"] == 30 + 4 + 6

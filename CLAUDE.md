@@ -96,6 +96,17 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   listing as roster, official PDF <= as-of, ESPN closing line) and write only to `data/pipeline/`.
   `--include-started` = live sources on a slate that already tipped (run_kind `test`), for checks only.
 - Preseason games are ingested (season_type `preseason`) but never used as history.
+- Live slate runs insert today's games into `games` as scheduled rows (no score/venue) so line snapshots
+  satisfy the `game_lines` FK; overnight ingest overwrites them. History and team context use final games only.
+- Overnight also writes the season-average baseline (`baseline_preds`, method `season_avg`: earlier games
+  this season, last season's average before a player's first game) for the dashboard accuracy view.
+
+## Dashboard data layer (`sql/003_dashboard_views.sql`, `docs/DASHBOARD_SCHEMA.md`)
+- Lovable reads six read-only views with the anon key: `v_projections_latest`, `v_projection_versions`,
+  `v_results`, `v_daily_accuracy`, `v_games`, `v_pipeline_health`. anon has SELECT on these views only; raw
+  tables keep RLS with no policies and all anon/authenticated grants revoked. Views run as owner (intended).
+- Changing a view: edit 003 (it drops and recreates), keep `tests/test_dashboard_views.py` passing (DuckDB,
+  `requirements-dev.txt`), update `docs/DASHBOARD_SCHEMA.md`.
 
 ## Architecture
 - Python for all data/modeling (`nbaprops/` package, `scripts/` entry points, `tests/`).
@@ -168,8 +179,9 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   → `python -m scripts.spot_check_bref --season S` → `python -m scripts.load_supabase --seasons S`
   → `python -m scripts.verify_load` (Supabase counts == local; DB size)
 - Structural baseline + MAE report: `python -m scripts.run_baseline` → `reports/m2_structural_baseline.md`
-- Schema: `sql/001_backfill_schema.sql`, then `sql/002_daily_pipeline.sql` (apply once each in the Supabase
-  SQL editor; the service key can't run DDL)
+- Schema: `sql/001_backfill_schema.sql`, `sql/002_daily_pipeline.sql`, `sql/003_dashboard_views.sql` (apply
+  once each in the Supabase SQL editor; the service key can't run DDL)
+- Dev deps for the view tests: `.venv/Scripts/python -m pip install -r requirements-dev.txt`
 - Cold start backtest: `python -m scripts.backtest_cold_start` → `reports/m3_cold_start.md`
 - Stopgaps backtest (appearance-share P(play), 240-minute scaling): `python -m scripts.backtest_stopgaps`
   → `reports/m3_stopgaps.md` (+ `appearance_prior` in `reference/structural_params.json`)

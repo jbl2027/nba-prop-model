@@ -36,10 +36,10 @@ def load_params() -> dict:
 
 
 def load_history(store, asof_utc: dt.datetime) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """(games, player_games) for games that tipped before asof."""
+    """(games, player_games) for completed games that tipped before asof (scheduled slate rows excluded)."""
     games = store.read("games", GAME_COLS)
     games["tip_utc"] = pd.to_datetime(games["tip_utc"], utc=True)
-    games = games[games["tip_utc"] < pd.Timestamp(asof_utc)]
+    games = games[(games["tip_utc"] < pd.Timestamp(asof_utc)) & games["home_score"].notna()]  # final games only
     pg = store.read("player_games", PG_COLS)
     pg = pg[pg["game_id"].isin(games["game_id"])]
     pg["nba_player_id"] = pd.to_numeric(pg["nba_player_id"], errors="coerce").astype("Int64")

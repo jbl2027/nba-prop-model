@@ -1,0 +1,3 @@
+# dev/test only (not installed on Actions): DuckDB runs the sql/003 view tests
+duckdb
+pytz

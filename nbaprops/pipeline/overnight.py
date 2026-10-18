@@ -119,8 +119,9 @@ def team_context_for(store, new_games: pd.DataFrame) -> pd.DataFrame:
         return pd.DataFrame()
     out = []
     for season in new_games["season"].unique():
-        g = store.read("games", "game_id,season,season_type,game_date,tip_utc,home,away,venue_id,neutral_site",
+        g = store.read("games", "game_id,season,season_type,game_date,tip_utc,home,away,venue_id,neutral_site,home_score",
                        {"season": f"eq.{season}"})
+        g = g[g["home_score"].notna()].drop(columns="home_score")   # scheduled rows (no venue yet) are not context
         g = pd.concat([g, new_games[g.columns.intersection(new_games.columns)]], ignore_index=True)
         g = g.drop_duplicates("game_id", keep="last")
         g = g[g["season_type"].isin(st.HISTORY_TYPES)]
@@ -129,6 +130,46 @@ def team_context_for(store, new_games: pd.DataFrame) -> pd.DataFrame:
             ctx = tables.team_context(g)
             out.append(ctx[ctx["game_id"].isin(new_games["game_id"])])
     return pd.concat(out, ignore_index=True) if out else pd.DataFrame()
+
+
+def prev_season(season: str) -> str:
+    y = int(season[:4]) - 1
+    return f"{y}-{(y + 1) % 100:02d}"
+
+
+def season_avg_baseline(hist_games: pd.DataFrame, hist_pg: pd.DataFrame, game_ids, now_utc: dt.datetime) -> pd.DataFrame:
+    """Season-average baseline for the dashboard (spec baseline a) for every player who played in `game_ids`:
+    mean of his earlier games played this season (same definition as structural.naive_baselines); before
+    his first game of a season, last season's average (source = last_season). No history -> no row."""
+    g = hist_games[["game_id", "season", "season_type", "game_date", "tip_utc"]]
+    df = hist_pg.merge(g, on="game_id")
+    df = df[df["season_type"].isin(st.HISTORY_TYPES)].copy()
+    df["player_key"] = st.player_key(df["nba_player_id"], df["espn_player_id"])
+    for c in ("min", "fg2m", "fg3m", "ftm", "pts", "oreb", "dreb", "ast", "stl", "blk", "tov"):
+        df[c] = pd.to_numeric(df[c])
+    df["played"] = (~df["did_not_play"].fillna(True).astype(bool) & (df["min"].fillna(0) > 0)
+                    & ~df["dq_flag"].fillna(False).astype(bool))
+    df = df.sort_values(["tip_utc", "game_id", "player_key"]).reset_index(drop=True)
+    nb = st.naive_baselines(df)
+    h = st.add_combos(df[df["played"]].copy())
+    n = h.groupby(["player_key", "season"]).cumcount()
+    nb = nb.assign(n_games=n.values, season=h["season"].values, game_date=h["game_date"].values)
+    nb = nb[nb["game_id"].isin(set(game_ids))]
+    last = h.groupby(["player_key", "season"])[st.STATS].mean()
+    out = []
+    for r in nb.itertuples(index=False):
+        if r.n_games > 0:
+            vals, src, n_ = {s: getattr(r, f"sa_{s}") for s in st.STATS}, "this_season", r.n_games
+        else:
+            k = (r.player_key, prev_season(r.season))
+            if k not in last.index:
+                continue
+            vals, src = last.loc[k].to_dict(), "last_season"
+            n_ = int(((h["player_key"] == k[0]) & (h["season"] == k[1])).sum())
+        out.append({"game_id": r.game_id, "player_key": r.player_key, "game_date": str(r.game_date)[:10],
+                    "season": r.season, "method": "season_avg", "source": src, "n_games": int(n_),
+                    **{f"b_{s}": float(v) for s, v in vals.items()}, "computed_utc": now_utc.isoformat(timespec="seconds")})
+    return pd.DataFrame(out)
 
 
 def grade(proj: pd.DataFrame, pg: pd.DataFrame, now_utc: dt.datetime) -> pd.DataFrame:
