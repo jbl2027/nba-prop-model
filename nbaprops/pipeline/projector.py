@@ -19,6 +19,9 @@ PG_COLS = ("game_id,espn_player_id,nba_player_id,player_name,team,did_not_play,m
            "ftm,fta,oreb,dreb,ast,stl,blk,tov,pf,pts,dq_flag")
 GAME_COLS = "game_id,season,season_type,game_date,tip_utc,home,away,home_score,away_score,n_ot"
 BIO_COLS = "nba_player_id,espn_player_id,player_name,position,draft_year,draft_round,draft_number"
+# Teams over 240 expected minutes: keep players projected 28+ fixed, scale the rest down (tested in
+# reports/m3_stopgaps.md: better on every prop stat, minutes MAE +0.03 in-season). Off until the user decides.
+BENCH_SCALE_DOWN = False
 PROJ_OUT = ["min", "pts", "reb", "ast", "fg3m", "stl", "blk", "tov", "pra", "pr", "pa", "ra",
             "fg2a", "fg3a", "fta", "fg2m", "ftm", "oreb", "dreb"]
 
@@ -102,6 +105,8 @@ def finalize(proj: pd.DataFrame, roster: pd.DataFrame, games: list[dict], lines:
     out = proj.join(inj, on=["team", "espn_player_id"])
     unlisted = out["injury_status"].isna()
     out["p_play"] = out["p_play"].where(~unlisted, out["app_share"]).fillna(1.0)
+    if BENCH_SCALE_DOWN:
+        out = av.scale_bench(out.assign(min_high=np.nan), up=False).drop(columns="min_scale")
     out["opp"] = [gi[g]["away"] if t == gi[g]["home"] else gi[g]["home"] for g, t in zip(out["game_id"], out["team"])]
     out["is_home"] = [t == gi[g]["home"] for g, t in zip(out["game_id"], out["team"])]
     if len(lines):

@@ -85,6 +85,8 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   draft-bucket prior with no history (`reports/m3_stopgaps.md`). The user asked for "team's last 10
   games"; that version counts injured games as misses and lost on 2022-23, so active games are used.
   Team minutes are NOT scaled to 240 (tested at the user's request; worse minutes MAE everywhere).
+  Nor "28+ fixed, others scaled to 240" (scaling up hurts). Down-only variant is implemented but OFF
+  (`projector.BENCH_SCALE_DOWN`): better on every prop stat, minutes MAE +0.03 in-season; user decides.
   The Actions summary shows players with expected minutes (P(play) × MIN) >= 10.
 - Cron fires hourly at :17 UTC (GitHub cron is often 1-4 h late or skipped: observed 2026-10-17/18);
   `--mode auto` runs every mode due on the ET clock and not yet `ok` for its date, overnight first

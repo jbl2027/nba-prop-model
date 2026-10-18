@@ -76,6 +76,7 @@ def frame() -> tuple[pd.DataFrame, dict]:
     d = d[~dq.values & d["proj_min"].notna()]
     d["population"] = df.loc[d.index, "population"]
     d["team_game_no"] = df.loc[d.index, "team_game_no"]
+    d["min_high"] = av.minutes_high(df).loc[d.index]
     return d, priors
 
 
@@ -123,13 +124,19 @@ def scale_table(d: pd.DataFrame, title: str) -> tuple[list[str], dict]:
                             ("scaled, team-games share, roster", "app_team", "roster")):
         x = scaled(d, pcol, pop)
         variants.append((name, x, x[x["population"] == "active"]))
+    for pop in ("active", "roster"):                   # 28+ fixed, others scaled (user, 2026-10-18)
+        x = d if pop == "roster" else act
+        x = av.scale_bench(x.assign(p_play=x["app_listed"]))
+        variants.append((f"28+ fixed, others to 240 (cap: high), {pop}", x, x[x["population"] == "active"]))
+    x = av.scale_bench(act.assign(p_play=act["app_listed"]), up=False)
+    variants.append(("28+ fixed, others scaled DOWN only, active", x, x))
     rows, rows24, info = [], [], {}
     big = act.loc[act["appeared"] & (act["proj_min"] >= 24), "proj_min"].index    # unscaled proj 24+
     for name, full, a in variants:
         rows.append((name, int(a["appeared"].sum()), {LABEL[s]: cond_mae(a, s) for s in SHOW}))
         a24 = a.loc[a.index.intersection(big)]
         rows24.append((name, len(a24), {LABEL[s]: cond_mae(a24, s) for s in SHOW}))
-        if "min_scale" in full:
+        if "min_scale" in full and not name.startswith("28+"):
             sc = full.groupby(["game_id", "team"])["min_scale"].max()
             info[name] = sc.quantile([0.1, 0.5, 0.9]).round(3).tolist()
     out = []
@@ -158,7 +165,11 @@ def main() -> None:
           "P(play) = 1.0 and the team-games share on Brier and EV MAE in every season, incl. the first 5 games. "
           "Only if the report missed injured players (roster population) would the team-games share be better. "
           "Team minutes scaling to 240 is NOT used: it makes minutes MAE worse in every season and setup, "
-          "also in the teams' first 5 games."]
+          "also in the teams' first 5 games. "
+          "28+ min fixed, others scaled to 240 (up capped at the rolling 82-game high): worse minutes on 2025-26 "
+          "and in the first 5 games (scaling UP is what hurts) - not used. Down-only (teams over 240): better PTS/"
+          "REB/AST/3PM/PRA in every season and in the first 5 games, minutes +0.03 worse in-season: off "
+          "(projector.BENCH_SCALE_DOWN) pending the user's call."]
     scale_info = {}
     for s in SEASONS:
         x = d[d["season"] == s]

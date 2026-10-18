@@ -137,3 +137,49 @@ def scale_team_minutes(p: pd.DataFrame, target: float = TEAM_MINUTES, cap: float
             p[f"proj_{c}"] = p[f"proj_{c}"] * s
     p["min_scale"] = s
     return p
+
+
+HIGH_GAMES = 82
+
+
+def minutes_high(df: pd.DataFrame, n: int = HIGH_GAMES) -> pd.Series:
+    """Rolling 'season high': max minutes over the player's last `n` games played before each row
+    (crosses the season boundary, so opening night uses last season's high). NaN with no history."""
+    mins, played = df["min"].to_numpy(float), df["played"].to_numpy()
+    out = np.full(len(df), np.nan)
+    for _, idx in df.groupby("player_key", sort=False).indices.items():
+        hist: list[float] = []
+        for i in idx:                                  # rows are in tip order (structural.prepare)
+            if hist:
+                out[i] = max(hist[-n:])
+            if played[i]:
+                hist.append(mins[i])
+    return pd.Series(out, index=df.index)
+
+
+def scale_bench(p: pd.DataFrame, fixed_min: float = 28.0, target: float = TEAM_MINUTES, up: bool = True) -> pd.DataFrame:
+    """Per (game, team): players projected >= fixed_min keep their minutes; everyone else gets one common
+    factor s so that Σ P(play)·minutes = target. Scaling up is capped at each player's rolling season high
+    (`min_high`; no history -> not scaled up). s >= 0; if even everyone at the cap is short, all sit at the cap.
+    Counting projections scale with each player's own minutes factor. up=False: only teams over target are
+    scaled (down). Adds min_scale."""
+    p = p.copy()
+    key = [p["game_id"], p["team"]]
+    m, pp = p["proj_min"].fillna(0.0), p["p_play"]
+    fixed = m >= fixed_min
+    cap = np.maximum(p["min_high"].fillna(m), m) if up else m
+    need = (target - (pp * m).where(fixed, 0.0).groupby(key).transform("sum")).clip(lower=0)
+    lo, hi = np.zeros(len(p)), np.full(len(p), 10.0)
+    other = (~fixed).astype(float)
+    for _ in range(40):                                # bisection on s, all team-games at once
+        s = (lo + hi) / 2
+        got = (pp * np.minimum(m * s, cap) * other).groupby(key).transform("sum")
+        over = got.to_numpy() > need.to_numpy()
+        hi, lo = np.where(over, s, hi), np.where(over, lo, s)
+    new = np.where(fixed, m, np.minimum(m * (lo + hi) / 2, cap))
+    f = pd.Series(np.where(m > 0, new / m.where(m > 0, 1.0), 1.0), index=p.index)
+    for c in SCALED:
+        if f"proj_{c}" in p:
+            p[f"proj_{c}"] = p[f"proj_{c}"] * f
+    p["min_scale"] = f
+    return p

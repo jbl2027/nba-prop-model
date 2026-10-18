@@ -88,3 +88,23 @@ def test_scale_team_minutes_hits_target_and_scales_counts():
     assert (q["p_play"] * q["proj_min"]).sum() == pytest.approx(60.0)
     assert (q["proj_pts"] / q["proj_min"]).tolist() == pytest.approx((p["proj_pts"] / p["proj_min"]).tolist())
     assert (q["proj_fg3_pct"] == 0.36).all()
+
+
+def test_scale_bench_keeps_28_plus_fixed_and_caps_at_high():
+    p = pd.DataFrame({"game_id": "g", "team": "A", "p_play": 1.0, "proj_min": [36.0, 30.0, 20.0, 10.0],
+                      "min_high": [40.0, 38.0, 22.0, 30.0], "proj_pts": [20.0, 15.0, 8.0, 4.0]})
+    down = av.scale_bench(p, target=86.0)              # 66 fixed -> others 30 -> 20
+    assert down["proj_min"].tolist()[:2] == [36.0, 30.0] and down["proj_min"].sum() == pytest.approx(86.0)
+    assert down["proj_min"].iloc[2] == pytest.approx(20 * 20 / 30)
+    up = av.scale_bench(p, target=120.0)               # others need 54: 20 caps at 22, 10 -> 32? cap 30
+    assert up["proj_min"].iloc[2] == pytest.approx(22.0) and up["proj_min"].iloc[3] == pytest.approx(30.0)
+    assert up["proj_pts"].iloc[3] == pytest.approx(12.0)
+
+
+def test_scale_bench_down_only_leaves_short_teams_alone():
+    p = pd.DataFrame({"game_id": ["g"] * 2 + ["h"] * 2, "team": "A", "p_play": 1.0, "proj_min": [30.0, 20.0] * 2,
+                      "min_high": 40.0, "proj_pts": 10.0})
+    q = av.scale_bench(p, target=40.0, up=False)          # over: 20 -> 10 (both games are 50 > 40)
+    assert q["proj_min"].tolist() == pytest.approx([30.0, 10.0, 30.0, 10.0])
+    r = av.scale_bench(p, target=80.0, up=False)          # under: unchanged
+    assert r["proj_min"].tolist() == pytest.approx([30.0, 20.0, 30.0, 20.0])
