@@ -20,8 +20,8 @@ PG_COLS = ("game_id,espn_player_id,nba_player_id,player_name,team,did_not_play,m
 GAME_COLS = "game_id,season,season_type,game_date,tip_utc,home,away,home_score,away_score,n_ot"
 BIO_COLS = "nba_player_id,espn_player_id,player_name,position,draft_year,draft_round,draft_number"
 # Teams over 240 expected minutes: keep players projected 28+ fixed, scale the rest down (tested in
-# reports/m3_stopgaps.md: better on every prop stat, minutes MAE +0.03 in-season). Off until the user decides.
-BENCH_SCALE_DOWN = False
+# reports/m3_stopgaps.md: better on every prop stat, minutes MAE +0.03 in-season). On: user approved 2026-10-18.
+BENCH_SCALE_DOWN = True
 PROJ_OUT = ["min", "pts", "reb", "ast", "fg3m", "stl", "blk", "tov", "pra", "pr", "pa", "ra",
             "fg2a", "fg3a", "fta", "fg2m", "ftm", "oreb", "dreb"]
 
