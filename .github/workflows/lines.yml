@@ -59,6 +59,8 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-lines.txt
       - run: pip install -q -r requirements-lines.txt
+      - if: inputs.store == 'local'          # test runs only: local store writes parquet
+        run: pip install -q pyarrow
       - name: Collect
         env:
           DATE: ${{ inputs.date }}
