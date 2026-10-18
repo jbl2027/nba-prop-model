@@ -1,0 +1,118 @@
+"""Prop line collector: parsing (main lines, Underdog multiplier), change-only storage, closing snapshot,
+request cap, events-list caching, exits that make no PropLine call. No network (fake client, local store)."""
+import datetime as dt
+
+import pandas as pd
+import pytest
+
+from nbaprops import lines
+from nbaprops.pipeline.store import LocalStore
+
+UTC = dt.timezone.utc
+TIP = pd.Timestamp("2026-10-20T23:00Z")
+
+
+def outcome(name, point, price, pid="nba:1628369", who="Jayson Tatum", mult=None, changed="2026-10-20T15:00:00Z"):
+    return {"name": name, "description": who, "price": price, "point": point, "player_id": pid,
+            "payout_multiplier": mult, "last_change_at": changed}
+
+
+def odds(over=-110, line=26.5, ud_mult=1.0):
+    pts = lambda: [outcome("Over", line, over), outcome("Under", line, -110)]
+    return {"bookmakers": [
+        {"key": "draftkings", "markets": [
+            {"key": "player_points", "line_type": "main", "suspended_at": None, "outcomes": pts()},
+            {"key": "player_points", "line_type": "milestone", "outcomes": [outcome("25+", None, -200)]},
+            {"key": "player_points", "line_type": "main", "period": "q1", "outcomes": pts()},
+            {"key": "player_blocks", "line_type": "main", "outcomes": pts()}]},
+        {"key": "underdog", "markets": [
+            {"key": "player_rebounds", "line_type": "main", "outcomes": [
+                outcome("Over", 8.5, 107, mult=1.07), outcome("Under", 8.5, -132, mult=0.89)]},
+            {"key": "player_assists", "line_type": "main", "outcomes": [
+                outcome("Over", 5.5, -112, mult=ud_mult), outcome("Under", 5.5, -112, mult=ud_mult)]}]},
+        {"key": "bovada", "markets": [{"key": "player_points", "line_type": "main", "outcomes": pts()}]}]}
+
+
+class Fake:
+    def __init__(self, payload, events_ok=True):
+        self.payload, self.requests, self.daily_used, self.calls = payload, 0, None, []
+        self.events_ok = events_ok
+
+    def events(self):
+        self.requests += 1
+        self.calls.append("events")
+        return 200, [{"id": 99, "home_team_id": "nba:1610612752", "away_team_id": "nba:1610612755",
+                      "commence_time": "2026-10-20T23:00:00Z", "is_outright": False},
+                     {"id": 98, "home_team_id": "nba:1610612752", "away_team_id": "nba:1610612738",   # junk event
+                      "commence_time": "2026-10-20T19:00:00Z", "is_outright": False}]
+
+    def event_odds(self, event_id):
+        self.requests += 1
+        self.calls.append(f"odds:{event_id}")
+        return 200, self.payload
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    games = [{"game_id": "g1", "home": "NYK", "away": "PHI", "tip_utc": TIP, "game_date": "2026-10-20"}]
+    monkeypatch.setattr(lines, "open_games", lambda d, now: [g for g in games if g["tip_utc"] > pd.Timestamp(now)])
+    monkeypatch.setattr(lines, "player_maps", lambda: ({"nba:1628369": "1628369"}, {}))
+    monkeypatch.setattr(lines, "roster_names", lambda teams, e2n: {})
+    return LocalStore(tmp_path), games
+
+
+def at(h, m=0):
+    return dt.datetime(2026, 10, 20, h, m, tzinfo=UTC)
+
+
+def test_parse_keeps_main_lines_of_our_books_and_underdog_at_1x():
+    rows, unmapped = lines.parse_odds(odds(), {"game_id": "g1", "home": "NYK", "away": "PHI"}, at(15), False,
+                                      {"nba:1628369": "1628369"}, {})
+    got = {(r["book"], r["market"]): r for r in rows}
+    assert set(got) == {("draftkings", "pts"), ("underdog", "ast")}         # no milestone/q1/blocks/bovada/UD 1.07x
+    assert got[("draftkings", "pts")]["over_price"] == -110 and got[("draftkings", "pts")]["under_price"] == -110
+    assert got[("draftkings", "pts")]["player_key"] == "1628369" and not unmapped
+
+
+def test_change_only_storage_then_closing_stores_everything(env):
+    store, _ = env
+    r1 = lines.run(store, now_utc=at(14, 5), client=Fake(odds()))
+    assert r1["rows_inserted"] == 2 and r1["requests"] == 2                  # events list + 1 game
+    c2 = Fake(odds())
+    r2 = lines.run(store, now_utc=at(14, 35), client=c2)
+    assert r2["rows_inserted"] == 0 and c2.calls == ["odds:99"]             # mapping cached: no events call
+    r3 = lines.run(store, now_utc=at(15, 5), client=Fake(odds(over=-120)))
+    assert r3["rows_inserted"] == 1                                         # only the DK points price moved
+    r4 = lines.run(store, now_utc=at(22, 35), client=Fake(odds(over=-120)))  # 25 min before tip
+    assert r4["rows_inserted"] == 2 and r4["games"][0]["closing"]
+    pl = pd.read_parquet(store.root / "prop_lines.parquet")
+    assert len(pl) == 5 and pl["is_closing"].sum() == 2 and "player_name" not in pl
+    snaps = pd.read_parquet(store.root / "prop_snapshots.parquet")
+    assert snaps["minutes_to_tip"].min() == pytest.approx(25.0, abs=0.5)
+    assert pd.read_parquet(store.root / "prop_players.parquet")["player_name"].tolist() == ["Jayson Tatum"]
+    use = pd.read_parquet(store.root / "prop_api_usage.parquet")
+    assert int(use["requests"].iloc[0]) == 5
+
+
+def test_cap_skips_and_is_logged(env):
+    store, _ = env
+    r = lines.run(store, now_utc=at(14, 5), client=Fake(odds()), cap=1)       # events list uses the only request
+    assert r["status"] == "cap_reached" and "cap 1 reached" in r["detail"]
+    c = Fake(odds())
+    r2 = lines.run(store, now_utc=at(14, 35), client=c, cap=1)
+    assert r2["status"] == "cap_reached" and c.calls == []
+    assert pd.read_parquet(store.root / "prop_api_usage.parquet")["cap_hit_utc"].notna().all()
+
+
+def test_no_propline_call_before_window_or_without_open_games(env):
+    store, _ = env
+    c = Fake(odds())
+    assert lines.run(store, now_utc=at(13, 30), client=c)["status"] == "before_window"   # 9:30 AM EDT
+    assert lines.run(store, now_utc=at(23, 30), client=c)["status"] == "no_games"        # tipped
+    assert c.calls == []
+
+
+def test_match_events_needs_teams_and_time():
+    g = [{"game_id": "g1", "home": "NYK", "away": "PHI", "tip_utc": TIP}]
+    m = lines.match_events(g, Fake(None).events()[1])
+    assert m["g1"]["id"] == 99

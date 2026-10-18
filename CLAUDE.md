@@ -108,6 +108,20 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
 - Changing a view: edit 003 (it drops and recreates), keep `tests/test_dashboard_views.py` passing (DuckDB,
   `requirements-dev.txt`), update `docs/DASHBOARD_SCHEMA.md`.
 
+## Prop line collection (`nbaprops/lines.py`, `scripts/lines.py`, `.github/workflows/lines.yml`, `sql/004`)
+- Collection only (no edges, not used by the model). Separate workflow: never touches daily.yml or its tables.
+- PropLine API (`X-API-Key` header, key `PROPLINE_API_KEY`; never print it). Free tier 1,000 requests/UTC day,
+  every request counts (events list too). Our hard cap: 700 per UTC day in `prop_api_usage` (PropLine's own
+  `x-daily-used` header is respected as well). One request per open game per run (8 markets x 6 books).
+- Every 30 min at :03/:33, 10:03 AM - 10:03 PM ET (month/day-limited UTC crons for EDT/EST; verified for
+  every day of 2026-30). Games come from ESPN (free); PropLine NBA events carry no ESPN id, so they are matched
+  on NBA team ids + tip within 3 h (`prop_events`; events list at most every 2 h, only if a game is unmapped).
+- Stored: main lines only (Underdog: payout_multiplier 1.0 on every side); a (game, book, market, player) row
+  only when line/prices/suspension changed since its last stored row; a game's final-30-min snapshot stores
+  every line (`is_closing`; `prop_closing_lines` = last one, `prop_closing_gap` = how close to tip). Players:
+  PropLine `nba:<id>` -> crosswalk; else live ESPN roster name match -> `e:<espn id>`; else player_key null
+  (`prop_players` + `prop_runs.unmapped`).
+
 ## Architecture
 - Python for all data/modeling (`nbaprops/` package, `scripts/` entry points, `tests/`).
 - Historical backfill runs ONCE locally on the home PC. Daily automation runs on GitHub Actions
@@ -185,6 +199,7 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
 - Cold start backtest: `python -m scripts.backtest_cold_start` → `reports/m3_cold_start.md`
 - Stopgaps backtest (appearance-share P(play), 240-minute scaling): `python -m scripts.backtest_stopgaps`
   → `reports/m3_stopgaps.md` (+ `appearance_prior` in `reference/structural_params.json`)
+- Prop lines: `python -m scripts.lines [--store local] [--date D]` (`sql/004_prop_lines.sql` first)
 - Daily pipeline: `python -m scripts.daily --mode auto|overnight|morning|pretip[,..] [--date D] [--replay]
   [--include-started] [--store supabase|local]`
 - Prefix Python commands with `PYTHONIOENCODING=utf-8` in Git Bash (player names break cp1252).

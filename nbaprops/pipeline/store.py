@@ -20,10 +20,13 @@ KEYS = {
     "rosters": "snapshot_date,team,espn_player_id", "injury_reports": "report_ts,game_date,team,player_name",
     "projections": "run_id,game_id,player_key", "grades": "run_id,game_id,player_key",
     "baseline_preds": "game_id,player_key,method",
+    "prop_lines": "game_id,book,market,propline_player_id,line,fetched_at", "prop_events": "game_id",
+    "prop_players": "propline_player_id",
+    "prop_api_usage": "usage_date", "prop_runs": "run_id", "prop_snapshots": "run_id,game_id",
 }
 # tables written only by the pipeline: a LocalStore never reads these from the fallback
 PIPELINE_TABLES = {"pipeline_runs", "rosters", "injury_reports", "espn_bios", "projections", "grades",
-                   "baseline_preds"}
+                   "baseline_preds", "prop_lines", "prop_players", "prop_events", "prop_api_usage", "prop_runs", "prop_snapshots"}
 
 
 def _apply(df: pd.DataFrame, filters: dict[str, str] | None) -> pd.DataFrame:
@@ -57,6 +60,10 @@ class SupabaseStore:
     def upsert(self, table: str, df: pd.DataFrame) -> int:
         return db.upsert(table, df, KEYS[table]) if len(df) else 0
 
+    def insert(self, table: str, df: pd.DataFrame) -> int:
+        """Insert-only: existing keys are kept as they are."""
+        return db.insert_ignore(table, df, KEYS[table]) if len(df) else 0
+
 
 class LocalStore:
     name = "local"
@@ -83,6 +90,15 @@ class LocalStore:
         out = pd.concat(frames, ignore_index=True)
         key = [k for k in KEYS.get(table, "").split(",") if k in out]
         return out.drop_duplicates(key, keep="last") if key else out
+
+    def insert(self, table: str, df: pd.DataFrame) -> int:
+        """Insert-only: rows whose key exists locally are dropped (the stored row wins)."""
+        if not len(df):
+            return 0
+        p = self._path(table)
+        out = pd.concat([pd.read_parquet(p), df], ignore_index=True) if p.exists() else df.copy()
+        out.drop_duplicates(KEYS[table].split(","), keep="first").to_parquet(p, index=False)
+        return len(df)
 
     def upsert(self, table: str, df: pd.DataFrame) -> int:
         if not len(df):

@@ -55,6 +55,20 @@ def upsert(table: str, df: pd.DataFrame, on_conflict: str, session: requests.Ses
     return len(rows)
 
 
+def insert_ignore(table: str, df: pd.DataFrame, on_conflict: str, session: requests.Session | None = None) -> int:
+    """Insert rows; rows whose key already exists are skipped (never overwritten)."""
+    url, h = _cfg()
+    s = session or requests.Session()
+    h = {**h, "Prefer": "resolution=ignore-duplicates,return=minimal"}
+    rows = records(df)
+    for i in range(0, len(rows), BATCH):
+        r = s.post(f"{url}/rest/v1/{table}", params={"on_conflict": on_conflict}, headers=h,
+                   data=json.dumps(rows[i:i + BATCH]), timeout=120)
+        if r.status_code >= 300:
+            raise RuntimeError(f"insert {table} rows {i}-{i + BATCH}: {r.status_code} {r.text[:500]}")
+    return len(rows)
+
+
 def rpc(fn: str, **args):
     url, h = _cfg()
     r = requests.post(f"{url}/rest/v1/rpc/{fn}", headers=h, data=json.dumps(args), timeout=60)
