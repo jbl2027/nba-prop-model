@@ -12,7 +12,8 @@ missing.txt and not requested again; other failures are retried on the next run.
 
 asof stage, per game and team: the rows of that report for the game's date and matchup, players matched
 to NBA ids by name within the team's season roster (everyone ESPN/nba_api listed for the team that season),
-then season-wide unique name; unmatched rows are kept with nba_player_id null and counted.
+then season-wide unique name, then a unique name over all players/seasons (whole-season absences);
+unmatched rows are kept with nba_player_id null and counted.
 """
 from __future__ import annotations
 
@@ -163,7 +164,19 @@ def _flip(name: str) -> str:
     return norm_name(f"{first.strip()} {last.strip()}")
 
 
+def all_names() -> dict[str, int]:
+    """Normalized name -> NBA id over the players table and every season's listings, if unique
+    (players out for a whole season never appear in that season's box scores)."""
+    frames = [pd.read_parquet(OUT / "players.parquet")[["nba_player_id", "player_name"]]]
+    frames += [pd.read_parquet(OUT / s / "player_games.parquet")[["nba_player_id", "player_name"]] for s in SEASONS]
+    a = pd.concat(frames).dropna().drop_duplicates()
+    a["key"] = a["player_name"].map(norm_name)
+    ids = a.drop_duplicates(["key", "nba_player_id"]).groupby("key")["nba_player_id"].agg(list)
+    return {k: int(v[0]) for k, v in ids.items() if len(v) == 1}
+
+
 def asof(seasons: list[str]) -> None:
+    league = all_names()
     for s in seasons:
         g = season_games(s)
         rep = pd.read_parquet(OUT / s / "injury_reports.parquet")
@@ -189,7 +202,7 @@ def asof(seasons: list[str]) -> None:
                           "not_submitted": int((r["status"] == "NOT_YET_SUBMITTED").sum())})
             for y in r.itertuples(index=False):
                 key = _flip(y.player)
-                nba = by_team.get((y.team, key)) or season_wide.get(key) if y.player else None
+                nba = (by_team.get((y.team, key)) or season_wide.get(key) or league.get(key)) if y.player else None
                 out.append({"game_id": x.game_id, "team": y.team, "player": y.player, "nba_player_id": nba,
                             "status": y.status, "reason": y.reason, "report_ts": last["report_ts"], "pdf": last["pdf"]})
         o, c = pd.DataFrame(out), pd.DataFrame(cover)
