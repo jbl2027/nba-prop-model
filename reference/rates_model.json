@@ -1,0 +1,17 @@
+{
+ "note": "Milestone 7 per-component choice on 2022-23 validation (reports/m7_rates.md); rate = (1 - lambda) x tuned structural + lambda x LightGBM",
+ "choice": {
+  "fg2a": {"objective": "poisson", "lambda": 1.0},
+  "fg2m": {"objective": "poisson", "lambda": 0.5},
+  "fg3a": {"objective": "poisson", "lambda": 0.75},
+  "fg3m": {"objective": "poisson", "lambda": 0.5},
+  "fta": {"objective": "regression", "lambda": 0.0},
+  "ftm": {"objective": "regression", "lambda": 0.0},
+  "oreb": {"objective": "poisson", "lambda": 0.25},
+  "dreb": {"objective": "poisson", "lambda": 0.5},
+  "ast": {"objective": "poisson", "lambda": 0.5},
+  "stl": {"objective": "poisson", "lambda": 0.75},
+  "blk": {"objective": "regression", "lambda": 0.0},
+  "tov": {"objective": "poisson", "lambda": 1.0}
+ }
+}

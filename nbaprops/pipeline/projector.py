@@ -15,12 +15,14 @@ from nbaprops import availability as av
 from nbaprops import structural as st
 
 PARAMS = Path(__file__).resolve().parents[2] / "reference" / "structural_params.json"
-PG_COLS = ("game_id,espn_player_id,nba_player_id,player_name,team,did_not_play,min,fg2m,fg2a,fg3m,fg3a,"
+PG_COLS = ("game_id,espn_player_id,nba_player_id,player_name,team,starter,did_not_play,min,fg2m,fg2a,fg3m,fg3a,"
            "ftm,fta,oreb,dreb,ast,stl,blk,tov,pf,pts,dq_flag")
 GAME_COLS = "game_id,season,season_type,game_date,tip_utc,home,away,home_score,away_score,n_ot"
 BIO_COLS = "nba_player_id,espn_player_id,player_name,position,draft_year,draft_round,draft_number,birthdate"
 # Milestone 6 minutes model: "structural" (default) or "lgbm" (champion from Storage; see minutes_live.py)
 MINUTES_MODEL = os.environ.get("NBAPROPS_MINUTES_MODEL", "structural")
+# Milestone 7 component rates in SHADOW MODE: "on" stores and grades them next to the champion (rates_live.py)
+RATES_SHADOW = os.environ.get("NBAPROPS_RATES_SHADOW", "off") == "on"
 # Teams over 240 expected minutes: keep players projected 28+ fixed, scale the rest down (tested in
 # reports/m3_stopgaps.md: better on every prop stat, minutes MAE +0.03 in-season). On: user approved 2026-10-18.
 BENCH_SCALE_DOWN = True
@@ -89,9 +91,10 @@ def game_frame(games: list[dict]) -> pd.DataFrame:
 
 def project_slate(hist_games: pd.DataFrame, hist_pg: pd.DataFrame, bios: pd.DataFrame, games: list[dict],
                   roster: pd.DataFrame, e2n: dict[str, int], params: dict, lines: pd.DataFrame | None = None,
-                  minutes_model=None) -> pd.DataFrame:
+                  minutes_model=None, rates_model=None, rates_ctx: dict | None = None) -> pd.DataFrame:
     """Structural projections for today's roster rows; with minutes_model (minutes_live.MinutesModel) the
-    minutes come from the Milestone 6 model and counting stats are rescaled to them (rates unchanged)."""
+    minutes come from the Milestone 6 model and counting stats are rescaled to them (rates unchanged).
+    With rates_model (rates_live.RatesModel, shadow mode) the target rows also get the M7 rates m7_r_<component>."""
     tg = target_rows(games, roster, e2n)
     all_games = pd.concat([hist_games, game_frame(games)], ignore_index=True).drop_duplicates("game_id", keep="last")
     pg = pd.concat([hist_pg.assign(is_target=False), tg], ignore_index=True)
@@ -99,10 +102,19 @@ def project_slate(hist_games: pd.DataFrame, hist_pg: pd.DataFrame, bios: pd.Data
     proj = st.project(df, params["padding_minutes"], params["rookie_minutes"])
     share = av.appearance_share(df, all_games, params["appearance_prior"], rows=df["is_target"].to_numpy())
     proj = proj.join(share)
-    if minutes_model is not None:
+    if minutes_model is not None or rates_model is not None:
         from nbaprops.pipeline import minutes_live
-        x = minutes_live.target_features(df, proj, share, roster, all_games,
-                                         lines if lines is not None else pd.DataFrame(), bios)
+        x_all = minutes_live.target_features(df, proj, share, roster, all_games,
+                                             lines if lines is not None else pd.DataFrame(), bios, all_rows=True)
+        x = x_all[proj["is_target"].values]
+    if rates_model is not None:
+        from nbaprops.pipeline import rates_live
+        rx = rates_live.features(df, x_all, params, rates_model.meta["k_scale"], rates_model.meta["h_scale"],
+                                 all_games, games, rates_ctx)
+        if os.environ.get("NBAPROPS_DUMP_FEATURES"):          # parity checks (scripts/rates_parity.py)
+            rx.to_parquet(os.environ["NBAPROPS_DUMP_FEATURES"])
+        proj = proj.join(rates_model.rates(rx))
+    if minutes_model is not None:
         proj = minutes_live.apply(proj, minutes_model.predict(x), av.SCALED)
     return proj[proj["is_target"]].copy()
 

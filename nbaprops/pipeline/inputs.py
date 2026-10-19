@@ -17,6 +17,7 @@ import requests
 
 from nbaprops import tables
 from nbaprops.crosswalk import norm_name
+from nbaprops.reference.arenas import TEAM_HOME_VENUE, VENUES
 from nbaprops.reference.teams import TEAMS
 from nbaprops.sources import espn, injury_report as ir
 
@@ -37,13 +38,23 @@ def season_of(d: dt.date) -> str:
     return f"{y}-{(y + 1) % 100:02d}"
 
 
+def venue(event: dict, home: str) -> tuple[str | None, bool]:
+    """(ESPN venue id, neutral site) from a scoreboard event; an unknown venue falls back to the home arena
+    (as tables.game_record does), so today's travel / time-zone / altitude context can be computed."""
+    comp = event["competitions"][0]
+    vid = str((comp.get("venue") or {}).get("id") or "") or None
+    return (vid if vid in VENUES else TEAM_HOME_VENUE.get(home)), bool(comp.get("neutralSite"))
+
+
 def slate(date: dt.date) -> list[dict]:
-    """ESPN scoreboard games for an ET date, with season label and ET game_date."""
+    """ESPN scoreboard games for an ET date, with season label, ET game_date and venue."""
     out = []
     for e in espn.scoreboard(date.strftime("%Y%m%d")).get("events", []):
         r = espn.game_row(e)
         if r["home"] and r["away"]:
-            out.append({**r, "season": season_of(date), "game_date": date.isoformat()})
+            vid, neutral = venue(e, r["home"])
+            out.append({**r, "season": season_of(date), "game_date": date.isoformat(), "venue_id": vid,
+                        "neutral_site": neutral})
     return out
 
 
@@ -87,6 +98,38 @@ def box_rosters(game_ids: list[str], get_summary) -> pd.DataFrame:
                              "espn_injury_status": None, "espn_injury_date": pd.NaT, "source": "box_listing",
                              "fetched_at_utc": dt.datetime.now(dt.timezone.utc)})
     return pd.DataFrame(rows)
+
+
+def add_report_players(roster: pd.DataFrame, report: tuple[list[ir.InjuryRow], str | None], target_date: dt.date,
+                       hist_pg: pd.DataFrame, hist_games: pd.DataFrame, season: str) -> pd.DataFrame:
+    """Replay only. The box listing omits inactive players, but the live ESPN roster lists everyone (injured too), so
+    their report status counts toward teammates' vacated minutes. Adds this date's report players missing from the
+    listing, resolved by name to a player listed earlier this season (same team first, then any team: trades)."""
+    rows = [r for r in report[0] if r.game_date == target_date.isoformat() and r.status != "NOT_YET_SUBMITTED"]
+    if not rows:
+        return roster
+    sg = set(hist_games.loc[hist_games["season"] == season, "game_id"])
+    h = hist_pg[hist_pg["game_id"].isin(sg)][["game_id", "espn_player_id", "player_name", "team"]].copy()
+    h = h[~h["espn_player_id"].astype(str).str.startswith("nba:")]
+    h["key"] = h["player_name"].fillna("").map(norm_name)
+    h = h.merge(hist_games[["game_id", "tip_utc"]], on="game_id").sort_values("tip_utc")
+    same = h.drop_duplicates(["team", "key"], keep="last").set_index(["team", "key"])["espn_player_id"]
+    anyt = h.drop_duplicates("key", keep="last").set_index("key")["espn_player_id"]
+    have = set(zip(roster["team"], roster["player_name"].fillna("").map(norm_name)))
+    ids = set(zip(roster["team"], roster["espn_player_id"]))
+    add = []
+    for r in rows:
+        tri, key = FULLNAME_TO_TRICODE.get(r.team), _flip(r.player)
+        if tri is None or tri not in set(roster["team"]) or (tri, key) in have:
+            continue
+        e = same.get((tri, key), anyt.get(key))
+        if e is None or (tri, str(e)) in ids:
+            continue
+        add.append({"team": tri, "espn_player_id": str(e), "player_name": r.player.split(",")[-1].strip() + " "
+                    + r.player.split(",")[0].strip(), "position": None, "jersey": None, "espn_injury_status": None,
+                    "espn_injury_date": pd.NaT, "source": "replay_report", "fetched_at_utc": dt.datetime.now(dt.timezone.utc)})
+        ids.add((tri, str(e)))
+    return pd.concat([roster, pd.DataFrame(add)], ignore_index=True) if add else roster
 
 
 # ------------------------------------------------------------------ injuries

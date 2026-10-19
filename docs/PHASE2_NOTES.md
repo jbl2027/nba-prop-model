@@ -16,9 +16,14 @@
 4. Turn it on in `.github/workflows/daily.yml`: `NBAPROPS_MINUTES_MODEL: lgbm` (unset / `structural` = off).
    The run summary then shows `minutes model | lgbm <version> (data through ...)`.
 5. Watch the first live day: minutes MAE by version in the overnight summary vs the structural minutes.
-6. Open question before step 4: `BENCH_SCALE_DOWN` (teams over 240 scaled, 28+ min fixed) was tuned on
-   structural minutes. M6 already models the 240-minute competition (`share240`, `mates_exp`). Re-test bench
-   scaling on M6 minutes before keeping both on.
+6. `BENCH_SCALE_DOWN` re-tested on M6 minutes (`scripts/bench_scale_m6.py`, `reports/m6_bench_scale.md`): rule fixed
+   in advance (2022-23: lower PTS, REB, AST, 3PM and PRA MAE) passes -> stays on with M6. Same pattern as on
+   structural minutes: every prop stat better in every season, minutes MAE +0.04-0.08 worse, projected-24+ group
+   about flat (PTS/PRA slightly worse there in the tests).
+7. Fixed before go-live (found by the M7 parity check): live history did not load `player_games.starter`, so the
+   M6 feature `dstart` was 0 for everyone live (training: decayed start rate). `projector.PG_COLS` now has it.
+8. Champion published to Storage (`minutes/20261019T224526Z`); Actions path test: `.github/workflows/model_check.yml`
+   (separate from daily.yml; replays only).
 
 ### Retrain cadence (recommendation)
 - **Monthly** full retrain (first Monday), plus a forced retrain when a Milestone 9 drift alert fires.
@@ -50,6 +55,22 @@
 - Morning P(play) for players not yet on the report (Brier 0.135-0.140 vs ~0.10 at pre-tip): report timing.
 - Minutes interval coverage (target 80%) and bias by role.
 
-## Live parity gaps to close when M7 is promoted
-- Travel km, time-zone shift and altitude for today's games need the venue (scheduled `games` rows have none):
-  take the venue from the ESPN scoreboard event when inserting the scheduled row.
+## Milestone 7: shadow mode (user, 2026-10-19)
+- Blend design came after seeing first test results, so M7 runs live in **shadow mode** only (~2 weeks), promoted
+  only if it wins on live data (spec 8.4). BLK's 0.001 test miss accepted; one minutes number for every stat.
+- On: `NBAPROPS_RATES_SHADOW: "on"` in daily.yml (with `NBAPROPS_MINUTES_MODEL: lgbm`). Artifacts:
+  `scripts/train_rates.py` -> Storage `rates/<version>/` (9 component models + meta with choice, features, tuned k/h).
+- Rows: same `projections` table, `run_id` + `~m7`, `run_kind` = `shadow` (replays `replay_shadow`), `model_version`
+  + `+m7-rates-<version>`; same minutes / P(play) / status as the champion row, only the rates differ. Dashboard views
+  read `run_kind = 'live'` only, so shadow rows never show. Overnight grades them like any version.
+- A shadow failure never blocks the champion (logged in the run summary as `M7 shadow`).
+- Compare: `python -m scripts.shadow_report` (pairs champion / shadow per player-game, last version before tip;
+  >= 14 days, >= 1,500 player-games, overall relative MAE lower with game-clustered bootstrap p < 0.05, no stat
+  worse by > 1%; CRPS replaces MAE once Milestone 8 distributions run live).
+- Live parity (two replays vs the training frame, `NBAPROPS_DUMP_FEATURES`): every feature identical except where
+  the 5:30 PM report differs from the tip-60 report used in training (teams with the same report match exactly) and
+  2 players with tiny rate differences from Supabase vs local box rows.
+- Venue gap fixed: `inputs.slate` takes the venue from the ESPN scoreboard event (unknown -> home arena), scheduled
+  `games` rows carry it, and today's travel / time zone / altitude / rest_diff come from `tables.team_context`.
+- Replay fixes: games that tipped before the replay's as-of are skipped (they were history AND targets), and replay
+  rosters add report-only (inactive) players resolved by name, as the live ESPN roster lists them.

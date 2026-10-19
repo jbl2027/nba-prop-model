@@ -70,7 +70,8 @@ def already_done(store, date: dt.date, mode: str) -> bool:
 def scheduled_game(g: dict) -> dict:
     return {"game_id": g["espn_game_id"], "nba_game_id": None, "season": g["season"], "season_type": g["season_type"],
             "game_date": g["game_date"], "tip_utc": g["tip_utc"], "home": g["home"], "away": g["away"],
-            "home_score": None, "away_score": None, "n_ot": None, "venue_id": None, "neutral_site": None,
+            "home_score": None, "away_score": None, "n_ot": None, "venue_id": g.get("venue_id"),
+            "neutral_site": g.get("neutral_site"),
             "nba_cup_final": False}
 
 
@@ -81,8 +82,10 @@ def cached_summary(gid: str) -> dict:
 # ------------------------------------------------------------------ morning / pretip
 def run_slate(store, run: dict, live: bool, now_utc: dt.datetime) -> tuple[str, dict]:
     target = dt.date.fromisoformat(run["target_date"])
+    # games that tipped before the as-of time are skipped (live and replay alike; a replayed game that already
+    # tipped would also be in the history); test runs project everything
     games = [g for g in inputs.slate(target)
-             if not live or run["run_kind"] == "test" or pd.Timestamp(g["tip_utc"]) > pd.Timestamp(now_utc)]
+             if run["run_kind"] == "test" or pd.Timestamp(g["tip_utc"]) > pd.Timestamp(run["asof_utc"])]
     info: dict[str, str] = {}
     if not games:
         info["slate"] = "no games left to project"
@@ -98,6 +101,11 @@ def run_slate(store, run: dict, live: bool, now_utc: dt.datetime) -> tuple[str, 
 
     asof_et = pd.Timestamp(run["asof_utc"]).tz_convert(ET).to_pydatetime()
     report = inputs.latest_report(asof_et, asof_et - dt.timedelta(hours=30))
+    hist_games, hist_pg = projector.load_history(store, run["asof_utc"])
+    if not live:   # replay: inactive players are missing from the box listing, the live roster has them
+        n0 = len(roster)
+        roster = inputs.add_report_players(roster, report, target, hist_pg, hist_games, games[0]["season"])
+        info["rosters"] += f" + {len(roster) - n0} report-only players"
     roster, rep = inputs.injury_status(roster, target, now_utc, live, report)
     n_off = int((roster["injury_source"] == "official_report").sum())
     n_espn = int((roster["injury_source"] == "espn_roster").sum())
@@ -125,7 +133,6 @@ def run_slate(store, run: dict, live: bool, now_utc: dt.datetime) -> tuple[str, 
             bios = projector.load_bios(store, e2n)
         info["new player bios"] = f"{len(fetched)} fetched"
 
-    hist_games, hist_pg = projector.load_history(store, run["asof_utc"])
     info["history"] = f"{len(hist_pg):,} player-games through {hist_games['game_date'].max()}"
     mm = None
     if projector.MINUTES_MODEL == "lgbm":
@@ -134,8 +141,35 @@ def run_slate(store, run: dict, live: bool, now_utc: dt.datetime) -> tuple[str, 
         root = os.environ.get("NBAPROPS_MODEL_DIR")      # local artifacts (dry runs); default Supabase Storage
         mm = MinutesModel(artifacts.LocalArtifacts(Path(root)) if root else None)
         info["minutes model"] = f"lgbm {mm.meta.get('version')} (data through {mm.meta.get('data_through')})"
-    proj = projector.project_slate(hist_games, hist_pg, bios, games, roster, e2n, projector.load_params(), lines, mm)
+    rm, rctx = None, None
+    if projector.RATES_SHADOW:     # Milestone 7 in shadow mode: a failure never blocks the champion
+        try:
+            from nbaprops import artifacts
+            from nbaprops.pipeline.rates_live import RatesModel, load_context
+            root = os.environ.get("NBAPROPS_MODEL_DIR")
+            rm = RatesModel(artifacts.LocalArtifacts(Path(root)) if root else None)
+            rctx = load_context(store, games[0]["season"])
+        except Exception as e:  # noqa: BLE001
+            log.exception("M7 shadow model not loaded")
+            info["M7 shadow"] = f"not run ({type(e).__name__}: {e})"
+    try:
+        proj = projector.project_slate(hist_games, hist_pg, bios, games, roster, e2n, projector.load_params(), lines,
+                                       mm, rm, rctx)
+    except Exception as e:  # noqa: BLE001
+        if rm is None:
+            raise
+        log.exception("M7 shadow features failed; projecting the champion without it")
+        info["M7 shadow"] = f"failed ({type(e).__name__}: {e})"
+        rm = None
+        proj = projector.project_slate(hist_games, hist_pg, bios, games, roster, e2n, projector.load_params(), lines, mm)
     out = projector.finalize(proj, roster, games, lines, run)
+    shadow = pd.DataFrame()
+    if rm is not None:
+        from nbaprops.pipeline.rates_live import COMP, shadow_rows
+        m7 = proj[["game_id", "player_key"] + [f"m7_r_{c}" for c in COMP]].drop_duplicates(["game_id", "player_key"])
+        shadow = shadow_rows(out, m7, rm.meta.get("version", "?"))
+        info["M7 shadow"] = (f"rates {rm.meta.get('version')} (data through {rm.meta.get('data_through')}): "
+                             f"{len(shadow)} rows, run_kind {shadow['run_kind'].iloc[0] if len(shadow) else '-'}")
 
     r = roster.merge(proj.drop_duplicates(["team", "espn_player_id"])[["team", "espn_player_id", "prev_team",
                                                                        "team_changer"]],
@@ -156,6 +190,8 @@ def run_slate(store, run: dict, live: bool, now_utc: dt.datetime) -> tuple[str, 
     if len(lines) and live:
         store.upsert("game_lines", lines)
     store.upsert("projections", out)
+    if len(shadow):
+        store.upsert("projections", shadow)
     tc = out.drop_duplicates("player_key")
     info["team changers"] = f"{int(tc['team_changer'].sum())} players in their first 15 games with a new team"
     return summary.slate_md(run, out, games, info), {"games": len(games), "players": int(out["player_key"].nunique()),
@@ -179,8 +215,8 @@ def run_overnight(store, run: dict, live: bool, now_utc: dt.datetime) -> tuple[s
     info["data quality"] = (f"{len(dq)} issues ({int((dq['status'] == 'open').sum())} open)" if len(dq) else "clean")
 
     proj = store.read("projections", "*", {"game_id": f"in.({','.join(g['game_id'])})"}) if len(g) else pd.DataFrame()
-    if len(proj) and not live:   # a replay grades only replay projections
-        proj = proj[proj["run_kind"] == "replay"]
+    if len(proj) and not live:   # a replay grades only replay projections (and their M7 shadow rows)
+        proj = proj[proj["run_kind"].isin(("replay", "replay_shadow"))]
     grades = overnight.grade(proj, frames["player_games"], now_utc) if len(proj) else pd.DataFrame()
     store.upsert("grades", grades)
     info["projections graded"] = f"{len(grades)} rows from {proj['run_id'].nunique() if len(proj) else 0} versions"

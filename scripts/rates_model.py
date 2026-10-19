@@ -60,7 +60,11 @@ def build() -> tuple[pd.DataFrame, list[str]]:
     ctx = ctx[["game_id", "team", "travel_km", "tz_shift_h", "high_altitude_visit", "rest_diff"]]
     d = d.merge(ctx, on=["game_id", "team"], how="left")
     d["high_altitude_visit"] = d["high_altitude_visit"].astype(float)
-    feats = ([f"r_{c}" for c in COMP] + ["r_usg", "r_reb", "proj_fg2_pct", "proj_fg3_pct", "proj_ft_pct"]
+    return d, build_feats()
+
+
+def build_feats() -> list[str]:
+    return ([f"r_{c}" for c in COMP] + ["r_usg", "r_reb", "proj_fg2_pct", "proj_fg3_pct", "proj_ft_pct"]
              + ["proj_min", "dm5", "dm15", "dstart", "share240", "mates_exp", "vac_out", "vac_qd", "pf_rate"]
              + ["out_usage_sum", "out_ast_share", "out_reb_share", "top_usage_out", "usage_gain", "ast_gain", "reb_gain"]
              + ["pace_team", "pace_opp", "poss_game", "opp_d_tov", "opp_d_ftr", "opp_d_3par", "opp_d_ast", "opp_d_orb",
@@ -68,6 +72,17 @@ def build() -> tuple[pd.DataFrame, list[str]]:
              + ["b2b", "days_rest", "games_last_7d", "travel_km", "tz_shift_h", "high_altitude_visit", "rest_diff",
                 "team_spread", "abs_spread", "team_total", "is_home", "pos", "age", "month", "n_hist", "n_season",
                 "tc_games", "team_changer", "games_since_return", "status_code", "playoffs"])
+
+
+def cached_build() -> tuple[pd.DataFrame, list[str]]:
+    """build(), cached in data/processed/m7_frame.parquet: rebuilt when a backfill input or the feature code is newer."""
+    path = OUT / "m7_frame.parquet"
+    src = [p for p in OUT.rglob("*.parquet") if p.name != path.name and "walkforward" not in p.name]
+    src += [ROOT / "nbaprops" / f for f in ("minutes.py", "rates.py", "structural.py", "availability.py")]
+    if path.exists() and path.stat().st_mtime > max(p.stat().st_mtime for p in src):
+        return pd.read_parquet(path), build_feats()
+    d, feats = build()
+    d.to_parquet(path, index=False)
     return d, feats
 
 
@@ -97,7 +112,7 @@ def stats_from(counts: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    d, feats = build()
+    d, feats = cached_build()
     trn = mm.train_rows(d) & d["proj_min"].notna()
     wf = pd.read_parquet(OUT / "minutes_walkforward.parquet")[["game_id", "player_key", "m6_min"]]
     d = d.merge(wf, on=["game_id", "player_key"], how="left")
@@ -119,6 +134,9 @@ def main() -> None:
                     best = (e, obj, lam)
         choice[c] = {"objective": best[1], "lambda": best[2]}
         log.info("validation %s -> %s", c, choice[c])
+    (ROOT / "reference" / "rates_model.json").write_text(json.dumps({
+        "note": "Milestone 7 per-component choice on 2022-23 validation (reports/m7_rates.md); rate = (1 - lambda) x "
+                "tuned structural + lambda x LightGBM", "choice": choice}, indent=1))
     rows, rounds_log = [], {}
     for s in TESTS:
         tr = d[trn & (d["season"] < s)]

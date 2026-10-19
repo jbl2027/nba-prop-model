@@ -1,0 +1,50 @@
+name: model-check
+
+# Phase 2 model-path check on Actions, separate from daily.yml: replays a past slate with the models loaded from
+# Supabase Storage (bucket `models`: Milestone 6 minutes champion, Milestone 7 rates in shadow mode). Replays write
+# only to the run artifact (LocalStore); Supabase is read-only here. Each step is timed for the minutes estimate.
+on:
+  push:
+    branches: [phase2]
+    paths: [".github/workflows/model_check.yml"]
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "ET date to replay"
+        default: "2026-01-15"
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      PYTHONIOENCODING: utf-8
+      DATE: ${{ inputs.date || '2026-01-15' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Pretip, structural minutes (current live path)
+        run: python -m scripts.daily --mode pretip --date "$DATE" --replay --store local --local-dir out_structural
+      - name: Pretip, M6 minutes from Storage
+        env:
+          NBAPROPS_MINUTES_MODEL: lgbm
+        run: python -m scripts.daily --mode pretip --date "$DATE" --replay --store local --local-dir out_m6
+      - name: Morning + pretip + overnight, M6 minutes + M7 shadow from Storage
+        env:
+          NBAPROPS_MINUTES_MODEL: lgbm
+          NBAPROPS_RATES_SHADOW: "on"
+        run: python -m scripts.daily --mode morning,pretip,overnight --date "$DATE" --replay --store local --local-dir out_shadow
+      - name: Shadow report (plumbing only; models were trained on this date)
+        run: python -m scripts.shadow_report --local-dir out_shadow >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: model-check
+          path: out_*
+          if-no-files-found: ignore

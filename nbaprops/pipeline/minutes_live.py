@@ -33,8 +33,9 @@ class MinutesModel:
 
 
 def target_features(df: pd.DataFrame, proj: pd.DataFrame, share: pd.DataFrame, roster: pd.DataFrame,
-                    all_games: pd.DataFrame, lines: pd.DataFrame, bios: pd.DataFrame) -> pd.DataFrame:
-    """Feature rows for today's targets (df/proj/share from projector.project_slate, same index)."""
+                    all_games: pd.DataFrame, lines: pd.DataFrame, bios: pd.DataFrame, all_rows: bool = False) -> pd.DataFrame:
+    """Feature rows for today's targets (df/proj/share from projector.project_slate, same index); all_rows: every
+    row of df (history too; Milestone 7 redistribution needs the previous games)."""
     d = pd.concat([proj[COLS], mn.player_features(df), share], axis=1)
     d["min"], d["played"], d["listed"] = df["min"].values, df["played"].values, (~df["is_target"]).values
     keys = proj.loc[proj["is_target"], ["team", "espn_player_id", "game_id", "player_key"]]
@@ -50,7 +51,7 @@ def target_features(df: pd.DataFrame, proj: pd.DataFrame, share: pd.DataFrame, r
     birth = bios.drop_duplicates("player_key").set_index("player_key")["birthdate"] if "birthdate" in bios else pd.Series(dtype=object)
     out = mn.assemble(d, report, ctx, ln, all_games, birth)
     out.index = d.index
-    return out[proj["is_target"].values]
+    return out if all_rows else out[proj["is_target"].values]
 
 
 def apply(proj: pd.DataFrame, pred: pd.DataFrame, scaled: list[str]) -> pd.DataFrame:
