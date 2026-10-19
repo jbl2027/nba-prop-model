@@ -86,10 +86,11 @@ def with_run(d: pd.DataFrame, rs: pd.DataFrame, run: str) -> pd.DataFrame:
     if run == "pretip":
         x = x[x["pretip_game"]]                          # live pre-tip only projects games tipping after 17:30
     # days listed: same status on consecutive team games, earlier games at their tip-60 status
-    prev = d[["player_key", "season", "team_game_no", "status", "days_listed", "game_date"]].rename(
+    prev = d[["player_key", "season", "team", "team_game_no", "status", "days_listed", "game_date"]].rename(
         columns={"status": "p_status", "days_listed": "p_days", "game_date": "p_date"})
     prev["team_game_no"] = prev["team_game_no"] + 1
-    x = x.merge(prev, on=["player_key", "season", "team_game_no"], how="left")
+    prev = prev.drop_duplicates(["player_key", "season", "team", "team_game_no"])
+    x = x.merge(prev, on=["player_key", "season", "team", "team_game_no"], how="left")
     cont = x["status"].notna() & (x["p_status"] == x["status"])
     x["days_listed"] = np.where(cont, x["p_days"].fillna(0) + (x["game_date"] - x["p_date"]).dt.days, 0)
     x["rtype"] = x["reason"].map(pm.reason_type).where(x["status"].notna())

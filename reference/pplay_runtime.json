@@ -1,0 +1,12 @@
+{
+ "choice": {
+  "morning": "hours-aware",
+  "pretip": "hours-aware"
+ },
+ "hours_buckets": [
+  "<2h",
+  "2-6h",
+  "6-12h",
+  "12h+"
+ ]
+}
