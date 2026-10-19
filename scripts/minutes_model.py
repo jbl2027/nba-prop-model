@@ -48,7 +48,8 @@ ROLE_BINS = [0, 15, 24, 30, 60]
 
 
 # ------------------------------------------------------------------ data
-def build() -> pd.DataFrame:
+def build(k_scale: dict | None = None, h_scale: dict | None = None, keep_proj: bool = False) -> pd.DataFrame:
+    """keep_proj: also keep every structural proj_* column (Milestone 7). k/h scales do not change minutes."""
     params = json.loads(PARAMS.read_text())
     games, pg = load("games"), load("player_games")
     players = pd.read_parquet(OUT / "players.parquet")
@@ -62,12 +63,17 @@ def build() -> pd.DataFrame:
                           "player_name": extra["player"], "team": extra["team"], "did_not_play": True,
                           "dq_flag": False, "is_target": True})
     df = st.prepare(pd.concat([pg.assign(is_target=False), extra], ignore_index=True), games, players)
-    proj = st.project(df, params["padding_minutes"], params["rookie_minutes"])
+    proj = st.project(df, params["padding_minutes"], params["rookie_minutes"], k_scale=k_scale, h_scale=h_scale)
     feats = mn.player_features(df)
     share = av.appearance_share(df, games, params["appearance_prior"])
     d = pd.concat([proj[["game_id", "player_key", "nba_player_id", "team", "season", "season_type", "game_date",
                          "tip_utc", "pos_group", "proj_min", "n_season", "n_hist", "games_since_return", "games_missed",
-                         "tc_games", "team_changer"]], feats, share], axis=1)
+                         "tc_games", "team_changer"]
+                        + ([c for c in proj.columns if c.startswith("proj_") and c != "proj_min"] if keep_proj else [])],
+                   feats, share], axis=1)
+    if keep_proj:
+        for c in list(st.COUNTS) + ["fg2m", "fg3m", "ftm"]:
+            d[f"act_{c}"] = df[c].values
     d["min"] = df["min"].values
     d["played"] = df["played"].values
     d["listed"] = (~df["is_target"]).values
