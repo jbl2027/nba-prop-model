@@ -44,19 +44,14 @@ def summary_md(r: dict) -> str:
 def prune_md(logs: list[dict]) -> str:
     out = ["## Prop lines · weekly prune", ""]
     if not logs:
-        return "
-".join(out + ["_No week older than 14 days has price-only ticks left to prune._"]) + "
-"
+        return "\n".join(out + ["_No week older than 14 days has price-only ticks left to prune._"]) + "\n"
     out += ["| week | games | archived | in file | deleted | status | file |", "|---|---|---|---|---|---|---|"]
     for l in logs:
         out.append(f"| {l['week']} | {l['games']} | {l['rows_archived']} | {l['rows_in_file']} | {l['rows_deleted']} "
                    f"| {l['status']} | {l['file_path']} |")
         if l.get("detail"):
-            out.append(f"
-{l['week']}: {l['detail']}")
-    return "
-".join(out) + "
-"
+            out.append(f"\n{l['week']}: {l['detail']}")
+    return "\n".join(out) + "\n"
 
 
 def main() -> None:

@@ -150,3 +150,15 @@ def test_prune_archives_verifies_then_deletes_only_price_ticks(env):
     assert len(arch) == 2 and set(arch["change_kind"]) == {"price"}
     assert lines.prune(store, bucket, now_utc=dt.datetime(2026, 11, 16, 12, tzinfo=UTC)) == []   # idempotent
     assert len(pd.read_parquet(store.root / "prop_prunes.parquet")) == 1
+
+
+def test_script_summaries_render():
+    from scripts import lines as cli
+    assert "No week older" in cli.prune_md([])
+    log = {"week": "2026-W43", "games": 3, "rows_archived": 2, "rows_in_file": 2, "rows_deleted": 2, "status": "ok",
+           "file_path": "archive/prop_lines_archive/2026-W43.parquet", "detail": None}
+    assert "2026-W43" in cli.prune_md([log])
+    r = {"run_id": "r", "et_date": "2026-10-20", "status": "ok", "requests": 1, "usage_today": 1, "propline_used": 1,
+         "rows_inserted": 1, "rows_unchanged": 0, "games": [{"game": "PHI@NYK", "tip_et": "19:00", "minutes_to_tip": 27,
+                                                             "closing": True, "http": 200, "lines": 1, "inserted": 1}]}
+    assert "PHI@NYK" in cli.summary_md(r)
