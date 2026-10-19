@@ -143,8 +143,9 @@ def main() -> None:
         dflt = d[(d["k"] == 1.0) & (d["h"] == 1.0) & (d["stage"] == "coarse")]["mae"].iloc[0]
         k_def = r.kmin[c] if c in st.COUNTS else st.PCTS[c][2]
         h_def = st.COUNTS[c][2] if c in st.COUNTS else st.PCTS[c][3]
-        edge = " (grid edge)" if ks[c] in (min(GRID) * min(LOCAL), max(GRID) * max(LOCAL)) else ""
-        md.append(f"| {c} | {ks[c]:.3g} | {hs[c]:.3g}{edge} | {k_def * ks[c]:.1f} | {h_def * hs[c]:.1f} | "
+        lo, hi = min(GRID) * min(LOCAL), max(GRID) * max(LOCAL)
+        edge = lambda v: " (edge)" if np.isclose(v, lo) or np.isclose(v, hi) else ""
+        md.append(f"| {c} | {ks[c]:.3g}{edge(ks[c])} | {hs[c]:.3g}{edge(hs[c])} | {k_def * ks[c]:.1f} | {h_def * hs[c]:.1f} | "
                   f"{dflt:.4f} → {d['mae'].min():.4f} ({100 * (d['mae'].min() / dflt - 1):+.2f}%) |")
     md += ["", "## Default vs tuned, MAE by season (all graded player-games)", "",
            "| stat | " + " | ".join(f"{s}{' (tune)' if s in TUNE else ''}" for s in SEASONS) + " |",
