@@ -204,15 +204,18 @@ def position_priors(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def project(df: pd.DataFrame, kmin: dict[str, float], rookie_min: dict[str, float],
-            team_change_rule: bool = True) -> pd.DataFrame:
-    """Structural projections (proj_*) and confidence for every row of `df` (from `prepare`)."""
+            team_change_rule: bool = True, k_scale: dict[str, float] | None = None,
+            h_scale: dict[str, float] | None = None) -> pd.DataFrame:
+    """Structural projections (proj_*) and confidence for every row of `df` (from `prepare`).
+    k_scale / h_scale multiply a component's padding / half-life (keys: COUNTS and PCTS names)."""
     df = df.merge(position_priors(df), on=["pos_group", "game_date"], how="left")
 
     cnt = list(COUNTS)
-    k_c = np.array([kmin[c] for c in cnt])
-    h_c = np.array([COUNTS[c][2] for c in cnt], dtype=float)
-    k_p = np.array([v[2] for v in PCTS.values()], dtype=float)
-    h_p = np.array([v[3] for v in PCTS.values()], dtype=float)
+    ks, hs = k_scale or {}, h_scale or {}       # per-component multipliers (Milestone 4 tuning); 1 = spec default
+    k_c = np.array([kmin[c] * ks.get(c, 1.0) for c in cnt])
+    h_c = np.array([COUNTS[c][2] * hs.get(c, 1.0) for c in cnt], dtype=float)
+    k_p = np.array([v[2] * ks.get(p, 1.0) for p, v in PCTS.items()], dtype=float)
+    h_p = np.array([v[3] * hs.get(p, 1.0) for p, v in PCTS.items()], dtype=float)
     d_c, d_p = 0.5 ** (1 / h_c), 0.5 ** (1 / h_p)
     f_c, f_p = 0.5 ** (1 / (TEAM_CHANGE_H * h_c)), 0.5 ** (1 / (TEAM_CHANGE_H * h_p))
     d_m = 0.5 ** (1 / MIN_HALF_LIFE)
