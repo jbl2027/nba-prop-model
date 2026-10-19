@@ -171,6 +171,8 @@ def main() -> None:
         Xte, _ = design(d[te])
         d.loc[te, "p_model"] = predict(Xte, b)
 
+    d.loc[d["season"] >= "2022-23", ["game_id", "player_key", "season", "p_place", "p_model"]].to_parquet(
+        OUT / "pplay_walkforward.parquet", index=False)                    # used by scripts/minutes_model.py
     md = ["# Milestone 5: injury status -> P(play), logistic, walk-forward", "",
           "Population: box-listed players + players on the as-of report (last report <= tip - 60 min), DQ team-games "
           f"excluded; {d.attrs.get('unmatched_report_rows', 0)} report rows without an NBA id left out. Outcome: appeared "

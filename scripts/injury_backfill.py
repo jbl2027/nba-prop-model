@@ -78,11 +78,20 @@ def header_ts(pdf: bytes) -> str | None:
 
 
 # ------------------------------------------------------------------ download
-def download(seasons: list[str]) -> None:
+RUN_TIMES = {"morning": dt.time(10, 0), "pretip": dt.time(17, 30)}   # live runs (scripts/daily.py)
+
+
+def runtime_asofs(seasons: list[str]) -> list[dt.datetime]:
+    """10:00 and 17:30 ET on every game date: the reports a live morning / pre-tip run would have seen."""
+    days = sorted({d for s in seasons for d in season_games(s)["tip_et"].dt.date})
+    return [dt.datetime.combine(d, t) for d in days for t in RUN_TIMES.values()]
+
+
+def download(seasons: list[str], asofs: list[dt.datetime] | None = None) -> None:
     RAW.mkdir(parents=True, exist_ok=True)
     missing = load_missing()
     ts_cache: dict[Path, str | None] = {}
-    asofs = sorted({a.to_pydatetime() for s in seasons for a in season_games(s)["asof_et"]})
+    asofs = asofs or sorted({a.to_pydatetime() for s in seasons for a in season_games(s)["asof_et"]})
     log.info("%d distinct as-of times", len(asofs))
     stats = {"have": 0, "fetched": 0, "missing": 0, "failed": 0, "none_found": 0}
     for n, asof in enumerate(asofs):
@@ -140,8 +149,13 @@ def _parse_one(p: Path) -> list[dict]:
 
 
 def parse(workers: int = 8) -> None:
-    pdfs = sorted(RAW.glob("*/*.pdf"))
-    log.info("parsing %d PDFs", len(pdfs))
+    """Parse PDFs not yet in any season's injury_reports.parquet (incremental) and append."""
+    old = [pd.read_parquet(p) for p in OUT.glob("*/injury_reports.parquet")]
+    done = set(pd.concat(old)["pdf"]) if old else set()
+    pdfs = [p for p in sorted(RAW.glob("*/*.pdf")) if str(p.relative_to(RAW)) not in done]
+    log.info("parsing %d new PDFs (%d already parsed)", len(pdfs), len(done))
+    if not pdfs:
+        return
     with ProcessPoolExecutor(max_workers=workers) as pool:
         rows = [r for chunk in pool.map(_parse_one, pdfs, chunksize=8) for r in chunk]
     df = pd.DataFrame(rows)
@@ -153,7 +167,10 @@ def parse(workers: int = 8) -> None:
                                                        if pd.notna(d) else None)
     for s, d in df.groupby("season"):
         (OUT / s).mkdir(parents=True, exist_ok=True)
-        d.drop(columns="season").to_parquet(OUT / s / "injury_reports.parquet", index=False)
+        p = OUT / s / "injury_reports.parquet"
+        d = d.drop(columns="season")
+        d = pd.concat([pd.read_parquet(p), d], ignore_index=True) if p.exists() else d
+        d.to_parquet(p, index=False)
         log.info("%s: %d rows from %d reports", s, len(d), d["pdf"].nunique())
     log.info("parse errors: %d PDFs", len(errs))
 
@@ -217,12 +234,13 @@ def asof(seasons: list[str]) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--stage", required=True, choices=["download", "parse", "asof"])
+    ap.add_argument("--stage", required=True, choices=["download", "download_runtimes", "parse", "asof"])
     ap.add_argument("--seasons", default=",".join(SEASONS))
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     seasons = args.seasons.split(",")
-    {"download": download, "parse": lambda s: parse(), "asof": asof}[args.stage](seasons)
+    {"download": download, "download_runtimes": lambda s: download(s, runtime_asofs(s)),
+     "parse": lambda s: parse(), "asof": asof}[args.stage](seasons)
 
 
 if __name__ == "__main__":
