@@ -72,41 +72,14 @@ def build() -> pd.DataFrame:
     d["played"] = df["played"].values
     d["listed"] = (~df["is_target"]).values
     d["dq"] = df.groupby(["game_id", "team"])["dq_flag"].transform(lambda x: x.fillna(False).astype(bool).any()).values
-    d["nba_player_id"] = pd.to_numeric(d["nba_player_id"], errors="coerce").astype("Int64")
-    d = d.merge(rep[["game_id", "nba_player_id", "status", "reason"]], on=["game_id", "nba_player_id"], how="left")
-    tf = mn.team_features(d, rep[["game_id", "team", "nba_player_id", "status"]])
-    d = d.merge(tf, on=["game_id", "team"], how="left")
-    for c in ("vac_out", "vac_qd", "vac_G", "vac_F", "vac_C"):
-        d[c] = d[c].fillna(0.0)
-    own = mn.own_vacated(d)
-    d["vac_out"] -= np.where(d["status"] == "Out", own, 0)
-    d["vac_qd"] -= np.where(d["status"].notna() & (d["status"] != "Out"), own, 0)
-    for p in ("G", "F", "C"):
-        d[f"vac_{p}"] -= np.where(d["pos_group"] == p, own, 0)
-    team_exp, own_exp = mn.crowd(d)
-    d = d.merge(team_exp, on=["game_id", "team"], how="left").merge(own_exp, on=["game_id", "team", "player_key"], how="left")
-    d["mates_exp"] = d["team_exp"] - d["own_exp"].fillna(0)               # teammates' expected minutes
-    d["share240"] = 240 * d["dm5"] / (d["mates_exp"] + d["dm5"])          # his decayed minutes scaled to 240
-    ctx = pd.concat([pd.read_parquet(OUT / s / "team_context.parquet") for s in SEASONS])[
-        ["game_id", "team", "loc", "b2b", "days_rest", "games_last_7d"]]
-    d = d.merge(ctx, on=["game_id", "team"], how="left")
-    lines = pd.concat([pd.read_parquet(OUT / s / "game_lines.parquet") for s in SEASONS]).drop_duplicates("game_id")
-    g = games[["game_id", "home", "away", "home_score", "away_score"]].merge(lines[["game_id", "spread_home", "total"]],
-                                                                              on="game_id", how="left")
+    report = rep.assign(player_key=rep["nba_player_id"].astype(str))[["game_id", "team", "player_key", "status", "reason"]]
+    ctx = pd.concat([pd.read_parquet(OUT / s / "team_context.parquet") for s in SEASONS])
+    lines = pd.concat([pd.read_parquet(OUT / s / "game_lines.parquet") for s in SEASONS])
+    birth = players.assign(player_key=players["nba_player_id"].astype(str)).drop_duplicates("player_key").set_index("player_key")["birthdate"]
+    d = mn.assemble(d, report, ctx, lines, games, birth)
+    g = games[["game_id", "home_score", "away_score"]]
     d = d.merge(g, on="game_id", how="left")
-    d["is_home"] = (d["team"] == d["home"]).astype(int)
-    d["team_spread"] = np.where(d["is_home"] == 1, d["spread_home"], -d["spread_home"])
-    d["abs_spread"] = d["team_spread"].abs()
-    d["team_total"] = d["total"] / 2 - d["team_spread"] / 2
     d["margin"] = np.where(d["is_home"] == 1, d["home_score"] - d["away_score"], d["away_score"] - d["home_score"])
-    bd = players.drop_duplicates("nba_player_id").set_index("nba_player_id")["birthdate"]
-    d["age"] = (pd.to_datetime(d["game_date"]) - pd.to_datetime(d["nba_player_id"].map(bd))).dt.days / 365.25
-    d["month"] = pd.to_datetime(d["game_date"]).dt.month
-    d["pos"] = d["pos_group"].map({"G": 0, "F": 1, "C": 2})
-    d["status_code"] = d["status"].map({s: i + 1 for i, s in enumerate(STATUSES)}).fillna(0)
-    d["playoffs"] = (d["season_type"] != "regular").astype(int)
-    d["b2b"] = d["b2b"].astype(float)
-    d["team_changer"] = d["team_changer"].astype(float)
     return d
 
 
@@ -210,7 +183,7 @@ def main() -> None:
     log.info("validation %s -> %s, cap %s", val, best, use_cap)
 
     # ---- tests: fit on all earlier seasons
-    rows, imp = [], None
+    rows, imp, saved = [], None, []
     feats = feats_b if use_b else feats_a
     rounds_by = {}
     for s in TESTS:
@@ -242,6 +215,10 @@ def main() -> None:
         act = np.where(te["played"], te["min"].fillna(0), 0)
         rows.append({"season": s, "bucket": "expected minutes, all roster players (P(play) x minutes)", "n": len(te),
                      "structural": mae(pp * te["proj_min"], act), "two-stage": mae(pp * m_all, act), "cov80": np.nan})
+        allp = te[["game_id", "player_key", "season"]].copy()               # walk-forward minutes for Milestone 7
+        allp["m6_min"] = m_all
+        allp["m6_q10"], allp["m6_q90"] = models[0.1].predict(te[feats]), models[0.9].predict(te[feats])
+        saved.append(allp)
         if s == TESTS[-1]:
             imp = pd.Series(models[0.5].feature_importance("gain"), index=feats).sort_values(ascending=False)
     t = pd.DataFrame(rows)
@@ -275,6 +252,7 @@ def main() -> None:
                f"**{'yes' if (allr['two-stage'] < allr['structural']).all() else 'no'}**.", "",
            "## Top features (2025-26 model, gain)", "", "| feature | share of gain |", "|---|---|"]
     md += [f"| {k} | {v / imp.sum():.1%} |" for k, v in imp.head(12).items()]
+    pd.concat(saved, ignore_index=True).to_parquet(OUT / "minutes_walkforward.parquet", index=False)
     (ROOT / "reports" / "m6_minutes.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     (ROOT / "reference" / "minutes_model.json").write_text(json.dumps({
         "variant": best, "rounds": rounds, "features": feats, "sigma": sigma, "sigma_observed": sigma_by,

@@ -18,7 +18,9 @@ PARAMS = Path(__file__).resolve().parents[2] / "reference" / "structural_params.
 PG_COLS = ("game_id,espn_player_id,nba_player_id,player_name,team,did_not_play,min,fg2m,fg2a,fg3m,fg3a,"
            "ftm,fta,oreb,dreb,ast,stl,blk,tov,pf,pts,dq_flag")
 GAME_COLS = "game_id,season,season_type,game_date,tip_utc,home,away,home_score,away_score,n_ot"
-BIO_COLS = "nba_player_id,espn_player_id,player_name,position,draft_year,draft_round,draft_number"
+BIO_COLS = "nba_player_id,espn_player_id,player_name,position,draft_year,draft_round,draft_number,birthdate"
+# Milestone 6 minutes model: "structural" (default) or "lgbm" (champion from Storage; see minutes_live.py)
+MINUTES_MODEL = os.environ.get("NBAPROPS_MINUTES_MODEL", "structural")
 # Teams over 240 expected minutes: keep players projected 28+ fixed, scale the rest down (tested in
 # reports/m3_stopgaps.md: better on every prop stat, minutes MAE +0.03 in-season). On: user approved 2026-10-18.
 BENCH_SCALE_DOWN = True
@@ -49,7 +51,7 @@ def load_history(store, asof_utc: dt.datetime) -> tuple[pd.DataFrame, pd.DataFra
 def load_bios(store, e2n: dict[str, int]) -> pd.DataFrame:
     """players (keyed by nba id) + ESPN-only bios (players not in the crosswalk get 'e:<espn id>')."""
     players = store.read("players", BIO_COLS)
-    eb = store.read("espn_bios", "espn_player_id,player_name,position,draft_year,draft_round,draft_number")
+    eb = store.read("espn_bios", "espn_player_id,player_name,position,draft_year,draft_round,draft_number,birthdate")
     frames = []
     if len(players):
         p = players.copy()
@@ -86,7 +88,10 @@ def game_frame(games: list[dict]) -> pd.DataFrame:
 
 
 def project_slate(hist_games: pd.DataFrame, hist_pg: pd.DataFrame, bios: pd.DataFrame, games: list[dict],
-                  roster: pd.DataFrame, e2n: dict[str, int], params: dict) -> pd.DataFrame:
+                  roster: pd.DataFrame, e2n: dict[str, int], params: dict, lines: pd.DataFrame | None = None,
+                  minutes_model=None) -> pd.DataFrame:
+    """Structural projections for today's roster rows; with minutes_model (minutes_live.MinutesModel) the
+    minutes come from the Milestone 6 model and counting stats are rescaled to them (rates unchanged)."""
     tg = target_rows(games, roster, e2n)
     all_games = pd.concat([hist_games, game_frame(games)], ignore_index=True).drop_duplicates("game_id", keep="last")
     pg = pd.concat([hist_pg.assign(is_target=False), tg], ignore_index=True)
@@ -94,6 +99,11 @@ def project_slate(hist_games: pd.DataFrame, hist_pg: pd.DataFrame, bios: pd.Data
     proj = st.project(df, params["padding_minutes"], params["rookie_minutes"])
     share = av.appearance_share(df, all_games, params["appearance_prior"], rows=df["is_target"].to_numpy())
     proj = proj.join(share)
+    if minutes_model is not None:
+        from nbaprops.pipeline import minutes_live
+        x = minutes_live.target_features(df, proj, share, roster, all_games,
+                                         lines if lines is not None else pd.DataFrame(), bios)
+        proj = minutes_live.apply(proj, minutes_model.predict(x), av.SCALED)
     return proj[proj["is_target"]].copy()
 
 

@@ -127,7 +127,14 @@ def run_slate(store, run: dict, live: bool, now_utc: dt.datetime) -> tuple[str, 
 
     hist_games, hist_pg = projector.load_history(store, run["asof_utc"])
     info["history"] = f"{len(hist_pg):,} player-games through {hist_games['game_date'].max()}"
-    proj = projector.project_slate(hist_games, hist_pg, bios, games, roster, e2n, projector.load_params())
+    mm = None
+    if projector.MINUTES_MODEL == "lgbm":
+        from nbaprops import artifacts
+        from nbaprops.pipeline.minutes_live import MinutesModel
+        root = os.environ.get("NBAPROPS_MODEL_DIR")      # local artifacts (dry runs); default Supabase Storage
+        mm = MinutesModel(artifacts.LocalArtifacts(Path(root)) if root else None)
+        info["minutes model"] = f"lgbm {mm.meta.get('version')} (data through {mm.meta.get('data_through')})"
+    proj = projector.project_slate(hist_games, hist_pg, bios, games, roster, e2n, projector.load_params(), lines, mm)
     out = projector.finalize(proj, roster, games, lines, run)
 
     r = roster.merge(proj.drop_duplicates(["team", "espn_player_id"])[["team", "espn_player_id", "prev_team",

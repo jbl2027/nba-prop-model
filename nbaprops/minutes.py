@@ -73,8 +73,9 @@ def player_features(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def team_features(d: pd.DataFrame, report: pd.DataFrame) -> pd.DataFrame:
-    """Vacated minutes per (game, team) from the as-of report; d needs game_id, team, nba_player_id, pos_group, dm5."""
-    r = report.merge(d[["game_id", "nba_player_id", "team", "dm5", "pos_group"]], on=["game_id", "nba_player_id", "team"],
+    """Vacated minutes per (game, team) from the as-of report (game_id, team, player_key, status); d needs
+    game_id, team, player_key, pos_group, dm5. Keyed on player_key so live players without an NBA id count too."""
+    r = report.merge(d[["game_id", "player_key", "team", "dm5", "pos_group"]], on=["game_id", "player_key", "team"],
                      how="left")
     r["p_not"] = 1 - r["status"].map(PLACEHOLDER).fillna(1.0)
     r["vac"] = r["p_not"] * r["dm5"].fillna(0)
@@ -112,3 +113,61 @@ def crowd(d: pd.DataFrame) -> pd.DataFrame:
     team = cand.groupby(["game_id", "team"])["e"].sum().rename("team_exp").reset_index()
     own = cand[["game_id", "team", "player_key", "e"]].rename(columns={"e": "own_exp"})
     return team, own
+
+
+STATUS_CODE = {s: i + 1 for i, s in enumerate(["Available", "Probable", "Questionable", "Doubtful", "Out"])}
+
+
+def schedule_rest(games: pd.DataFrame) -> pd.DataFrame:
+    """days_rest / b2b / games_last_7d per (game_id, team) from the schedule alone (same definitions as
+    tables.team_context, within a season); used live, where today's games have no team_context row yet."""
+    long = pd.concat([games.assign(team=games["home"]), games.assign(team=games["away"])])
+    long = long.sort_values(["season", "team", "tip_utc"])
+    rows = []
+    for _, g in long.groupby(["season", "team"]):
+        dates = pd.to_datetime(g["game_date"]).tolist()
+        for i, r in enumerate(g.itertuples(index=False)):
+            rest = (dates[i] - dates[i - 1]).days - 1 if i else None
+            rows.append({"game_id": r.game_id, "team": r.team, "days_rest": rest, "b2b": rest == 0 if i else False,
+                         "games_last_7d": sum(1 for x in dates[:i] if 1 <= (dates[i] - x).days <= 7)})
+    return pd.DataFrame(rows)
+
+
+def assemble(d: pd.DataFrame, report: pd.DataFrame, ctx: pd.DataFrame, lines: pd.DataFrame, games: pd.DataFrame,
+             birth: pd.Series) -> pd.DataFrame:
+    """All Milestone 6 features; shared by training (scripts/minutes_model.py) and live serving.
+
+    d: one row per player-game with structural projection columns, player_features() columns, app_share,
+       listed (box listing, history only), min, played, pos_group, season_type, team, game_id, player_key,
+       tip_utc, game_date. report: (game_id, team, player_key, status, reason) as of the run. ctx:
+       (game_id, team, b2b, days_rest, games_last_7d). lines: (game_id, spread_home, total).
+       games: (game_id, home, away). birth: player_key -> birthdate."""
+    d = d.merge(report[["game_id", "player_key", "status", "reason"]], on=["game_id", "player_key"], how="left")
+    tf = team_features(d, report[["game_id", "team", "player_key", "status"]])
+    d = d.merge(tf, on=["game_id", "team"], how="left")
+    for c in ("vac_out", "vac_qd", "vac_G", "vac_F", "vac_C"):
+        d[c] = d[c].fillna(0.0)
+    own = own_vacated(d)
+    d["vac_out"] -= np.where(d["status"] == "Out", own, 0)
+    d["vac_qd"] -= np.where(d["status"].notna() & (d["status"] != "Out"), own, 0)
+    for p in ("G", "F", "C"):
+        d[f"vac_{p}"] -= np.where(d["pos_group"] == p, own, 0)
+    team_exp, own_exp = crowd(d)
+    d = d.merge(team_exp, on=["game_id", "team"], how="left").merge(own_exp, on=["game_id", "team", "player_key"], how="left")
+    d["mates_exp"] = d["team_exp"] - d["own_exp"].fillna(0)               # teammates' expected minutes
+    d["share240"] = 240 * d["dm5"] / (d["mates_exp"] + d["dm5"])          # his decayed minutes scaled to 240
+    d = d.merge(ctx[["game_id", "team", "b2b", "days_rest", "games_last_7d"]], on=["game_id", "team"], how="left")
+    d = d.merge(games[["game_id", "home", "away"]], on="game_id", how="left")
+    d = d.merge(lines[["game_id", "spread_home", "total"]].drop_duplicates("game_id"), on="game_id", how="left")
+    d["is_home"] = (d["team"] == d["home"]).astype(int)
+    d["team_spread"] = np.where(d["is_home"] == 1, d["spread_home"], -d["spread_home"])
+    d["abs_spread"] = d["team_spread"].abs()
+    d["team_total"] = d["total"] / 2 - d["team_spread"] / 2
+    d["age"] = (pd.to_datetime(d["game_date"]) - pd.to_datetime(d["player_key"].map(birth))).dt.days / 365.25
+    d["month"] = pd.to_datetime(d["game_date"]).dt.month
+    d["pos"] = d["pos_group"].map({"G": 0, "F": 1, "C": 2})
+    d["status_code"] = d["status"].map(STATUS_CODE).fillna(0)
+    d["playoffs"] = (d["season_type"] != "regular").astype(int)
+    d["b2b"] = d["b2b"].astype(float)
+    d["team_changer"] = d["team_changer"].astype(float)
+    return d
