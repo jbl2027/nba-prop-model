@@ -116,3 +116,37 @@ def test_match_events_needs_teams_and_time():
     g = [{"game_id": "g1", "home": "NYK", "away": "PHI", "tip_utc": TIP}]
     m = lines.match_events(g, Fake(None).events()[1])
     assert m["g1"]["id"] == 99
+
+
+def test_classify_kinds():
+    k = {"game_id": "g", "book": "draftkings", "market": "pts", "propline_player_id": "nba:1"}
+    row = lambda line, over, susp=False: {**k, "line": line, "over_price": over, "under_price": -110, "suspended": susp}
+    last = pd.DataFrame([row(26.5, -110)])
+    kind = lambda rows, closing=False: [r["change_kind"] for r in lines.classify(rows, last, closing)]
+    assert kind([row(26.5, -110)]) == [] and kind([row(26.5, -110)], closing=True) == ["unchanged"]
+    assert kind([row(26.5, -120)]) == ["price"] and kind([row(27.5, -110)]) == ["line"]
+    assert kind([row(26.5, -110, True)]) == ["suspension"]
+    assert [r["change_kind"] for r in lines.classify([row(26.5, -110)], pd.DataFrame(), False)] == ["opening"]
+
+
+def test_prune_archives_verifies_then_deletes_only_price_ticks(env):
+    store, _ = env
+    for t, over in ((at(14, 5), -110), (at(14, 35), -115), (at(15, 5), -120), (at(15, 35), -120)):
+        lines.run(store, now_utc=t, client=Fake(odds(over=over)))
+    lines.run(store, now_utc=at(18, 5), client=Fake(odds(over=-120, line=27.5)))   # line move
+    lines.run(store, now_utc=at(22, 35), client=Fake(odds(over=-125, line=27.5)))  # closing
+    pl = pd.read_parquet(store.root / "prop_lines.parquet")
+    kinds = pl["change_kind"].value_counts().to_dict()
+    assert kinds == {"opening": 2, "price": 3, "line": 1, "unchanged": 1}    # 1 price row is a closing row: kept
+    bucket = lines.LocalBucket(store.root)
+    assert lines.prune(store, bucket, now_utc=dt.datetime(2026, 11, 2, 12, tzinfo=UTC)) == []   # week not old enough
+    logs = lines.prune(store, bucket, now_utc=dt.datetime(2026, 11, 9, 12, tzinfo=UTC))
+    assert len(logs) == 1 and logs[0]["status"] == "ok" and logs[0]["week"] == "2026-W43"
+    assert logs[0]["rows_archived"] == logs[0]["rows_in_file"] == logs[0]["rows_deleted"] == 2
+    left = pd.read_parquet(store.root / "prop_lines.parquet")
+    assert not ((left["change_kind"] == "price") & ~left["is_closing"]).any() and len(left) == len(pl) - 2
+    assert ((left["change_kind"] == "price") & left["is_closing"]).sum() == 1          # closing price row kept
+    arch = pd.read_parquet(store.root / "archive" / "prop_lines_archive" / "2026-W43.parquet")
+    assert len(arch) == 2 and set(arch["change_kind"]) == {"price"}
+    assert lines.prune(store, bucket, now_utc=dt.datetime(2026, 11, 16, 12, tzinfo=UTC)) == []   # idempotent
+    assert len(pd.read_parquet(store.root / "prop_prunes.parquet")) == 1

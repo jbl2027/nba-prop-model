@@ -2,6 +2,7 @@
 
     python -m scripts.lines                          # cron: exits at once outside game-day windows
     python -m scripts.lines --store local            # test run: writes data/lines/*.parquet only
+    python -m scripts.lines --prune                  # weekly: archive + delete price-only ticks > 14 days
 
 Needs PROPLINE_API_KEY (and SUPABASE_URL / SUPABASE_SERVICE_KEY for --store supabase). The key is
 never printed. A Markdown summary goes to $GITHUB_STEP_SUMMARY.
@@ -40,12 +41,31 @@ def summary_md(r: dict) -> str:
     return "\n".join(out) + "\n"
 
 
+def prune_md(logs: list[dict]) -> str:
+    out = ["## Prop lines · weekly prune", ""]
+    if not logs:
+        return "
+".join(out + ["_No week older than 14 days has price-only ticks left to prune._"]) + "
+"
+    out += ["| week | games | archived | in file | deleted | status | file |", "|---|---|---|---|---|---|---|"]
+    for l in logs:
+        out.append(f"| {l['week']} | {l['games']} | {l['rows_archived']} | {l['rows_in_file']} | {l['rows_deleted']} "
+                   f"| {l['status']} | {l['file_path']} |")
+        if l.get("detail"):
+            out.append(f"
+{l['week']}: {l['detail']}")
+    return "
+".join(out) + "
+"
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--store", default="supabase", choices=["supabase", "local"])
     ap.add_argument("--local-dir", default=str(ROOT / "data" / "lines"))
     ap.add_argument("--date", help="ET slate date (default today)")
     ap.add_argument("--cap", type=int, default=lines.DAILY_CAP)
+    ap.add_argument("--prune", action="store_true", help="weekly archive + prune instead of collecting")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     try:                                   # local runs: keys from .env (Actions: secrets in the environment)
@@ -57,6 +77,17 @@ def main() -> None:
         print("::warning::Supabase prop tables missing: apply sql/004_prop_lines.sql in the SQL editor")
         return
     store = SupabaseStore() if args.store == "supabase" else LocalStore(Path(args.local_dir))
+    if args.prune:
+        bucket = lines.SupabaseBucket() if args.store == "supabase" else lines.LocalBucket(Path(args.local_dir))
+        logs = lines.prune(store, bucket)
+        md = prune_md(logs)
+        if os.environ.get("GITHUB_STEP_SUMMARY"):
+            with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+                f.write(md)
+        print(md)
+        if any(l["status"] != "ok" for l in logs):
+            sys.exit(1)
+        return
     r = lines.run(store, et_date=dt.date.fromisoformat(args.date) if args.date else None, cap=args.cap)
     md = summary_md(r)
     if os.environ.get("GITHUB_STEP_SUMMARY"):

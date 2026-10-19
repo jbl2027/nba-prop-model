@@ -69,6 +69,39 @@ def insert_ignore(table: str, df: pd.DataFrame, on_conflict: str, session: reque
     return len(rows)
 
 
+def delete(table: str, filters: dict[str, str]) -> int:
+    """DELETE rows matching PostgREST filters; returns the number deleted."""
+    if not filters:
+        raise ValueError("refusing to delete without filters")
+    url, h = _cfg()
+    r = requests.delete(f"{url}/rest/v1/{table}", params=filters,
+                        headers={**h, "Prefer": "count=exact,return=minimal"}, timeout=300)
+    if r.status_code >= 300:
+        raise RuntimeError(f"delete {table}: {r.status_code} {r.text[:500]}")
+    return int(r.headers.get("Content-Range", "*/0").split("/")[-1])
+
+
+def storage_put(bucket: str, path: str, data: bytes, content_type: str = "application/octet-stream") -> None:
+    url, h = _cfg()
+    r = requests.post(f"{url}/storage/v1/object/{bucket}/{path}", data=data, timeout=300,
+                      headers={"apikey": h["apikey"], "Authorization": h["Authorization"],
+                               "Content-Type": content_type, "x-upsert": "true"})
+    if r.status_code >= 300:
+        raise RuntimeError(f"storage put {bucket}/{path}: {r.status_code} {r.text[:300]}")
+
+
+def storage_get(bucket: str, path: str) -> bytes | None:
+    """Object bytes, or None if it does not exist."""
+    url, h = _cfg()
+    r = requests.get(f"{url}/storage/v1/object/{bucket}/{path}", timeout=300,
+                     headers={"apikey": h["apikey"], "Authorization": h["Authorization"]})
+    if r.status_code in (400, 404):
+        return None
+    if r.status_code >= 300:
+        raise RuntimeError(f"storage get {bucket}/{path}: {r.status_code} {r.text[:300]}")
+    return r.content
+
+
 def rpc(fn: str, **args):
     url, h = _cfg()
     r = requests.post(f"{url}/rest/v1/rpc/{fn}", headers=h, data=json.dumps(args), timeout=60)

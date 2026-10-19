@@ -121,6 +121,11 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   every line (`is_closing`; `prop_closing_lines` = last one, `prop_closing_gap` = how close to tip). Players:
   PropLine `nba:<id>` -> crosswalk; else live ESPN roster name match -> `e:<espn id>`; else player_key null
   (`prop_players` + `prop_runs.unmapped`).
+- `change_kind` per row (sql/005): opening | line | suspension | price | unchanged. Weekly prune (lines.yml
+  `prune` job, Mondays 12:17 UTC): for ISO weeks whose games are all > 14 days old, price-only ticks
+  (`change_kind = price`, not closing) -> zstd Parquet `archive/prop_lines_archive/<week>.parquet` in Supabase
+  Storage (merged with an existing file), re-downloaded and verified, THEN deleted; logged in `prop_prunes`.
+  Never deletes opening rows, line moves, suspension flips, closing rows or unclassified (null) rows.
 
 ## Architecture
 - Python for all data/modeling (`nbaprops/` package, `scripts/` entry points, `tests/`).
@@ -199,7 +204,7 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
 - Cold start backtest: `python -m scripts.backtest_cold_start` → `reports/m3_cold_start.md`
 - Stopgaps backtest (appearance-share P(play), 240-minute scaling): `python -m scripts.backtest_stopgaps`
   → `reports/m3_stopgaps.md` (+ `appearance_prior` in `reference/structural_params.json`)
-- Prop lines: `python -m scripts.lines [--store local] [--date D]` (`sql/004_prop_lines.sql` first)
+- Prop lines: `python -m scripts.lines [--store local] [--date D] [--prune]` (`sql/004`, `sql/005` first)
 - Daily pipeline: `python -m scripts.daily --mode auto|overnight|morning|pretip[,..] [--date D] [--replay]
   [--include-started] [--store supabase|local]`
 - Prefix Python commands with `PYTHONIOENCODING=utf-8` in Git Bash (player names break cp1252).

@@ -20,11 +20,19 @@ on:
     - cron: "33 2 1-15 3 *"                #   March, until DST (UTC next day)
     - cron: "3 3 * 11,12,1,2 *"            # EST 10:03 PM
     - cron: "3 3 1-15 3 *"
+    # Weekly prune (Mondays 8:17 AM EDT / 7:17 AM EST, before collection starts): archive price-only ticks
+    # older than 14 days to Storage, verify, then delete them. Keep this string in sync with the job ifs below.
+    - cron: "17 12 * * 1"
   workflow_dispatch:
     inputs:
       date:
         description: "ET slate date (YYYY-MM-DD); blank = today"
         default: ""
+      task:
+        description: "collect, or prune (weekly archive + delete of price-only ticks > 14 days)"
+        type: choice
+        options: [collect, prune]
+        default: collect
       store:
         description: "supabase, or local (run artifact only)"
         type: choice
@@ -37,6 +45,7 @@ concurrency:
 
 jobs:
   collect:
+    if: (github.event_name == 'schedule' && github.event.schedule != '17 12 * * 1') || (github.event_name == 'workflow_dispatch' && inputs.task != 'prune')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -72,3 +81,31 @@ jobs:
           name: lines-out
           path: lines_out
           if-no-files-found: ignore
+
+  prune:
+    if: (github.event_name == 'schedule' && github.event.schedule == '17 12 * * 1') || (github.event_name == 'workflow_dispatch' && inputs.task == 'prune')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            nbaprops
+            scripts
+            reference/player_xwalk.csv
+            requirements-lines.txt
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-lines.txt
+      - run: pip install -q -r requirements-lines.txt pyarrow
+      - name: Archive + prune
+        env:
+          STORE: ${{ inputs.store || 'supabase' }}
+        run: python -m scripts.lines --prune --store "$STORE" --local-dir lines_out

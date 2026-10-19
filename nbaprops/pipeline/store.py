@@ -23,10 +23,12 @@ KEYS = {
     "prop_lines": "game_id,book,market,propline_player_id,line,fetched_at", "prop_events": "game_id",
     "prop_players": "propline_player_id",
     "prop_api_usage": "usage_date", "prop_runs": "run_id", "prop_snapshots": "run_id,game_id",
+    "prop_prunes": "week,started_utc",
 }
 # tables written only by the pipeline: a LocalStore never reads these from the fallback
 PIPELINE_TABLES = {"pipeline_runs", "rosters", "injury_reports", "espn_bios", "projections", "grades",
-                   "baseline_preds", "prop_lines", "prop_players", "prop_events", "prop_api_usage", "prop_runs", "prop_snapshots"}
+                   "baseline_preds", "prop_lines", "prop_players", "prop_events", "prop_api_usage", "prop_runs", "prop_snapshots",
+                   "prop_prunes"}
 
 
 def _apply(df: pd.DataFrame, filters: dict[str, str] | None) -> pd.DataFrame:
@@ -44,6 +46,8 @@ def _apply(df: pd.DataFrame, filters: dict[str, str] | None) -> pd.DataFrame:
             df = df[s.isin(val.strip("()").split(","))]
         elif op == "is" and val == "null":
             df = df[df[col].isna()]
+        elif op == "is" and val in ("true", "false"):
+            df = df[df[col].fillna(val == "false").astype(bool) == (val == "true")]
         elif op in ("gte", "gt", "lte", "lt"):
             df = df[getattr(s, {"gte": "ge", "gt": "gt", "lte": "le", "lt": "lt"}[op])(val)]
         else:
@@ -63,6 +67,9 @@ class SupabaseStore:
     def insert(self, table: str, df: pd.DataFrame) -> int:
         """Insert-only: existing keys are kept as they are."""
         return db.insert_ignore(table, df, KEYS[table]) if len(df) else 0
+
+    def delete(self, table: str, filters: dict[str, str]) -> int:
+        return db.delete(table, filters)
 
 
 class LocalStore:
@@ -90,6 +97,17 @@ class LocalStore:
         out = pd.concat(frames, ignore_index=True)
         key = [k for k in KEYS.get(table, "").split(",") if k in out]
         return out.drop_duplicates(key, keep="last") if key else out
+
+    def delete(self, table: str, filters: dict[str, str]) -> int:
+        if not filters:
+            raise ValueError("refusing to delete without filters")
+        p = self._path(table)
+        if not p.exists():
+            return 0
+        df = pd.read_parquet(p)
+        gone = _apply(df, filters).index
+        df.drop(index=gone).to_parquet(p, index=False)
+        return len(gone)
 
     def insert(self, table: str, df: pd.DataFrame) -> int:
         """Insert-only: rows whose key exists locally are dropped (the stored row wins)."""

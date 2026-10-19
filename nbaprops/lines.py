@@ -184,18 +184,51 @@ def parse_odds(js: dict, game: dict, fetched_at: dt.datetime, is_closing: bool, 
     return list(rows.values()), unmapped
 
 
-def changed_rows(rows: list[dict], last: pd.DataFrame) -> list[dict]:
-    """Rows whose key's set of (line, prices, suspended) differs from that key's last stored set."""
-    if not rows:
-        return []
-    new = pd.DataFrame(rows)
-    def sets(df):
-        return {k: frozenset(map(tuple, g[STATE].astype(object).where(g[STATE].notna(), None).values.tolist()))
-                for k, g in df.groupby(KEY)}
-    cur = sets(new)
-    prev = sets(last) if len(last) else {}
-    keep = {k for k, v in cur.items() if prev.get(k) != v}
-    return [r for r in rows if tuple(r[c] for c in KEY) in keep]
+def _clean(v):
+    return None if v is None or (isinstance(v, float) and v != v) else v
+
+
+def classify(rows: list[dict], last: pd.DataFrame, closing: bool) -> list[dict]:
+    """Rows to store, each with change_kind (see sql/005). A key is stored when its set of
+    (line, prices, suspended) differs from its last stored set (all its rows, so the stored state stays
+    complete); a closing snapshot stores every row. Kinds: opening (no earlier row for the key), line (line
+    not in the previous set), suspension (same line, flag flipped), price (only prices moved), unchanged."""
+    prev: dict[tuple, dict[float, tuple]] = {}
+    if len(last):
+        for r in last.to_dict("records"):
+            prev.setdefault(tuple(r[c] for c in KEY), {})[float(r["line"])] = (
+                _clean(r["over_price"]), _clean(r["under_price"]), bool(r["suspended"]))
+    cur: dict[tuple, dict[float, tuple]] = {}
+    for r in rows:
+        cur.setdefault(tuple(r[c] for c in KEY), {})[float(r["line"])] = (
+            _clean(r["over_price"]), _clean(r["under_price"]), bool(r["suspended"]))
+    out = []
+    for r in rows:
+        k = tuple(r[c] for c in KEY)
+        p = prev.get(k)
+        if not closing and p == cur[k]:
+            continue
+        state = cur[k][float(r["line"])]
+        if p is None:
+            kind = "opening"
+        elif float(r["line"]) not in p:
+            kind = "line"
+        elif state[2] != p[float(r["line"])][2]:
+            kind = "suspension"
+        elif state != p[float(r["line"])]:
+            kind = "price"
+        else:
+            kind = "unchanged"
+        out.append({**r, "change_kind": kind})
+    return out
+
+
+def has_column(store, table: str, col: str) -> bool:
+    try:
+        store.read(table, col, {"game_id": "eq.-"})
+        return True
+    except Exception:  # noqa: BLE001 - PostgREST 400 for an unknown column
+        return False
 
 
 def last_stored(store, game_ids: list[str]) -> pd.DataFrame:
@@ -285,7 +318,7 @@ def run(store, now_utc: dt.datetime | None = None, et_date: dt.date | None = Non
             names.update(roster_names([g["home"], g["away"]], e2n))
             names.update({(t, ""): "" for t in (g["home"], g["away"])})
             rows, um = parse()
-        keep = rows if closing else changed_rows(rows, last[last["game_id"] == g["game_id"]] if len(last) else last)
+        keep = classify(rows, last[last["game_id"] == g["game_id"]] if len(last) else last, closing)
         inserts += keep
         unchanged += len(rows) - len(keep)
         unmapped |= um
@@ -317,9 +350,108 @@ def run(store, now_utc: dt.datetime | None = None, et_date: dt.date | None = Non
         store.upsert("prop_players", pd.DataFrame([{"propline_player_id": p, "player_name": n, "player_key": k,
                                                     "first_seen_utc": first.get(p, now_utc.isoformat()),
                                                     "last_seen_utc": now_utc.isoformat()} for p, (n, k) in seen.items()]))
-    store.insert("prop_lines", pd.DataFrame(inserts).drop(columns="player_name") if inserts else pd.DataFrame())
+    pl = pd.DataFrame(inserts).drop(columns="player_name") if inserts else pd.DataFrame()
+    if len(pl) and not has_column(store, "prop_lines", "change_kind"):
+        pl = pl.drop(columns="change_kind")          # before sql/005: rows stay unclassified (never pruned)
+    store.insert("prop_lines", pl)
     store.upsert("prop_snapshots", pd.DataFrame(snaps))
     store.upsert("prop_api_usage", pd.DataFrame([usage]))
     store.upsert("prop_runs", pd.DataFrame([summary]))
     return {**out, **summary, "usage_today": usage["requests"], "propline_used": usage.get("propline_used"),
             "rows": inserts}
+
+
+# ------------------------------------------------------------------ weekly prune (archive first)
+KEEP_DAYS = 14
+BUCKET = "archive"
+ARCHIVE_DIR = "prop_lines_archive"
+PK = KEY + ["line", "fetched_at"]
+PRUNE_FILTER = {"change_kind": "eq.price", "is_closing": "is.false"}   # only price-only ticks, never closing
+
+
+class SupabaseBucket:
+    def put(self, path: str, data: bytes) -> None:
+        from nbaprops import db
+        db.storage_put(BUCKET, path, data)
+
+    def get(self, path: str) -> bytes | None:
+        from nbaprops import db
+        return db.storage_get(BUCKET, path)
+
+
+class LocalBucket:
+    def __init__(self, root: Path):
+        self.root = Path(root)
+
+    def put(self, path: str, data: bytes) -> None:
+        p = self.root / BUCKET / path
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(data)
+
+    def get(self, path: str) -> bytes | None:
+        p = self.root / BUCKET / path
+        return p.read_bytes() if p.exists() else None
+
+
+def iso_week(d: dt.date) -> str:
+    y, w, _ = d.isocalendar()
+    return f"{y}-W{w:02d}"
+
+
+def _pk_frame(df: pd.DataFrame) -> pd.DataFrame:
+    k = df[PK].copy()
+    k["line"] = k["line"].astype(float)
+    k["fetched_at"] = pd.to_datetime(k["fetched_at"], utc=True)
+    return k
+
+
+def prune(store, bucket, now_utc: dt.datetime | None = None, keep_days: int = KEEP_DAYS) -> list[dict]:
+    """Archive, verify, then delete price-only ticks of every ISO week whose games are all older than
+    keep_days (ET dates). Opening rows, line moves, suspension flips, closing rows and unclassified rows
+    are never touched. Each week: rows -> Parquet (zstd) at archive/prop_lines_archive/<week>.parquet
+    (merged with an existing file), re-downloaded and counted, and deleted only if every row is in it."""
+    import io
+    now_utc = now_utc or dt.datetime.now(dt.timezone.utc)
+    cutoff = now_utc.astimezone(ET).date() - dt.timedelta(days=keep_days)
+    ev = store.read("prop_events", "game_id,game_date")
+    if not len(ev):
+        return []
+    ev["game_date"] = pd.to_datetime(ev["game_date"]).dt.date
+    ev["week"] = ev["game_date"].map(iso_week)
+    week_end = ev["game_date"].map(lambda d: d + dt.timedelta(days=6 - d.weekday()))
+    ev = ev[week_end <= cutoff]
+    logs = []
+    for week, g in sorted(ev.groupby("week")):
+        started = dt.datetime.now(dt.timezone.utc).isoformat()
+        ids = {"game_id": f"in.({','.join(sorted(g['game_id']))})"}
+        rows = store.read("prop_lines", "*", {**ids, **PRUNE_FILTER})
+        if not len(rows):
+            continue
+        path = f"{ARCHIVE_DIR}/{week}.parquet"
+        old = bucket.get(path)
+        frame = pd.concat([pd.read_parquet(io.BytesIO(old)), rows], ignore_index=True) if old else rows.copy()
+        frame["line"] = frame["line"].astype(float)
+        frame["fetched_at"] = pd.to_datetime(frame["fetched_at"], utc=True)
+        frame = frame.drop_duplicates(PK).sort_values(PK).reset_index(drop=True)
+        buf = io.BytesIO()
+        frame.to_parquet(buf, index=False, compression="zstd")
+        bucket.put(path, buf.getvalue())
+        back = bucket.get(path)
+        check = pd.read_parquet(io.BytesIO(back)) if back else pd.DataFrame(columns=PK)
+        in_file = len(check)
+        have = set(map(tuple, _pk_frame(check).astype(str).values.tolist())) if in_file else set()
+        need = set(map(tuple, _pk_frame(rows).astype(str).values.tolist()))
+        log = {"week": week, "file_path": f"{BUCKET}/{path}", "games": len(g), "rows_archived": len(rows),
+               "rows_in_file": in_file, "rows_deleted": 0, "started_utc": started}
+        if in_file != len(frame) or not need <= have:
+            log.update(status="verify_failed", detail=f"file has {in_file} rows, expected {len(frame)}; "
+                                                      f"{len(need - have)} rows to delete missing from it")
+        else:
+            last = pd.to_datetime(rows["fetched_at"], utc=True).max().isoformat()
+            deleted = store.delete("prop_lines", {**ids, **PRUNE_FILTER, "fetched_at": f"lte.{last}"})
+            log.update(rows_deleted=deleted, status="ok" if deleted == len(rows) else "delete_mismatch",
+                       detail=None if deleted == len(rows) else f"deleted {deleted}, archived {len(rows)}")
+        log["finished_utc"] = dt.datetime.now(dt.timezone.utc).isoformat()
+        store.upsert("prop_prunes", pd.DataFrame([log]))
+        logs.append(log)
+    return logs
