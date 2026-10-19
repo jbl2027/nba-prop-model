@@ -405,11 +405,13 @@ def _pk_frame(df: pd.DataFrame) -> pd.DataFrame:
     return k
 
 
-def prune(store, bucket, now_utc: dt.datetime | None = None, keep_days: int = KEEP_DAYS) -> list[dict]:
+def prune(store, bucket, now_utc: dt.datetime | None = None, keep_days: int = KEEP_DAYS,
+          weeks: set[str] | None = None, archive_dir: str = ARCHIVE_DIR) -> list[dict]:
     """Archive, verify, then delete price-only ticks of every ISO week whose games are all older than
     keep_days (ET dates). Opening rows, line moves, suspension flips, closing rows and unclassified rows
     are never touched. Each week: rows -> Parquet (zstd) at archive/prop_lines_archive/<week>.parquet
-    (merged with an existing file), re-downloaded and counted, and deleted only if every row is in it."""
+    (merged with an existing file), re-downloaded and counted, and deleted only if every row is in it.
+    weeks / archive_dir: restrict to those ISO weeks / write elsewhere (live self-test only)."""
     import io
     now_utc = now_utc or dt.datetime.now(dt.timezone.utc)
     cutoff = now_utc.astimezone(ET).date() - dt.timedelta(days=keep_days)
@@ -419,7 +421,7 @@ def prune(store, bucket, now_utc: dt.datetime | None = None, keep_days: int = KE
     ev["game_date"] = pd.to_datetime(ev["game_date"]).dt.date
     ev["week"] = ev["game_date"].map(iso_week)
     week_end = ev["game_date"].map(lambda d: d + dt.timedelta(days=6 - d.weekday()))
-    ev = ev[week_end <= cutoff]
+    ev = ev[(week_end <= cutoff) & (ev["week"].isin(weeks) if weeks is not None else True)]
     logs = []
     for week, g in sorted(ev.groupby("week")):
         started = dt.datetime.now(dt.timezone.utc).isoformat()
@@ -427,7 +429,7 @@ def prune(store, bucket, now_utc: dt.datetime | None = None, keep_days: int = KE
         rows = store.read("prop_lines", "*", {**ids, **PRUNE_FILTER})
         if not len(rows):
             continue
-        path = f"{ARCHIVE_DIR}/{week}.parquet"
+        path = f"{archive_dir}/{week}.parquet"
         old = bucket.get(path)
         frame = pd.concat([pd.read_parquet(io.BytesIO(old)), rows], ignore_index=True) if old else rows.copy()
         frame["line"] = frame["line"].astype(float)

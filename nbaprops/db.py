@@ -90,6 +90,14 @@ def storage_put(bucket: str, path: str, data: bytes, content_type: str = "applic
         raise RuntimeError(f"storage put {bucket}/{path}: {r.status_code} {r.text[:300]}")
 
 
+def storage_delete(bucket: str, path: str) -> None:
+    url, h = _cfg()
+    r = requests.delete(f"{url}/storage/v1/object/{bucket}", json={"prefixes": [path]}, timeout=120,
+                        headers={"apikey": h["apikey"], "Authorization": h["Authorization"]})
+    if r.status_code >= 300:
+        raise RuntimeError(f"storage delete {bucket}/{path}: {r.status_code} {r.text[:300]}")
+
+
 def storage_get(bucket: str, path: str) -> bytes | None:
     """Object bytes, or None if it does not exist."""
     url, h = _cfg()
