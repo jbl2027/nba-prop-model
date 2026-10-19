@@ -42,10 +42,17 @@
   daily.yml's overnight no-op runs after opening night (planned) recovers ~90.
 
 ## Milestone 8 (distributions / calibration)
-- M6 80% minutes intervals: coverage 77.2% (2023-24), 79.1%, 80.1%. Handle interval calibration in M8
-  (conformal or quantile recalibration), not by retuning M6.
-- The blowout minutes-loss curve f(role, |margin|) and margin sigma (observed 12.5-14.1, use 14) are saved in
-  `reference/minutes_model.json` for the simulation's margin draw.
+- Simulator: `nbaprops/simulate.py` (shared by `scripts/simulate_m8.py` and live `nbaprops/pipeline/sim_live.py`);
+  parameters `reference/sim_params.json`; report `reports/m8_simulation.md` (+ `m8_calibration.csv`, `m8_reliability.csv`).
+- Fitted on 2022-23 by method of moments with actual minutes; validation (2022-23 from Feb 1) chose per-player
+  dispersion (CRPS ratio 0.9998: a tie, kept per the rule) and the always-on PIT recalibration (coverage error
+  0.65 pp vs 1.12 pp for the spec's > 3 pp trigger). Caveat: the trigger comparison was added after a 500-draw dev
+  run showed PRA / P+R 80% coverage at 77.9-78.3% on the tests (decided on 2022-23 only, but not blind).
+- M6 80% minutes coverage fixed by trailing-window split conformal (77.1% -> 79.9% in 2023-24).
+- Live: `NBAPROPS_SIM: "on"` (needs `NBAPROPS_MINUTES_MODEL: lgbm`); ~3.5 s per slate locally, timing in the run
+  summary only. Not stored yet: a distributions table comes with Milestone 10. Live recalibration uses the backtest's
+  last window (`minutes_conformal_last`); the trailing live window needs stored q10/q90 and PITs (Milestone 9/10).
+- The 2-sided margin draw uses SD 14 and the 2022-23 blowout curve (`reference/minutes_model.json`).
 
 ## Milestone 9 (live monitoring) list
 - **Probable P(play) calibration by run time** (morning / pre-tip): mean P vs observed play rate, rolling;
@@ -54,6 +61,9 @@
 - Questionable calibration by run time (no drift seen in the parity check; keep watching).
 - Morning P(play) for players not yet on the report (Brier 0.135-0.140 vs ~0.10 at pre-tip): report timing.
 - Minutes interval coverage (target 80%) and bias by role.
+- M8: trailing 60-game-date PIT recalibration per stat and minutes conformal factors, from stored live PITs.
+- PTS >= 20 reliability: observed 2-6 pp above predicted in the 0.45-0.85 deciles, top decile 0.91 -> 0.85;
+  PTS / PRA mean bias about -0.08 / -0.10 (sim mean below actual). Watch live.
 
 ## Milestone 7: shadow mode (user, 2026-10-19)
 - Blend design came after seeing first test results, so M7 runs live in **shadow mode** only (~2 weeks), promoted

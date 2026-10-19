@@ -163,6 +163,14 @@ def run_slate(store, run: dict, live: bool, now_utc: dt.datetime) -> tuple[str, 
         rm = None
         proj = projector.project_slate(hist_games, hist_pg, bios, games, roster, e2n, projector.load_params(), lines, mm)
     out = projector.finalize(proj, roster, games, lines, run)
+    if os.environ.get("NBAPROPS_SIM") == "on" and mm is not None:   # Milestone 8 distributions (timing only for now)
+        try:
+            from nbaprops.pipeline import sim_live
+            dist, secs = sim_live.run(out, proj)
+            info["distributions"] = f"{len(dist)} players x 10,000 draws in {secs:.1f} s (not stored until Milestone 10)"
+        except Exception as e:  # noqa: BLE001
+            log.exception("simulation failed")
+            info["distributions"] = f"failed ({type(e).__name__}: {e})"
     shadow = pd.DataFrame()
     if rm is not None:
         from nbaprops.pipeline.rates_live import COMP, shadow_rows

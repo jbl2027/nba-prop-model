@@ -116,6 +116,9 @@ def project_slate(hist_games: pd.DataFrame, hist_pg: pd.DataFrame, bios: pd.Data
         proj = proj.join(rates_model.rates(rx))
     if minutes_model is not None:
         proj = minutes_live.apply(proj, minutes_model.predict(x), av.SCALED)
+    if os.environ.get("NBAPROPS_SIM") == "on":       # Milestone 8 per-player dispersion from his history
+        from nbaprops.pipeline import sim_live
+        proj = proj.join(sim_live.dispersion(df, proj))
     return proj[proj["is_target"]].copy()
 
 

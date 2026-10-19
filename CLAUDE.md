@@ -127,6 +127,13 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   Storage (merged with an existing file), re-downloaded and verified, THEN deleted; logged in `prop_prunes`.
   Never deletes opening rows, line moves, suspension flips, closing rows or unclassified (null) rows.
 
+## Phase 2 status (branch phase2; see docs/PHASE2_NOTES.md)
+- Flags in daily.yml env (all off by default): `NBAPROPS_MINUTES_MODEL=lgbm` (M6 champion from Storage),
+  `NBAPROPS_RATES_SHADOW=on` (M7 shadow rows: run_kind `shadow`, run_id `~m7`, never on the dashboard),
+  `NBAPROPS_SIM=on` (M8 distributions, timing only until the M10 schema). Artifacts: `scripts/train_minutes.py`,
+  `scripts/train_rates.py` (home PC) -> Storage bucket `models`. Path check on Actions: `.github/workflows/model_check.yml`.
+- Shadow vs champion: `python -m scripts.shadow_report` (spec 8.4 rules, MAE until live CRPS).
+
 ## Architecture
 - Python for all data/modeling (`nbaprops/` package, `scripts/` entry points, `tests/`).
 - Historical backfill runs ONCE locally on the home PC. Daily automation runs on GitHub Actions
