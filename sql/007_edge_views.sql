@@ -1,0 +1,438 @@
+-- Edge views for the dashboard: model projections / distributions vs collected prop lines (sql/004-005).
+-- Run once in the Supabase SQL editor AFTER 001-005 and 008_distributions.sql (projection_dists; empty until
+-- NBAPROPS_SIM is on, in which case the probability columns are null and every edge is a projection edge).
+-- Idempotent: drops and recreates only the views defined here. Creates no tables, changes no existing object.
+-- anon gets SELECT on the v_* views below only; the two building blocks (edge_pairs, edge_calc) are not granted.
+--
+-- Line semantics (nbaprops/lines.py): a (game, book, market, player) set of main lines is stored only when it
+-- changes, so the line in force at time T = that key's rows at its latest fetched_at <= T. Snapshots in a game's
+-- final 30 min store every line (is_closing); closing = the game's last closing snapshot before tip. A key missing
+-- from that snapshot was pulled. If a key holds several lines at once, the main one is the line whose no-vig
+-- price is closest to 50% (then the lower line).
+-- Point in time: a flagged edge (v_edge_flags, v_clv, v_edge_results) uses only lines fetched at or before the
+-- projection's as-of time. v_edges is the live board: the latest projection vs each book's line now.
+-- Probabilities are conditional on playing (a prop on a player who does not play is void).
+
+drop view if exists v_edge_summary;
+drop view if exists v_edge_results;
+drop view if exists v_clv;
+drop view if exists v_edge_flags;
+drop view if exists v_edges;
+drop view if exists v_line_movement;
+drop view if exists edge_calc;
+drop view if exists edge_pairs;
+drop view if exists v_edge_thresholds;
+
+-- ---------------------------------------------------------------- flag thresholds (recommended; edit here)
+-- probability edge: model P(side) - no-vig implied P(side) >= 5 pp (typical two-way vig is 4-5%, so a 5 pp edge
+-- clears break-even with margin). projection edge (no distribution or no prices, e.g. PrizePicks): |projection -
+-- line| >= 0.25 residual SD of that stat (SD ~ 1.25 x the 2025-26 test MAE), about a 10 pp shift under a normal.
+create view v_edge_thresholds as
+select * from (values
+  ('pts', 'PTS', 1.5, 0.05), ('reb', 'REB', 0.6, 0.05), ('ast', 'AST', 0.4, 0.05), ('fg3m', '3PM', 0.3, 0.05),
+  ('pra', 'PRA', 1.9, 0.05), ('pr', 'P+R', 1.7, 0.05), ('pa', 'P+A', 1.6, 0.05), ('ra', 'R+A', 0.8, 0.05)
+) as t(market, stat, proj_edge_min, prob_edge_min);
+
+-- ---------------------------------------------------------------- building block 1: projection x line pairs
+-- purpose 'current': the latest live projection per player-game x each key's line now (the closing snapshot once
+-- it exists). purpose 'flag': every live morning / pre-tip version (the last of each mode before tip) x each key's
+-- line at that version's as-of time.
+create view edge_pairs as
+with pv as (
+  select p.*,
+         row_number() over (partition by p.game_id, p.player_key order by p.asof_utc desc)         as rn_latest,
+         row_number() over (partition by p.game_id, p.player_key, p.mode order by p.asof_utc desc) as rn_mode
+  from projections p
+  where p.run_kind = 'live' and p.asof_utc < p.tip_utc
+),
+closing as (
+  select l.game_id, max(l.fetched_at) as closing_at
+  from prop_lines l join prop_events e on e.game_id = l.game_id
+  where l.is_closing and l.fetched_at < e.tip_utc
+  group by l.game_id
+),
+cur as (
+  select l.*, max(l.fetched_at) over (partition by l.game_id, l.book, l.market, l.propline_player_id) as key_last
+  from prop_lines l
+  where l.player_key is not null and l.fetched_at <= now()
+),
+cur_lines as (
+  select c.* from cur c left join closing k on k.game_id = c.game_id
+  where c.fetched_at = c.key_last and (k.closing_at is null or c.fetched_at >= k.closing_at)
+),
+flag_pairs as (
+  select v.run_id, v.game_id, v.player_key, l.book, l.market, l.propline_player_id, l.line, l.over_price,
+         l.under_price, l.suspended, l.is_closing, l.fetched_at,
+         max(l.fetched_at) over (partition by v.run_id, l.game_id, l.book, l.market, l.propline_player_id) as key_last
+  from pv v
+  join prop_lines l on l.game_id = v.game_id and l.player_key = v.player_key and l.fetched_at <= v.asof_utc
+  where v.rn_mode = 1 and v.mode in ('morning', 'pretip')
+)
+select 'current' as purpose, v.run_id, v.mode, v.asof_utc, v.model_version, v.game_id, v.game_date, v.tip_utc,
+       v.team, v.opp, v.is_home, v.player_key, v.player_name, v.p_play, v.confidence, v.injury_status,
+       v.proj_pts, v.proj_reb, v.proj_ast, v.proj_fg3m, v.proj_pra, v.proj_pr, v.proj_pa, v.proj_ra,
+       l.book, l.market, l.propline_player_id, l.line, l.over_price, l.under_price, l.suspended, l.is_closing,
+       l.fetched_at
+from pv v join cur_lines l on l.game_id = v.game_id and l.player_key = v.player_key
+where v.rn_latest = 1
+union all
+select 'flag', v.run_id, v.mode, v.asof_utc, v.model_version, v.game_id, v.game_date, v.tip_utc,
+       v.team, v.opp, v.is_home, v.player_key, v.player_name, v.p_play, v.confidence, v.injury_status,
+       v.proj_pts, v.proj_reb, v.proj_ast, v.proj_fg3m, v.proj_pra, v.proj_pr, v.proj_pa, v.proj_ra,
+       f.book, f.market, f.propline_player_id, f.line, f.over_price, f.under_price, f.suspended, f.is_closing,
+       f.fetched_at
+from flag_pairs f join pv v on v.run_id = f.run_id and v.game_id = f.game_id and v.player_key = f.player_key
+where f.fetched_at = f.key_last;
+
+-- ---------------------------------------------------------------- building block 2: prices, model, edge
+create view edge_calc as
+with a as (
+  select e.*,
+         case when e.over_price is null then null when e.over_price < 0 then -e.over_price / (100.0 - e.over_price)
+              else 100.0 / (e.over_price + 100.0) end                                    as imp_over,
+         case when e.under_price is null then null when e.under_price < 0 then -e.under_price / (100.0 - e.under_price)
+              else 100.0 / (e.under_price + 100.0) end                                   as imp_under,
+         case when e.over_price is null then null when e.over_price < 0 then 1 + 100.0 / (-e.over_price)
+              else 1 + e.over_price / 100.0 end                                          as dec_over,
+         case when e.under_price is null then null when e.under_price < 0 then 1 + 100.0 / (-e.under_price)
+              else 1 + e.under_price / 100.0 end                                         as dec_under,
+         case e.market when 'pts' then e.proj_pts when 'reb' then e.proj_reb when 'ast' then e.proj_ast
+                       when 'fg3m' then e.proj_fg3m when 'pra' then e.proj_pra when 'pr' then e.proj_pr
+                       when 'pa' then e.proj_pa when 'ra' then e.proj_ra end              as projection,
+         case e.market when 'pts' then 2 when 'reb' then 3 when 'ast' then 4 when 'fg3m' then 5 when 'pra' then 9
+                       when 'pr' then 10 when 'pa' then 11 when 'ra' then 12 end          as si,
+         cast(floor(e.line) as int) + 1                                                   as k_over,
+         (e.line = floor(e.line))                                                         as is_int
+  from edge_pairs e
+),
+b as (   -- survival P(X >= k) from the projection version's distribution (sql/008), when it exists
+  select a.*, a.imp_over / (a.imp_over + a.imp_under) as nv_over, a.imp_under / (a.imp_over + a.imp_under) as nv_under,
+         d.run_id is not null as has_dist,
+         case when d.run_id is null then null
+              when a.k_over < d.sf_lo[a.si] then 1.0 when a.k_over >= d.sf_lo[a.si] + d.sf_n[a.si] then 0.0
+              else d.sf[d.sf_off[a.si] + a.k_over - d.sf_lo[a.si] + 1] / 10000.0 end    as s_over,
+         case when d.run_id is null then null
+              when a.k_over - 1 < d.sf_lo[a.si] then 1.0 when a.k_over - 1 >= d.sf_lo[a.si] + d.sf_n[a.si] then 0.0
+              else d.sf[d.sf_off[a.si] + a.k_over - 1 - d.sf_lo[a.si] + 1] / 10000.0 end as s_line
+  from a
+  left join projection_dists d on d.run_id = a.run_id and d.game_id = a.game_id and d.player_key = a.player_key
+),
+c as (
+  select b.*, t.stat, t.proj_edge_min, t.prob_edge_min,
+         b.s_over                                                                        as p_over,
+         case when b.is_int then b.s_line - b.s_over else 0.0 end                         as p_push,
+         1.0 - b.s_line + case when b.is_int then 0.0 else b.s_line - b.s_over end        as p_under,
+         b.projection - b.line                                                           as proj_minus_line
+  from b join v_edge_thresholds t on t.market = b.market
+),
+d as (
+  select c.*,
+         case when c.p_over is not null and c.nv_over is not null then 'probability' else 'projection' end as edge_type,
+         c.p_over - c.nv_over   as edge_over,
+         c.p_under - c.nv_under as edge_under
+  from c
+),
+e as (
+  select d.*,
+         case when d.edge_type = 'probability' then case when d.edge_over >= d.edge_under then 'over' else 'under' end
+              when d.proj_minus_line > 0 then 'over' when d.proj_minus_line < 0 then 'under' end    as model_side,
+         case when d.edge_type = 'probability' then greatest(d.edge_over, d.edge_under) end          as prob_edge
+  from d
+),
+f as (
+  select e.*,
+         case when e.edge_type = 'probability' then e.prob_edge / e.prob_edge_min
+              else abs(e.proj_minus_line) / e.proj_edge_min end                                    as edge_ratio,
+         case e.model_side when 'over' then e.over_price when 'under' then e.under_price end         as side_price,
+         case e.model_side when 'over' then e.dec_over when 'under' then e.dec_under end             as side_decimal,
+         case e.model_side when 'over' then e.nv_over when 'under' then e.nv_under end               as side_no_vig,
+         case e.model_side when 'over' then e.p_over when 'under' then e.p_under end                 as side_model_p,
+         row_number() over (partition by e.purpose, e.run_id, e.game_id, e.book, e.market, e.propline_player_id
+                            order by abs(coalesce(e.imp_over / (e.imp_over + e.imp_under), 0.5) - 0.5), e.line) as rn_main
+  from e
+)
+select f.*,
+       f.model_side is not null and not f.suspended and f.edge_ratio >= 1                         as flagged,
+       case when f.edge_ratio is null or f.edge_ratio < 1 then null when f.edge_ratio < 1.5 then '1-1.5x'
+            when f.edge_ratio < 2 then '1.5-2x' when f.edge_ratio < 3 then '2-3x' else '3x+' end   as edge_bucket
+from f
+where f.rn_main = 1;
+
+-- ---------------------------------------------------------------- 1. v_edges: today's live board
+create view v_edges as
+with t as (
+  select c.*,
+         first_value(c.line) over w_over        as best_over_line,
+         first_value(c.over_price) over w_over  as best_over_price,
+         first_value(c.book) over w_over        as best_over_book,
+         first_value(c.line) over w_under       as best_under_line,
+         first_value(c.under_price) over w_under as best_under_price,
+         first_value(c.book) over w_under       as best_under_book
+  from edge_calc c
+  where c.purpose = 'current' and c.game_date = cast(now() at time zone 'America/New_York' as date)
+  window w_over as (partition by c.game_id, c.player_key, c.market
+                    order by c.suspended, c.line asc, c.dec_over desc nulls last, c.book),
+         w_under as (partition by c.game_id, c.player_key, c.market
+                     order by c.suspended, c.line desc, c.dec_under desc nulls last, c.book)
+)
+select
+  t.game_date,
+  t.game_id,
+  t.tip_utc,
+  case when t.is_home then t.opp || ' @ ' || t.team else t.team || ' @ ' || t.opp end as matchup,
+  t.team,
+  t.opp                                                        as opponent,
+  t.player_key,
+  t.player_name,
+  t.market,
+  t.stat,
+  t.book,
+  t.line,
+  t.over_price,
+  t.under_price,
+  t.suspended,
+  t.fetched_at                                                 as line_fetched_at,
+  t.is_closing                                                 as line_is_closing,
+  round(t.nv_over::numeric, 3)                                 as no_vig_over,
+  round(t.nv_under::numeric, 3)                                as no_vig_under,
+  round(t.projection::numeric, 2)                              as projection,
+  round(t.proj_minus_line::numeric, 2)                         as proj_minus_line,
+  t.model_side,
+  round(t.p_over::numeric, 3)                                  as model_p_over,
+  round(t.p_under::numeric, 3)                                 as model_p_under,
+  round(t.p_push::numeric, 3)                                  as model_p_push,
+  round(t.prob_edge::numeric, 3)                               as prob_edge,
+  t.edge_type,
+  round(t.edge_ratio::numeric, 2)                              as edge_ratio,
+  t.flagged,
+  case t.model_side when 'over' then t.best_over_line when 'under' then t.best_under_line end   as best_line,
+  case t.model_side when 'over' then t.best_over_price when 'under' then t.best_under_price end as best_price,
+  case t.model_side when 'over' then t.best_over_book when 'under' then t.best_under_book end   as best_book,
+  t.confidence,
+  round(t.p_play::numeric, 3)                                  as p_play,
+  t.injury_status,
+  case t.mode when 'pretip' then 'pre-tip' else t.mode end     as projection_version,
+  t.asof_utc                                                   as projected_at,
+  t.model_version
+from t;
+
+-- ---------------------------------------------------------------- 2. v_line_movement
+create view v_line_movement as
+with r as (
+  select l.*,
+         case when l.over_price is null or l.under_price is null then null else
+           (case when l.over_price < 0 then -l.over_price / (100.0 - l.over_price) else 100.0 / (l.over_price + 100.0) end)
+           / ((case when l.over_price < 0 then -l.over_price / (100.0 - l.over_price) else 100.0 / (l.over_price + 100.0) end)
+              + (case when l.under_price < 0 then -l.under_price / (100.0 - l.under_price) else 100.0 / (l.under_price + 100.0) end))
+         end as nv_over
+  from prop_lines l
+),
+m as (   -- the main line of each stored snapshot of a key
+  select r.*, row_number() over (partition by r.game_id, r.book, r.market, r.propline_player_id, r.fetched_at
+                                 order by abs(coalesce(r.nv_over, 0.5) - 0.5), r.line) as rn
+  from r
+),
+s as (
+  select m.*, e.tip_utc, e.game_date,
+         lag(m.line) over k        as prev_line,
+         lag(m.over_price) over k  as prev_over,
+         lag(m.under_price) over k as prev_under,
+         row_number() over (partition by m.game_id, m.book, m.market, m.propline_player_id order by m.fetched_at) as n_first,
+         row_number() over (partition by m.game_id, m.book, m.market, m.propline_player_id order by m.fetched_at desc) as n_last
+  from m join prop_events e on e.game_id = m.game_id
+  where m.rn = 1 and m.fetched_at < e.tip_utc
+  window k as (partition by m.game_id, m.book, m.market, m.propline_player_id order by m.fetched_at)
+),
+closing as (
+  select s.game_id, max(s.fetched_at) as closing_at from s where s.is_closing group by s.game_id
+),
+agg as (
+  select s.game_id, s.book, s.market, s.propline_player_id,
+         sum(case when s.prev_line is not null and s.line <> s.prev_line then 1 else 0 end)                as n_line_moves,
+         sum(case when s.prev_line is not null and s.line = s.prev_line
+                   and (s.over_price is distinct from s.prev_over or s.under_price is distinct from s.prev_under)
+                  then 1 else 0 end)                                                                     as n_price_moves,
+         max(case when s.prev_line is not null and s.line <> s.prev_line then s.fetched_at end)            as last_line_move_at
+  from s group by s.game_id, s.book, s.market, s.propline_player_id
+)
+select
+  o.game_date,
+  o.game_id,
+  o.tip_utc,
+  o.player_key,
+  pp.player_name,
+  o.market,
+  t.stat,
+  o.book,
+  o.line                                                       as opening_line,
+  o.over_price                                                 as opening_over_price,
+  o.under_price                                                as opening_under_price,
+  round(o.nv_over::numeric, 3)                                 as opening_no_vig_over,
+  o.fetched_at                                                 as opened_at,
+  z.line                                                       as current_line,
+  z.over_price                                                 as current_over_price,
+  z.under_price                                                as current_under_price,
+  round(z.nv_over::numeric, 3)                                 as current_no_vig_over,
+  z.fetched_at                                                 as current_at,
+  case when k.closing_at is null then 'current'
+       when z.fetched_at = k.closing_at then 'closing' else 'pulled' end as line_status,
+  z.suspended                                                  as suspended_now,
+  z.line - o.line                                              as line_change,
+  a.n_line_moves,
+  a.n_price_moves,
+  a.last_line_move_at
+from s o
+join s z on z.game_id = o.game_id and z.book = o.book and z.market = o.market
+        and z.propline_player_id = o.propline_player_id and z.n_last = 1
+join agg a on a.game_id = o.game_id and a.book = o.book and a.market = o.market and a.propline_player_id = o.propline_player_id
+join v_edge_thresholds t on t.market = o.market
+left join closing k on k.game_id = o.game_id
+left join prop_players pp on pp.propline_player_id = o.propline_player_id
+where o.n_first = 1;
+
+-- ---------------------------------------------------------------- flagged edges (point in time) + closing
+create view v_edge_flags as
+with cl as (   -- each key's main line in the game's last closing snapshot before tip
+  select c.*, row_number() over (partition by c.game_id, c.book, c.market, c.propline_player_id
+                                 order by abs(coalesce(c.imp_o / (c.imp_o + c.imp_u), 0.5) - 0.5), c.line) as rn
+  from (
+    select l.*,
+           case when l.over_price is null then null when l.over_price < 0 then -l.over_price / (100.0 - l.over_price)
+                else 100.0 / (l.over_price + 100.0) end as imp_o,
+           case when l.under_price is null then null when l.under_price < 0 then -l.under_price / (100.0 - l.under_price)
+                else 100.0 / (l.under_price + 100.0) end as imp_u
+    from prop_closing_lines l
+  ) c
+)
+select
+  f.game_date,
+  f.game_id,
+  f.tip_utc,
+  case when f.is_home then f.opp || ' @ ' || f.team else f.team || ' @ ' || f.opp end as matchup,
+  f.player_key,
+  f.player_name,
+  f.market,
+  f.stat,
+  f.book,
+  case f.mode when 'pretip' then 'pre-tip' else f.mode end    as version,
+  f.run_id,
+  f.asof_utc                                                  as flagged_at,
+  f.fetched_at                                                as line_fetched_at,
+  f.edge_type,
+  f.model_side,
+  f.edge_bucket,
+  round(f.edge_ratio::numeric, 2)                             as edge_ratio,
+  round(f.prob_edge::numeric, 3)                              as prob_edge,
+  round(f.projection::numeric, 2)                             as projection,
+  round(f.proj_minus_line::numeric, 2)                        as proj_minus_line,
+  round(f.side_model_p::numeric, 3)                           as model_p_side,
+  f.line                                                      as flag_line,
+  f.side_price                                                as flag_price,
+  round(f.side_no_vig::numeric, 3)                            as flag_no_vig,
+  round(f.side_decimal::numeric, 3)                           as flag_decimal,
+  f.confidence,
+  round(f.p_play::numeric, 3)                                 as p_play,
+  f.model_version,
+  cl.line                                                     as closing_line,
+  case f.model_side when 'over' then cl.over_price else cl.under_price end as closing_price,
+  case when cl.imp_o is null or cl.imp_u is null then null
+       when f.model_side = 'over' then cl.imp_o / (cl.imp_o + cl.imp_u) else cl.imp_u / (cl.imp_o + cl.imp_u) end as closing_no_vig
+from edge_calc f
+left join cl on cl.game_id = f.game_id and cl.book = f.book and cl.market = f.market
+            and cl.propline_player_id = f.propline_player_id and cl.rn = 1
+where f.purpose = 'flag' and f.flagged;
+
+-- ---------------------------------------------------------------- 3. v_clv: morning flags vs the close
+-- line CLV: points the closing line moved toward the model's side (over: close - flag; under: flag - close).
+-- price CLV: closing no-vig P(model side) - flag-time no-vig P(model side) (null without two-sided prices; when
+-- the line also moved it compares different lines: read with same_line).
+create view v_clv as
+select
+  game_date, game_id, tip_utc, matchup, player_key, player_name, market, stat, book, flagged_at, line_fetched_at,
+  edge_type, model_side, edge_bucket, edge_ratio, prob_edge, projection, confidence, p_play,
+  flag_line, flag_price, flag_no_vig, closing_line, closing_price, round(closing_no_vig::numeric, 3) as closing_no_vig,
+  closing_line is not null                                                                   as has_closing,
+  closing_line = flag_line                                                                   as same_line,
+  case when closing_line is null then null when model_side = 'over' then closing_line - flag_line
+       else flag_line - closing_line end                                                     as line_clv,
+  round((closing_no_vig - flag_no_vig)::numeric, 3)                                          as price_clv,
+  case when closing_line is null then 'no closing line'
+       when (case when model_side = 'over' then closing_line - flag_line else flag_line - closing_line end) > 0 then 'toward model'
+       when (case when model_side = 'over' then closing_line - flag_line else flag_line - closing_line end) < 0 then 'away from model'
+       when closing_no_vig - flag_no_vig > 0 then 'toward model'
+       when closing_no_vig - flag_no_vig < 0 then 'away from model'
+       else 'no move' end                                                                    as clv_direction
+from v_edge_flags
+where version = 'morning';
+
+-- ---------------------------------------------------------------- 4. v_edge_results + v_edge_summary
+-- Every flag (morning and pre-tip versions) graded against the box score of that projection's grade row.
+-- result: win / loss / push at the flag-time line; void = he did not play (book rules void the prop); no result
+-- = team-game failed the data-quality gate; pending = not graded yet. profit: 1 unit flat at the flag-time price
+-- (win = decimal - 1, loss = -1, push / void = 0); null when the book shows no price (PrizePicks).
+create view v_edge_results as
+with g as (
+  select f.*,
+         gr.played, gr.dq_excluded,
+         case f.market when 'pts' then gr.act_pts when 'reb' then gr.act_reb when 'ast' then gr.act_ast
+                       when 'fg3m' then gr.act_fg3m when 'pra' then gr.act_pra when 'pr' then gr.act_pr
+                       when 'pa' then gr.act_pa when 'ra' then gr.act_ra end as actual
+  from v_edge_flags f
+  left join grades gr on gr.run_id = f.run_id and gr.game_id = f.game_id and gr.player_key = f.player_key
+),
+r as (
+  select g.*,
+         case when g.played is null then 'pending' when not g.played then 'void' when g.dq_excluded then 'no result'
+              when g.actual = g.flag_line then 'push'
+              when (g.model_side = 'over' and g.actual > g.flag_line) or (g.model_side = 'under' and g.actual < g.flag_line) then 'win'
+              else 'loss' end as result
+  from g
+)
+select
+  game_date, game_id, matchup, player_key, player_name, market, stat, book, version, flagged_at, edge_type, model_side,
+  edge_bucket, edge_ratio, prob_edge, projection, confidence, p_play, flag_line, flag_price, closing_line, actual, result,
+  case when flag_decimal is null or result in ('pending', 'no result') then null
+       when result = 'win' then round((flag_decimal - 1)::numeric, 3) when result = 'loss' then -1.0 else 0.0 end as profit,
+  case when closing_line is null then null when model_side = 'over' then closing_line - flag_line
+       else flag_line - closing_line end                                                     as line_clv,
+  round((closing_no_vig - flag_no_vig)::numeric, 3)                                          as price_clv
+from r;
+
+-- Summary over graded flags (win / loss / push), one row per (dimension, level): all, edge bucket, market, book,
+-- confidence, version, edge type. hit_rate = wins / (wins + losses); roi = profit / priced bets (flat 1 unit).
+create view v_edge_summary as
+with x as (
+  select * from v_edge_results where result in ('win', 'loss', 'push')
+),
+s as (
+  select
+    case when grouping(edge_bucket) = 0 then 'edge_bucket' when grouping(market) = 0 then 'market'
+         when grouping(book) = 0 then 'book' when grouping(confidence) = 0 then 'confidence'
+         when grouping(version) = 0 then 'version' when grouping(edge_type) = 0 then 'edge_type' else 'all' end as dimension,
+    coalesce(edge_bucket, market, book, confidence, version, edge_type, 'all')                          as level,
+    count(*)                                                                                             as n,
+    sum(case when result = 'win' then 1 else 0 end)                                                      as wins,
+    sum(case when result = 'loss' then 1 else 0 end)                                                     as losses,
+    sum(case when result = 'push' then 1 else 0 end)                                                     as pushes,
+    count(profit)                                                                                        as n_priced,
+    sum(profit)                                                                                          as profit,
+    avg(line_clv)                                                                                        as avg_line_clv,
+    avg(price_clv)                                                                                       as avg_price_clv,
+    min(game_date)                                                                                       as first_date,
+    max(game_date)                                                                                       as last_date
+  from x
+  group by grouping sets ((), (edge_bucket), (market), (book), (confidence), (version), (edge_type))
+)
+select dimension, level, n, wins, losses, pushes,
+       round((wins * 1.0 / nullif(wins + losses, 0))::numeric, 3) as hit_rate,
+       n_priced,
+       round(profit::numeric, 2)                                  as profit,
+       round((profit / nullif(n_priced, 0))::numeric, 3)          as roi,
+       round(avg_line_clv::numeric, 2)                            as avg_line_clv,
+       round(avg_price_clv::numeric, 3)                           as avg_price_clv,
+       first_date, last_date
+from s;
+
+-- ---------------------------------------------------------------- grants: SELECT on the new v_* views only
+revoke all on edge_pairs, edge_calc from anon, authenticated;
+grant select on v_edges, v_line_movement, v_edge_flags, v_clv, v_edge_results, v_edge_summary, v_edge_thresholds to anon;

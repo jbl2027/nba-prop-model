@@ -1,0 +1,189 @@
+"""sql/007 edge views on DuckDB with the real CREATE statements from sql/001-005 and 007 plus the projection_dists
+table of sql/008 (copied below; 008 lives on the phase2 branch). Fixture: a past game with morning / pre-tip flags,
+closing lines, a distribution row and grades, and today's slate (relative to now, so v_edges sees "today")."""
+import datetime as dt
+import re
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import pytest
+
+duckdb = pytest.importorskip("duckdb")
+SQL = Path(__file__).resolve().parents[1] / "sql"
+ET = ZoneInfo("America/New_York")
+PROJECTION_DISTS = """create table projection_dists (
+  run_id text not null, game_id text not null, player_key text not null, q smallint[] not null,
+  mean_x10 smallint[] not null, sf_lo smallint[] not null, sf_n smallint[] not null, sf_off smallint[] not null,
+  sf smallint[] not null, m6_x10 smallint[], recal text not null, primary key (run_id, game_id, player_key))"""
+
+
+def statements(name):
+    text = re.sub(r"--[^\n]*", "", (SQL / name).read_text(encoding="utf-8"))
+    for s in text.split(";"):
+        s = s.strip()
+        low = s.lower()
+        if not s or "function" in low or low.startswith(("alter", "revoke", "grant", "create index", "insert into storage", "on conflict")):
+            continue
+        yield re.sub(r"references \w+ \(\w+\)", "", s).replace("jsonb", "varchar")
+
+
+def ts(t: dt.datetime) -> str:
+    return f"timestamptz '{t.astimezone(dt.timezone.utc):%Y-%m-%d %H:%M:%S}+00'"
+
+
+def dist(pts_lo: int, pts_sf: list[float]) -> tuple:
+    """A projection_dists row with only a PTS survival window (other stats: empty windows)."""
+    lo, n = [0] * 12, [0] * 12
+    lo[1], n[1] = pts_lo, len(pts_sf)
+    off = [0] + [n[1]] * 11
+    off[1] = 0
+    return [20] * 60, [200] * 12, lo, n, off, [round(v * 10000) for v in pts_sf], [300, 320, 360], "test"
+
+
+@pytest.fixture(scope="module")
+def con():
+    c = duckdb.connect()
+    for f in ("001_backfill_schema.sql", "002_daily_pipeline.sql", "003_dashboard_views.sql", "004_prop_lines.sql",
+              "005_prop_prune.sql"):
+        for s in statements(f):
+            c.execute(s)
+    c.execute("alter table prop_lines add column change_kind text")
+    c.execute(PROJECTION_DISTS)
+    for s in statements("007_edge_views.sql"):
+        c.execute(s)
+    load_fixture(c)
+    return c
+
+
+def load_fixture(c):
+    """Fixture rows; c.execute(sql, params) with '?' placeholders (also used against Postgres)."""
+    def proj(run, mode, gid, gdate, tip, asof, pk, name, pts, conf="normal", p_play=0.95):
+        c.execute("insert into projections (run_id, run_kind, mode, model_version, game_id, game_date, tip_utc, asof_utc, "
+                  "team, opp, is_home, player_key, player_name, p_play, confidence, proj_pts, proj_reb, proj_pra) values "
+                  f"('{run}', 'live', '{mode}', 'structural-v1', '{gid}', date '{gdate}', {ts(tip)}, {ts(asof)}, 'PHI', "
+                  f"'NYK', false, '{pk}', '{name}', {p_play}, '{conf}', {pts}, 5, {pts + 12})")
+
+    def line(gid, book, market, pk, ln, o, u, at, closing=False, suspended=False):
+        c.execute("insert into prop_lines (game_id, book, market, propline_player_id, player_key, line, over_price, "
+                  "under_price, line_type, suspended, is_closing, fetched_at) values "
+                  f"('{gid}', '{book}', '{market}', 'nba:{pk}', '{pk}', {ln}, {o if o is not None else 'null'}, "
+                  f"{u if u is not None else 'null'}, 'main', {str(suspended).lower()}, {str(closing).lower()}, {ts(at)})")
+
+    # ---- past game g0 (2026-01-09 ET, tip 00:30 UTC)
+    tip0 = dt.datetime(2026, 1, 10, 0, 30, tzinfo=dt.timezone.utc)
+    c.execute(f"insert into prop_events values ('g0', 'pe0', date '2026-01-09', {ts(tip0)}, 'NYK', 'PHI', {ts(tip0)})")
+    c.execute(f"insert into prop_players values ('nba:1', 'Tyrese Maxey', '1', {ts(tip0)}, {ts(tip0)})")
+    m_asof, p_asof = dt.datetime(2026, 1, 9, 15, 0, tzinfo=dt.timezone.utc), dt.datetime(2026, 1, 9, 22, 30, tzinfo=dt.timezone.utc)
+    proj("m0", "morning", "g0", "2026-01-09", tip0, m_asof, "1", "Tyrese Maxey", 26)
+    proj("p0", "pretip", "g0", "2026-01-09", tip0, p_asof, "1", "Tyrese Maxey", 27)
+    h = lambda hh, mm=0, d=9: dt.datetime(2026, 1, d, hh, mm, tzinfo=dt.timezone.utc)
+    line("g0", "draftkings", "pts", "1", 24.5, -110, -110, h(14))
+    line("g0", "draftkings", "pts", "1", 25.5, -115, -105, h(18))
+    line("g0", "draftkings", "pts", "1", 26.5, -110, -110, h(0, 10, 10), closing=True)
+    line("g0", "fanduel", "pts", "1", 24.5, -105, -115, h(14, 30))
+    line("g0", "fanduel", "pts", "1", 25.5, -110, -110, h(0, 10, 10), closing=True)
+    line("g0", "prizepicks", "pts", "1", 24.5, None, None, h(14))
+    line("g0", "prizepicks", "pts", "1", 25.5, None, None, h(0, 10, 10), closing=True)
+    # distribution for the pre-tip version: S(k) = P(PTS >= k), k = 20..32
+    q, mx, lo, n, off, sf, m6, rc = dist(20, [0.95, 0.9, 0.85, 0.8, 0.72, 0.66, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1, 0.05])
+    c.execute("insert into projection_dists values ('p0', 'g0', '1', ?, ?, ?, ?, ?, ?, ?, ?)", [q, mx, lo, n, off, sf, m6, rc])
+    for run in ("m0", "p0"):
+        c.execute("insert into grades (run_id, game_id, player_key, run_kind, mode, game_date, played, dq_excluded, act_pts, "
+                  f"graded_utc) values ('{run}', 'g0', '1', 'live', 'x', date '2026-01-09', true, false, 28, {ts(tip0)})")
+
+    # ---- today's game g1 (relative to now)
+    now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+    today = now.astimezone(ET).date().isoformat()
+    tip1 = now + dt.timedelta(hours=6)
+    c.execute(f"insert into prop_events values ('g1', 'pe1', date '{today}', {ts(tip1)}, 'NYK', 'PHI', {ts(now)})")
+    proj("m1", "morning", "g1", today, tip1, now - dt.timedelta(hours=5), "1", "Tyrese Maxey", 21, conf="medium")
+    proj("p1", "pretip", "g1", today, tip1, now - dt.timedelta(hours=1), "1", "Tyrese Maxey", 22, conf="medium", p_play=0.9)
+    line("g1", "draftkings", "pts", "1", 20.5, -110, -110, now - dt.timedelta(hours=4))
+    line("g1", "draftkings", "pts", "1", 21.5, -120, 100, now - dt.timedelta(hours=2))
+    line("g1", "fanduel", "pts", "1", 22.5, -110, -110, now - dt.timedelta(hours=3))
+    line("g1", "betmgm", "pts", "1", 21.5, -150, 120, now - dt.timedelta(hours=2))
+    line("g1", "betmgm", "pts", "1", 22.5, -110, -110, now - dt.timedelta(hours=2))
+    line("g1", "pinnacle", "pts", "1", 21.0, -110, -110, now - dt.timedelta(hours=2), suspended=True)
+    c.execute("insert into prop_lines (game_id, book, market, propline_player_id, player_key, line, over_price, under_price, "
+              f"line_type, suspended, is_closing, fetched_at) values ('g1', 'fanduel', 'pts', 'nba:99', null, 10.5, -110, -110, "
+              f"'main', false, false, {ts(now)})")                       # unmapped player: never in the views
+    q, mx, lo, n, off, sf, m6, rc = dist(18, [0.9, 0.8, 0.7, 0.62, 0.55, 0.45, 0.35, 0.25, 0.15])   # k = 18..26
+    c.execute("insert into projection_dists values ('p1', 'g1', '1', ?, ?, ?, ?, ?, ?, ?, ?)", [q, mx, lo, n, off, sf, m6, rc])
+
+
+def q(con, sql):
+    cur = con.execute(sql)
+    names = [d[0] for d in cur.description]
+    return [dict(zip(names, r)) for r in cur.fetchall()]
+
+
+nv = lambda o, u: (lambda a, b: a / (a + b))(*(-p / (100 - p) if p < 0 else 100 / (p + 100) for p in (o, u)))
+
+
+def test_edges_today_board(con):
+    e = {r["book"]: r for r in q(con, "select * from v_edges")}
+    assert set(e) == {"draftkings", "fanduel", "betmgm", "pinnacle"}         # g0 is not today; unmapped excluded
+    dk = e["draftkings"]
+    assert dk["line"] == 21.5 and dk["over_price"] == -120 and dk["projection_version"] == "pre-tip"
+    assert float(dk["no_vig_over"]) == pytest.approx(nv(-120, 100), abs=1e-3)
+    # distribution window k = 18..26: P(PTS >= 22) = S(22) = 0.55; P(under 21.5) = 0.45
+    assert float(dk["model_p_over"]) == 0.55 and float(dk["model_p_under"]) == 0.45 and float(dk["model_p_push"]) == 0
+    assert dk["edge_type"] == "probability" and dk["model_side"] == "over"
+    assert float(dk["prob_edge"]) == pytest.approx(0.55 - nv(-120, 100), abs=1e-3) and not dk["flagged"]   # < 5 pp
+    assert float(dk["proj_minus_line"]) == 0.5 and float(dk["p_play"]) == 0.9 and dk["confidence"] == "medium"
+    mgm = e["betmgm"]
+    assert mgm["line"] == 22.5                                                # two lines stored: main = closest to 50%
+    fd = e["fanduel"]
+    assert fd["model_side"] == "under" and float(fd["model_p_over"]) == 0.45                # S(23)
+    # best available for the model's side across books (suspended Pinnacle excluded first)
+    assert dk["best_line"] == 21.5 and dk["best_book"] == "draftkings" and dk["best_price"] == -120
+    assert fd["best_line"] == 22.5 and fd["best_book"] == "betmgm" and fd["best_price"] == -110
+    assert e["pinnacle"]["suspended"] and not e["pinnacle"]["flagged"]
+
+
+def test_line_movement(con):
+    m = {(r["game_id"], r["book"]): r for r in q(con, "select * from v_line_movement")}
+    dk = m[("g0", "draftkings")]
+    assert dk["opening_line"] == 24.5 and dk["current_line"] == 26.5 and dk["line_status"] == "closing"
+    assert dk["n_line_moves"] == 2 and dk["line_change"] == 2 and dk["opening_over_price"] == -110
+    assert dk["player_name"] == "Tyrese Maxey" and dk["stat"] == "PTS"
+    assert m[("g0", "fanduel")]["n_line_moves"] == 1
+    assert m[("g1", "draftkings")]["line_status"] == "current" and m[("g1", "draftkings")]["n_line_moves"] == 1
+    assert m[("g1", "betmgm")]["opening_line"] == 22.5
+
+
+def test_flags_are_point_in_time(con):
+    f = {(r["version"], r["book"]): r for r in q(con, "select * from v_edge_flags where game_id = 'g0'")}
+    # morning (15:00): DK / FD 24.5 known, 18:00 move not yet; projection 26 -> +1.5 = threshold -> flagged
+    assert f[("morning", "draftkings")]["flag_line"] == 24.5 and f[("morning", "draftkings")]["edge_type"] == "projection"
+    assert f[("morning", "draftkings")]["edge_bucket"] == "1-1.5x"
+    assert ("morning", "prizepicks") in f
+    # pre-tip (22:30): DK 25.5 at -115 / -105, distribution S(26) = 0.60 vs no-vig over
+    p = f[("pre-tip", "draftkings")]
+    assert p["flag_line"] == 25.5 and p["edge_type"] == "probability" and p["model_side"] == "over"
+    assert float(p["prob_edge"]) == pytest.approx(0.6 - nv(-115, -105), abs=1e-3) and p["edge_bucket"] == "1.5-2x"
+    assert p["closing_line"] == 26.5
+
+
+def test_clv_morning(con):
+    c = {r["book"]: r for r in q(con, "select * from v_clv where game_id = 'g0'")}
+    assert c["draftkings"]["line_clv"] == 2 and c["draftkings"]["clv_direction"] == "toward model"
+    assert float(c["draftkings"]["price_clv"]) == 0 and not c["draftkings"]["same_line"]
+    assert c["fanduel"]["line_clv"] == 1
+    assert c["prizepicks"]["price_clv"] is None and c["prizepicks"]["line_clv"] == 1
+    assert set(r["game_id"] for r in q(con, "select game_id from v_clv")) <= {"g0", "g1"}
+
+
+def test_results_and_summary(con):
+    r = {(x["version"], x["book"]): x for x in q(con, "select * from v_edge_results where game_id = 'g0'")}
+    dk = r[("morning", "draftkings")]
+    assert dk["actual"] == 28 and dk["result"] == "win" and float(dk["profit"]) == pytest.approx(100 / 110, abs=1e-3)
+    assert r[("pre-tip", "draftkings")]["result"] == "win"
+    assert float(r[("pre-tip", "draftkings")]["profit"]) == pytest.approx(100 / 115, abs=1e-3)
+    assert r[("morning", "prizepicks")]["profit"] is None and r[("morning", "prizepicks")]["result"] == "win"
+    s = {(x["dimension"], x["level"]): x for x in q(con, "select * from v_edge_summary")}
+    a = s[("all", "all")]
+    assert a["n"] == len([x for x in r.values()]) and a["losses"] == 0 and float(a["hit_rate"]) == 1
+    assert a["n_priced"] == a["n"] - sum(k[1] == "prizepicks" for k in r)          # PrizePicks: no prices
+    assert ("market", "pts") in s and ("book", "draftkings") in s and ("edge_bucket", "1-1.5x") in s
+    assert float(s[("book", "draftkings")]["avg_line_clv"]) == pytest.approx(1.5)   # morning +2, pre-tip +1

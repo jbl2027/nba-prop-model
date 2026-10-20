@@ -1,0 +1,47 @@
+"""Dashboard access check with the anon key (SUPABASE_ANON_KEY in .env; never printed).
+
+    python -m scripts.check_anon
+
+Every dashboard view (sql/003, sql/007) must answer 200 to the anon key; raw tables and the internal views must
+not. Exit 1 on any failure. A view that does not exist yet (sql file not applied) is reported as missing.
+"""
+from __future__ import annotations
+
+import os
+import sys
+
+import requests
+
+VIEWS = ["v_projections_latest", "v_projection_versions", "v_results", "v_daily_accuracy", "v_games", "v_pipeline_health",
+         "v_edges", "v_line_movement", "v_edge_flags", "v_clv", "v_edge_results", "v_edge_summary", "v_edge_thresholds"]
+BLOCKED = ["projections", "grades", "prop_lines", "prop_closing_lines", "projection_dists", "v_prop_probs", "v_projection_dists",
+           "edge_pairs", "edge_calc"]
+
+
+def main() -> None:
+    try:
+        from dotenv import load_dotenv
+        load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
+    except ImportError:
+        pass
+    url, key = os.environ["SUPABASE_URL"].strip().rstrip("/"), os.environ["SUPABASE_ANON_KEY"].strip()
+    h = {"apikey": key, "Authorization": f"Bearer {key}"}
+    bad = False
+    print("| object | expected | HTTP | result |\n|---|---|---|---|")
+    for name, want in [(v, "readable") for v in VIEWS] + [(t, "blocked") for t in BLOCKED]:
+        r = requests.get(f"{url}/rest/v1/{name}", params={"select": "*", "limit": "1"}, headers=h, timeout=30)
+        if r.status_code == 200:
+            got = f"readable ({len(r.json())} row{'s' * (len(r.json()) != 1)} in sample)"
+        elif r.status_code == 404 or "PGRST205" in r.text or "does not exist" in r.text:
+            got = "missing (not created yet)"
+        else:
+            got = "blocked"
+        ok = got.startswith(want) or (want == "blocked" and got.startswith("missing"))
+        bad |= not ok
+        print(f"| {name} | {want} | {r.status_code} | {got}{'' if ok else ' **FAIL**'} |")
+    print("\nPASS" if not bad else "\nFAIL")
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__":
+    main()

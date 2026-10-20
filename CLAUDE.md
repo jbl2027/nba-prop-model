@@ -107,6 +107,10 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   tables keep RLS with no policies and all anon/authenticated grants revoked. Views run as owner (intended).
 - Changing a view: edit 003 (it drops and recreates), keep `tests/test_dashboard_views.py` passing (DuckDB,
   `requirements-dev.txt`), update `docs/DASHBOARD_SCHEMA.md`.
+- Edge views (`sql/007_edge_views.sql`, after 008 from phase2): `v_edges`, `v_line_movement`, `v_edge_flags`, `v_clv`,
+  `v_edge_results`, `v_edge_summary`, `v_edge_thresholds` (anon SELECT; building blocks `edge_pairs` / `edge_calc` not
+  granted). Flags use only lines fetched <= projection time; closing = last is_closing snapshot. Tests:
+  `tests/test_edge_views.py` (DuckDB). Anon access check: `python -m scripts.check_anon`.
 
 ## Prop line collection (`nbaprops/lines.py`, `scripts/lines.py`, `.github/workflows/lines.yml`, `sql/004`)
 - Collection only (no edges, not used by the model). Separate workflow: never touches daily.yml or its tables.

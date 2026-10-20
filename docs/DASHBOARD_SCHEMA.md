@@ -1,6 +1,7 @@
 # Dashboard data layer (for the Lovable frontend)
 
-Six read-only Postgres views in the Supabase `public` schema, created by `sql/003_dashboard_views.sql`.
+Six read-only Postgres views in the Supabase `public` schema, created by `sql/003_dashboard_views.sql`, plus seven
+line / edge views from `sql/007_edge_views.sql` (see "Lines and edges" at the end).
 The dashboard reads them with the **anon key** through Supabase's REST API (PostgREST), e.g.
 
 ```
@@ -11,7 +12,7 @@ GET {SUPABASE_URL}/rest/v1/v_projections_latest?game_date=eq.2026-10-20&order=ex
 or `supabase.from('v_projections_latest').select('*').eq('game_date', '2026-10-20')` with supabase-js.
 
 Rules for the frontend:
-- **Read-only.** anon can SELECT these six views and nothing else. Raw tables are not reachable.
+- **Read-only.** anon can SELECT these views (six + seven) and nothing else. Raw tables are not reachable.
 - **Never use the service key in the frontend.**
 - Timestamps (`timestamptz`) come back as ISO-8601 in UTC. Convert to ET for display.
 - `date` columns are ET calendar dates, the NBA's own game date.
@@ -210,3 +211,215 @@ Sample:
  "hours_since_success": 2.1, "model_version": "structural-v1@4916df6", "last_run_utc": "2026-10-18T17:39:33+00:00",
  "last_run_status": "ok", "open_dq_issues": 0}
 ```
+
+---
+
+# Lines and edges (`sql/007_edge_views.sql`)
+
+Seven more read-only views, also readable with the anon key. They compare the model with the prop lines the
+line collector stores every 30 minutes. Books are `draftkings`, `fanduel`, `betmgm`, `pinnacle`, `prizepicks`
+and `underdog`; only main lines are stored. Markets are `pts`, `reb`, `ast`, `fg3m`, `pra`, `pr`, `pa`, `ra`.
+
+How to read them:
+- **Prices** are American odds (`-110`). PrizePicks shows no prices, so its price, no-vig and probability
+  columns are null and its edges are projection edges.
+- **No-vig implied probability:** each side's implied probability, divided by their sum, so over + under = 1.
+  It needs both prices.
+- **Model probabilities** (`model_p_over`, `model_p_under`, `model_p_push`) come from the simulated
+  distribution (Milestone 8). They are conditional on playing, because a prop on a player who doesn't play is
+  void. Until distributions are switched on, these columns are null and every edge is a projection edge.
+- **`edge_type`:**
+  - `probability`: model probability and two-sided prices both exist. The edge is model P(side) minus the
+    no-vig P(side), and the model side is the side with the larger edge.
+  - `projection`: otherwise. The edge is `projection - line`; positive means over.
+- **Flag thresholds** (`v_edge_thresholds`): a probability edge of at least 5 points, or a projection edge of at
+  least 0.25 of the stat's typical miss (PTS 1.5, REB 0.6, AST 0.4, 3PM 0.3, PRA 1.9, P+R 1.7, P+A 1.6, R+A
+  0.8). `edge_ratio` is the edge divided by its threshold; 1 or more means flagged. `edge_bucket` is `1-1.5x`,
+  `1.5-2x`, `2-3x` or `3x+`.
+- **Point in time:** a flagged edge (`v_edge_flags`, `v_clv`, `v_edge_results`) uses only lines fetched at or
+  before that projection was made. `v_edges` is the live board: the newest projection against each book's line
+  right now.
+- **Closing line:** the line in the game's last snapshot inside 30 minutes of tip. A line missing from that
+  snapshot was pulled.
+- **Price history:** price-only changes older than 14 days are moved to the archive each week; line moves, opening
+  lines and closing lines are kept. For edges more than 2 weeks old, `flag_price` can be the earlier stored price of
+  the same line, and `n_price_moves` counts only what is still stored.
+
+## `v_edges`
+
+Today's board (ET date): one row per player, market and book, using the latest projection version.
+
+| column | type | meaning |
+|---|---|---|
+| game_date, game_id, tip_utc, matchup, team, opponent | | as in `v_projections_latest` |
+| player_key, player_name | text | player |
+| market | text | `pts` `reb` `ast` `fg3m` `pra` `pr` `pa` `ra` |
+| stat | text | display label (`PTS`, `3PM`, `P+R`, ...) |
+| book | text | sportsbook / DFS app |
+| line | real | that book's current main line (the closing line once the closing snapshot exists) |
+| over_price, under_price | int | American odds; null = side not offered (or no prices, PrizePicks) |
+| suspended | boolean | market suspended at the book |
+| line_fetched_at | timestamptz | when that line was last stored |
+| line_is_closing | boolean | the line comes from the closing snapshot |
+| no_vig_over, no_vig_under | numeric | no-vig implied probability of each side |
+| projection | numeric | model projection of the stat if he plays |
+| proj_minus_line | numeric | projection - line |
+| model_side | text | `over` / `under` (null when projection = line on a projection edge) |
+| model_p_over, model_p_under, model_p_push | numeric | model probability of each outcome at this exact line (push only on whole-number lines); null without a distribution |
+| prob_edge | numeric | model P(side) - no-vig P(side); null for projection edges |
+| edge_type | text | `probability` or `projection` |
+| edge_ratio | numeric | edge / threshold |
+| flagged | boolean | edge_ratio >= 1 and not suspended |
+| best_line, best_price, best_book | | best offer for the model's side across all books: lowest line for an over, highest for an under, then the best price (non-suspended first) |
+| confidence | text | `low` / `medium` / `normal` |
+| p_play | numeric | probability he plays |
+| injury_status | text | report status at projection time |
+| projection_version | text | `morning` / `pre-tip` |
+| projected_at | timestamptz | when the projection was made |
+| model_version | text | model version |
+
+Sample (test data):
+```json
+{"game_date": "2026-10-19", "game_id": "g1", "tip_utc": "2026-10-20T09:20:57+00:00", "matchup": "PHI @ NYK",
+ "team": "PHI", "opponent": "NYK", "player_key": "1", "player_name": "Tyrese Maxey", "market": "pts", "stat": "PTS",
+ "book": "draftkings", "line": 21.5, "over_price": -120, "under_price": 100, "suspended": false,
+ "line_fetched_at": "2026-10-20T01:20:57+00:00", "line_is_closing": false, "no_vig_over": 0.522, "no_vig_under": 0.478,
+ "projection": 22.0, "proj_minus_line": 0.5, "model_side": "over", "model_p_over": 0.55, "model_p_under": 0.45,
+ "model_p_push": 0.0, "prob_edge": 0.028, "edge_type": "probability", "edge_ratio": 0.57, "flagged": false,
+ "best_line": 21.5, "best_price": -120, "best_book": "draftkings", "confidence": "medium", "p_play": 0.9,
+ "injury_status": null, "projection_version": "pre-tip", "projected_at": "2026-10-20T02:20:57+00:00",
+ "model_version": "structural-v1"}
+```
+
+## `v_line_movement`
+
+One row per game, player, market and book: opening line against current or closing line.
+
+| column | type | meaning |
+|---|---|---|
+| game_date, game_id, tip_utc | | game |
+| player_key, player_name, market, stat, book | | as above |
+| opening_line, opening_over_price, opening_under_price | | first stored line |
+| opening_no_vig_over | numeric | no-vig P(over) at opening |
+| opened_at | timestamptz | when the opening line was first stored |
+| current_line, current_over_price, current_under_price | | last line before tip |
+| current_no_vig_over | numeric | no-vig P(over) now / at close |
+| current_at | timestamptz | when that line was stored |
+| line_status | text | `current` (no closing snapshot yet), `closing`, or `pulled` (missing from the closing snapshot) |
+| suspended_now | boolean | suspended in the latest row |
+| line_change | real | current - opening (points) |
+| n_line_moves | bigint | times the line changed |
+| n_price_moves | bigint | times only the prices changed (same line) |
+| last_line_move_at | timestamptz | time of the last line change |
+
+Sample:
+```json
+{"game_date": "2026-01-09", "game_id": "g0", "tip_utc": "2026-01-10T00:30:00+00:00", "player_key": "1",
+ "player_name": "Tyrese Maxey", "market": "pts", "stat": "PTS", "book": "draftkings", "opening_line": 24.5,
+ "opening_over_price": -110, "opening_under_price": -110, "opening_no_vig_over": 0.5,
+ "opened_at": "2026-01-09T14:00:00+00:00", "current_line": 26.5, "current_over_price": -110,
+ "current_under_price": -110, "current_no_vig_over": 0.5, "current_at": "2026-01-10T00:10:00+00:00",
+ "line_status": "closing", "suspended_now": false, "line_change": 2.0, "n_line_moves": 2, "n_price_moves": 0,
+ "last_line_move_at": "2026-01-10T00:10:00+00:00"}
+```
+
+## `v_edge_flags`
+
+Every flagged edge, at both the morning and pre-tip versions (the last of each before tip), with the line known
+when that version was made and the closing line.
+
+| column | type | meaning |
+|---|---|---|
+| game_date, game_id, tip_utc, matchup, player_key, player_name, market, stat, book | | as above |
+| version | text | `morning` / `pre-tip` |
+| run_id | text | projection run |
+| flagged_at | timestamptz | projection time = decision time |
+| line_fetched_at | timestamptz | when the flag-time line was stored (always <= flagged_at) |
+| edge_type, model_side, edge_bucket, edge_ratio, prob_edge, projection, proj_minus_line | | as in `v_edges` |
+| model_p_side | numeric | model probability of the flagged side |
+| flag_line, flag_price, flag_no_vig, flag_decimal | | line, American price, no-vig P(side) and decimal odds at flag time |
+| confidence, p_play, model_version | | |
+| closing_line, closing_price, closing_no_vig | | same book's closing line, price and no-vig P(side); null if the line was pulled |
+
+Sample:
+```json
+{"game_date": "2026-01-09", "game_id": "g0", "tip_utc": "2026-01-10T00:30:00+00:00", "matchup": "PHI @ NYK",
+ "player_key": "1", "player_name": "Tyrese Maxey", "market": "pts", "stat": "PTS", "book": "draftkings",
+ "version": "pre-tip", "run_id": "p0", "flagged_at": "2026-01-09T22:30:00+00:00",
+ "line_fetched_at": "2026-01-09T18:00:00+00:00", "edge_type": "probability", "model_side": "over",
+ "edge_bucket": "1.5-2x", "edge_ratio": 1.78, "prob_edge": 0.089, "projection": 27.0, "proj_minus_line": 1.5,
+ "model_p_side": 0.6, "flag_line": 25.5, "flag_price": -115, "flag_no_vig": 0.511, "flag_decimal": 1.87,
+ "confidence": "normal", "p_play": 0.95, "model_version": "structural-v1", "closing_line": 26.5,
+ "closing_price": -110, "closing_no_vig": 0.5}
+```
+
+## `v_clv`
+
+Closing line value for the edges flagged at the **morning** projection: did the market move toward the model?
+
+| column | type | meaning |
+|---|---|---|
+| (flag columns) | | as in `v_edge_flags`, morning only |
+| has_closing | boolean | a closing line exists for that book |
+| same_line | boolean | closing line = flag-time line |
+| line_clv | real | points moved toward the model's side (over: close - flag; under: flag - close) |
+| price_clv | numeric | closing no-vig P(side) - flag-time no-vig P(side). Null without two-sided prices; when the line also moved it compares different lines (see `same_line`) |
+| clv_direction | text | `toward model`, `away from model`, `no move` or `no closing line` (line first, then price) |
+
+Sample:
+```json
+{"game_date": "2026-01-09", "book": "draftkings", "player_name": "Tyrese Maxey", "stat": "PTS",
+ "flagged_at": "2026-01-09T15:00:00+00:00", "line_fetched_at": "2026-01-09T14:00:00+00:00", "edge_type": "projection",
+ "model_side": "over", "edge_bucket": "1-1.5x", "edge_ratio": 1.0, "projection": 26.0, "flag_line": 24.5,
+ "flag_price": -110, "flag_no_vig": 0.5, "closing_line": 26.5, "closing_price": -110, "closing_no_vig": 0.5,
+ "has_closing": true, "same_line": false, "line_clv": 2.0, "price_clv": 0.0, "clv_direction": "toward model"}
+```
+
+## `v_edge_results`
+
+Every flag (morning and pre-tip) graded against the box score.
+
+| column | type | meaning |
+|---|---|---|
+| (flag columns) | | as in `v_edge_flags` |
+| actual | real | the stat he recorded |
+| result | text | `win` / `loss` / `push` at the flag-time line; `void` = he did not play; `no result` = box score failed the quality check; `pending` = not graded yet |
+| profit | numeric | 1 unit flat at the flag-time price: win = decimal odds - 1, loss = -1, push / void = 0; null without a price |
+| line_clv, price_clv | | as in `v_clv` |
+
+Sample:
+```json
+{"game_date": "2026-01-09", "book": "draftkings", "player_name": "Tyrese Maxey", "stat": "PTS", "version": "morning",
+ "flagged_at": "2026-01-09T15:00:00+00:00", "edge_type": "projection", "model_side": "over", "edge_bucket": "1-1.5x",
+ "edge_ratio": 1.0, "projection": 26.0, "confidence": "normal", "p_play": 0.95, "flag_line": 24.5, "flag_price": -110,
+ "closing_line": 26.5, "actual": 28.0, "result": "win", "profit": 0.909, "line_clv": 2.0, "price_clv": 0.0}
+```
+
+## `v_edge_summary`
+
+Graded flags (win / loss / push) summarised, one row per (dimension, level).
+
+| column | type | meaning |
+|---|---|---|
+| dimension | text | `all`, `edge_bucket`, `market`, `book`, `confidence`, `version`, `edge_type` |
+| level | text | the value (`all` for the overall row) |
+| n, wins, losses, pushes | bigint | counts |
+| hit_rate | numeric | wins / (wins + losses) |
+| n_priced | bigint | bets with a price (excludes PrizePicks) |
+| profit | numeric | units won, flat 1 unit |
+| roi | numeric | profit / n_priced |
+| avg_line_clv, avg_price_clv | numeric | average CLV |
+| first_date, last_date | date | date range covered |
+
+Sample:
+```json
+{"dimension": "all", "level": "all", "n": 6, "wins": 6, "losses": 0, "pushes": 0, "hit_rate": 1.0, "n_priced": 4,
+ "profit": 3.68, "roi": 0.921, "avg_line_clv": 1.17, "avg_price_clv": 0.003, "first_date": "2026-01-09",
+ "last_date": "2026-01-09"}
+```
+
+## `v_edge_thresholds`
+
+The flag thresholds in force: `market`, `stat`, `proj_edge_min` (points) and `prob_edge_min` (probability).
+
+Sample: `{"market": "pts", "stat": "PTS", "proj_edge_min": 1.5, "prob_edge_min": 0.05}`
