@@ -435,3 +435,29 @@ UNDER, then the better price (-118 beats -121). Extra columns:
 |---|---|---|
 | book_count | int | offers for this prop (books listing it on this side) |
 | offers | jsonb | every offer, strongest first: `{book, line, price, edge, edge_pct, strength, suspended}`; price = that side's American odds, edge = projection - line, edge_pct = edge / line x 100, strength = edge_ratio |
+
+### CLV page (sql/013)
+
+All flags are morning flags of live runs on regular / play-in / playoff games. A closing line is assigned only after
+tip (last snapshot strictly before tip; `closing_source` = `closing` | `last_snapshot` | `consensus_fallback`).
+PrizePicks / Underdog: line CLV only (`flag_no_vig`, `closing_no_vig`, `price_clv` null).
+
+| view | grain | use |
+|---|---|---|
+| v_clv_props | one row per player + game + market + side (best flag-time offer, as prop_edges_grouped) | prop list, line-CLV histogram |
+| v_clv_offers | one row per book offer | per-book drill-down |
+| v_clv_daily | game_date | tiles + trend chart |
+| v_clv_by_market | game_date x market | By Market table |
+| v_clv_by_book | game_date x book (from offers) | By Book table |
+
+v_clv_props columns: game_date, game_id, tip_utc, started, matchup, season_type, player_key, player_name, market, stat,
+model_side, book, is_dfs, book_count, flagged_at, line_fetched_at, edge_type, edge_bucket, edge_ratio, prob_edge,
+projection, confidence, p_play, flag_line, flag_price, flag_no_vig, closing_line, closing_price, closing_no_vig,
+closing_source, closing_snapshot_utc, closing_minutes_before_tip, consensus_books, has_closing, same_line, line_clv,
+price_clv, clv_direction ('toward model' | 'away from model' | 'no move' | 'no closing line'). v_clv_offers: the same
+minus book_count / consensus_books. Fallback (`consensus_fallback`): the chosen book dropped its line before close, so
+closing_line = median main closing line across sportsbooks (consensus_books of them); prices and price_clv null.
+
+Aggregates: props (offers in v_clv_by_book), with_closing, toward_model, away_from_model, no_move, consensus_fallback
+(not in by_book), line_clv_sum, line_clv_n, avg_line_clv, price_clv_sum, price_clv_n, avg_price_clv. For a date range,
+filter game_date, sum the counts and compute averages as *_sum / *_n (PostgREST returns at most 1,000 rows per request).
