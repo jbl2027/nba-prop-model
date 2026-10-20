@@ -318,6 +318,9 @@ def main() -> None:
     raw_rows, raw_probs = evaluate(g, cdf, None)
     raw_pit = {s: raw_rows[s]["pit"] for s in sim.STATS}
     fns, used = recalibrators(g, raw_pit, recal_pp)
+    last_win = np.isin(g["date"].to_numpy(), np.unique(g["date"].to_numpy())[-WINDOW:])   # live starting maps
+    recal_last = {"through": str(g["date"].max()), "knots": KNOTS.tolist(),
+                  "maps": {s: recal_map(raw_pit[s][last_win]).tolist() for s in sim.STATS}}
     rec_rows, rec_probs = evaluate(g, cdf, fns)
     nai_rows, _ = evaluate(g, cdf_naive, None)
     noc_rows = evaluate(g, cdf_unrecal, None)[0]
@@ -370,7 +373,8 @@ def main() -> None:
     t.to_csv(ROOT / "reports" / "m8_calibration.csv", index=False)
     rt.to_csv(ROOT / "reports" / "m8_reliability.csv", index=False)
     (ROOT / "reference" / "sim_params.json").write_text(json.dumps({
-        "variant": variant, "params": pt, "draws": n, "minutes_conformal_last": last_c, "window_game_dates": WINDOW,
+        "variant": variant, "params": pt, "draws": n, "minutes_conformal_last": last_c, "recal_last": recal_last,
+        "window_game_dates": WINDOW,
         "recal_pp": recal_pp, "recal_validation": {str(k): v_ for k, v_ in trig.items()}, "fit": "2022-23 (method of moments, actual minutes)"}, indent=1, default=float))
     report(t, rt, val, rel, variant, pt, last_c, n, len(g), t_sim, trig, recal_pp)
 

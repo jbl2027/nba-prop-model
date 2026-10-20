@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 
 from nbaprops import availability as av
+from nbaprops import flags
 from nbaprops import structural as st
 
 PARAMS = Path(__file__).resolve().parents[2] / "reference" / "structural_params.json"
@@ -19,10 +20,11 @@ PG_COLS = ("game_id,espn_player_id,nba_player_id,player_name,team,starter,did_no
            "ftm,fta,oreb,dreb,ast,stl,blk,tov,pf,pts,dq_flag")
 GAME_COLS = "game_id,season,season_type,game_date,tip_utc,home,away,home_score,away_score,n_ot"
 BIO_COLS = "nba_player_id,espn_player_id,player_name,position,draft_year,draft_round,draft_number,birthdate"
+TUNED = Path(__file__).resolve().parents[2] / "reference" / "structural_tuned.json"
 # Milestone 6 minutes model: "structural" (default) or "lgbm" (champion from Storage; see minutes_live.py)
-MINUTES_MODEL = os.environ.get("NBAPROPS_MINUTES_MODEL", "structural")
+MINUTES_MODEL = flags.MINUTES_MODEL
 # Milestone 7 component rates in SHADOW MODE: "on" stores and grades them next to the champion (rates_live.py)
-RATES_SHADOW = os.environ.get("NBAPROPS_RATES_SHADOW", "off") == "on"
+RATES_SHADOW = flags.RATES_SHADOW
 # Teams over 240 expected minutes: keep players projected 28+ fixed, scale the rest down (tested in
 # reports/m3_stopgaps.md: better on every prop stat, minutes MAE +0.03 in-season). On: user approved 2026-10-18.
 BENCH_SCALE_DOWN = True
@@ -32,7 +34,7 @@ PROJ_OUT = ["min", "pts", "reb", "ast", "fg3m", "stl", "blk", "tov", "pra", "pr"
 
 def model_version() -> str:
     sha = os.environ.get("GITHUB_SHA", "")[:7]
-    return "structural-v1" + (f"@{sha}" if sha else "")
+    return "structural-v1" + flags.version_tags() + (f"@{sha}" if sha else "")
 
 
 def load_params() -> dict:
@@ -89,6 +91,16 @@ def game_frame(games: list[dict]) -> pd.DataFrame:
                           "home": g["home"], "away": g["away"]} for g in games])
 
 
+def mpg10(df: pd.DataFrame) -> pd.Series:
+    """Mean minutes over each row's previous 10 played games (any season; NaN without one), as scripts/pplay_model.py."""
+    played = df["played"].astype(bool).to_numpy()
+    pk = df["player_key"].to_numpy()
+    after = pd.Series(np.nan, index=df.index)          # mean of the last 10 played games, including this one
+    after[played] = (df.loc[played, "min"].astype(float).groupby(pk[played], sort=False)
+                     .transform(lambda s: s.rolling(10, min_periods=1).mean()))
+    return after.groupby(pk, sort=False).transform(lambda s: s.shift(1).ffill())
+
+
 def project_slate(hist_games: pd.DataFrame, hist_pg: pd.DataFrame, bios: pd.DataFrame, games: list[dict],
                   roster: pd.DataFrame, e2n: dict[str, int], params: dict, lines: pd.DataFrame | None = None,
                   minutes_model=None, rates_model=None, rates_ctx: dict | None = None) -> pd.DataFrame:
@@ -99,8 +111,12 @@ def project_slate(hist_games: pd.DataFrame, hist_pg: pd.DataFrame, bios: pd.Data
     all_games = pd.concat([hist_games, game_frame(games)], ignore_index=True).drop_duplicates("game_id", keep="last")
     pg = pd.concat([hist_pg.assign(is_target=False), tg], ignore_index=True)
     df = st.prepare(pg, all_games, bios)
-    proj = st.project(df, params["padding_minutes"], params["rookie_minutes"])
+    kh = json.loads(TUNED.read_text()) if flags.TUNED_KH else {}    # Milestone 4 tuned padding / half-lives
+    proj = st.project(df, params["padding_minutes"], params["rookie_minutes"], k_scale=kh.get("k_scale"),
+                      h_scale=kh.get("h_scale"))
     share = av.appearance_share(df, all_games, params["appearance_prior"], rows=df["is_target"].to_numpy())
+    if flags.PPLAY == "m5":        # prior-10-played-game minutes (M5 P(play) feature mpg >= 20)
+        proj["mpg10"] = mpg10(df).to_numpy()
     proj = proj.join(share)
     if minutes_model is not None or rates_model is not None:
         from nbaprops.pipeline import minutes_live
@@ -116,7 +132,7 @@ def project_slate(hist_games: pd.DataFrame, hist_pg: pd.DataFrame, bios: pd.Data
         proj = proj.join(rates_model.rates(rx))
     if minutes_model is not None:
         proj = minutes_live.apply(proj, minutes_model.predict(x), av.SCALED)
-    if os.environ.get("NBAPROPS_SIM") == "on":       # Milestone 8 per-player dispersion from his history
+    if flags.SIM:       # Milestone 8 per-player dispersion from his history
         from nbaprops.pipeline import sim_live
         proj = proj.join(sim_live.dispersion(df, proj))
     return proj[proj["is_target"]].copy()

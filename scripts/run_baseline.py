@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 from pathlib import Path
 
 import pandas as pd
@@ -23,7 +24,9 @@ from nbaprops import structural as st
 log = logging.getLogger("baseline")
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "data" / "processed"
-SEASONS = ["2021-22", "2022-23", "2023-24", "2024-25", "2025-26"]
+BASE_SEASONS = ["2021-22", "2022-23", "2023-24", "2024-25", "2025-26"]
+# in-season retrains / audits (scripts/monthly_retrain.py) add the synced current season; backtests never set it
+SEASONS = BASE_SEASONS + [x for x in os.environ.get("NBAPROPS_EXTRA_SEASONS", "").split(",") if x and x not in BASE_SEASONS]
 TUNING = ["2021-22", "2022-23"]
 ROOKIE_SEASONS = ["2021-22", "2022-23", "2023-24", "2024-25"]   # user: rookie minutes prior fitted on 2021-25
 PARAMS = ROOT / "reference" / "structural_params.json"           # frozen inputs for the daily pipeline

@@ -7,6 +7,31 @@
    for players not on the report.
 2. **~Weekend, after Wednesday runs cleanly:** Milestone 6 minutes model (checklist below).
 
+## Merge = no behaviour change (prepared 2026-10-19; merge only on the user's go)
+- Every Phase 2 change is behind a flag (`nbaprops/flags.py`); every default reproduces main. Verified by
+  `python -m scripts.flag_parity`: morning + pre-tip replays of 2024-12-25 (noon tip), 2025-03-03 and 2026-01-15 with
+  every `NBAPROPS_*` variable unset, main's code vs phase2's: identical projections, every column, exact floats.
+  The same check runs on Actions (`model_check.yml`, job `flag-parity`, main checked out beside phase2).
+- What still differs with all flags off: `requirements.txt` adds lightgbm (install +2 s); live history also reads
+  `player_games.starter` and bios `birthdate` (unused unless a model flag is on); new tables are only touched by
+  flagged code. No SQL is needed for the merge itself.
+
+| flag | turns on | when | needs |
+|---|---|---|---|
+| `NBAPROPS_TUNED_KH: "on"` | M4 tuned padding / half-lives | Wednesday | - |
+| `NBAPROPS_PPLAY: m5` | M5 hours-aware P(play) (report-listed players) | Wednesday | - |
+| `NBAPROPS_MINUTES_MODEL: lgbm` | M6 minutes (champion from Storage) | weekend | sql/006, champion published |
+| `NBAPROPS_VENUE: "on"` | venue on today's scheduled `games` rows | with M6 | - |
+| `NBAPROPS_RATES_SHADOW: "on"` | M7 shadow rows | with M6 | rates artifacts |
+| `NBAPROPS_SIM: "on"` | M8 distributions stored | with M6 | sql/008 |
+| `NBAPROPS_MONITOR: "on"` | M9 nightly loop | with M8 | sql/008 + sql/009 |
+| `NBAPROPS_REPLAY_FIDELITY: "on"` | replay fixes (skip tipped games, report-only players) | replays / model_check | - |
+
+- Live M5 details (`nbaprops/pplay.py`; design code shared with `scripts/pplay_model.py` / `pplay_runtime.py`):
+  coefficients = the hours-aware model refit on 2021-26 (`reference/pplay_runtime.json`: `features`, `coef`);
+  days listed from the stored `injury_reports` rows of the team's earlier games (last row <= tip - 60); ESPN-roster
+  flags (teams the report does not cover yet) keep the placeholder table (the model never saw them); Out -> ~0.0005.
+
 ## Milestone 6 promotion checklist
 1. Apply `sql/006_models_bucket.sql` (private Storage bucket `models`).
 2. Publish a champion: `python -m scripts.train_minutes` (home PC, phase2 venv; needs the local backfill).
@@ -49,21 +74,53 @@
   0.65 pp vs 1.12 pp for the spec's > 3 pp trigger). Caveat: the trigger comparison was added after a 500-draw dev
   run showed PRA / P+R 80% coverage at 77.9-78.3% on the tests (decided on 2022-23 only, but not blind).
 - M6 80% minutes coverage fixed by trailing-window split conformal (77.1% -> 79.9% in 2023-24).
-- Live: `NBAPROPS_SIM: "on"` (needs `NBAPROPS_MINUTES_MODEL: lgbm`); ~3.5 s per slate locally, timing in the run
-  summary only. Not stored yet: a distributions table comes with Milestone 10. Live recalibration uses the backtest's
-  last window (`minutes_conformal_last`); the trailing live window needs stored q10/q90 and PITs (Milestone 9/10).
+- Live: `NBAPROPS_SIM: "on"` (needs `NBAPROPS_MINUTES_MODEL: lgbm`); ~3.5 s per slate locally (~2.5 s on Actions).
+- Stored (sql/008): `projection_dists`, one row per projection version x player-game (players with P(play) >= 1%):
+  integer p10/p25/p50/p75/p90 and mean x10 for the 12 stats, and per stat the survival window P(X >= k) in basis
+  points where 0.1% < P < 99.9%. View `v_prop_probs`: P(over) / P(under) / P(push) for EVERY collected prop line
+  (opening, moves, closing; also lines collected after the run), from the projection version in force at the line's
+  fetch time; `v_projection_dists` = long form. Probabilities are conditional on playing (props void otherwise).
+  Accuracy vs the full CDF: <= 0.1 pp (window clip) + 0.01 pp (rounding); tested on DuckDB (`tests/test_distributions_sql.py`).
+- Recalibration live: minutes conformal factors + per-stat PIT maps (always on, as chosen on 2022-23). Starts from the
+  backtest's last 60 game dates (`sim_params.json` `recal_last`, through 2026-06-13); the nightly monitor replaces it
+  with the live trailing 60 game dates once >= 20 dates and >= 2,000 graded pre-tip rows exist (`sim_recal`).
 - The 2-sided margin draw uses SD 14 and the 2022-23 blowout curve (`reference/minutes_model.json`).
 
-## Milestone 9 (live monitoring) list
-- **Probable P(play) calibration by run time** (morning / pre-tip): mean P vs observed play rate, rolling;
-  2025-26 test: the model was slightly worse than the 0.93 placeholder for Probable (pre-tip Brier 0.086 vs
-  0.068, n ~ 600). Alert if it persists.
-- Questionable calibration by run time (no drift seen in the parity check; keep watching).
-- Morning P(play) for players not yet on the report (Brier 0.135-0.140 vs ~0.10 at pre-tip): report timing.
-- Minutes interval coverage (target 80%) and bias by role.
-- M8: trailing 60-game-date PIT recalibration per stat and minutes conformal factors, from stored live PITs.
-- PTS >= 20 reliability: observed 2-6 pp above predicted in the 0.45-0.85 deciles, top decile 0.91 -> 0.85;
-  PTS / PRA mean bias about -0.08 / -0.10 (sim mean below actual). Watch live.
+## Milestone 9 (learning loop, phase2; `NBAPROPS_MONITOR=on`, sql/008 + sql/009)
+Nightly after overnight grading (`nbaprops/monitor.py`; every step try/except, never fails the overnight job):
+1. **Distribution grading** -> `dist_grades`: latest pre-tip distribution per player-game, randomized PIT (served and
+   raw = inverse recalibration map), CRPS on the integer grid.
+2. **Error analysis by segment** -> `monitor_daily` (additive sums; any rolling window = a sum): bias / MAE / RMSE by
+   stat for all, projected-minutes bucket, position, home/away, confidence, on the report, team changer, |spread|
+   bucket (pre-tip; morning and the M7 shadow overall only); 50% / 80% coverage, CRPS, PIT deciles, mean bias of the
+   distribution by minutes bucket; P(stat >= line) reliability deciles (PTS >= 20, REB >= 8, AST >= 6, 3PM >= 2,
+   PRA >= 30); P(play) calibration by status and run time.
+3. **Watch list** (from Milestones 5 / 8): daily 50% / 80% coverage by stat (target +- 2 pp), PTS >= 20 reliability
+   (bin off by > 5 pp or ECE > 0.03), distribution mean bias PTS / PRA (> 0.25 / 0.30; backtest -0.08 / -0.10),
+   Probable / Questionable / Doubtful P(play) by run time (> 4 pp), minutes interval coverage (MIN in the coverage
+   rows), morning not-yet-listed players (pplay level `not listed`).
+4. **Drift monitors** -> `model_alerts` (14-day window, pre-tip, champion version family): spec 8.5 alert + forced
+   retrain at |bias| > 0.5 SD or 80% coverage outside 75-85%; warnings for the watch list, significant bias
+   (|t| > 3 and > 0.1 SD) and MAE > 110% of the backtest reference (not checked during the freeze);
+   `retrain_due` (M6 champion has no data from the last 35 days of play) and `audit_due` (> 92 days). An alert stays
+   open until its condition clears. Open alerts are listed in the overnight run summary.
+5. **Champion / challenger**: M7 shadow scored nightly with `scripts/shadow_report.evaluate` -> `challenger_status`
+   (keep champion | frozen | eligible). Never automatic: "eligible" raises an info alert; the user decides.
+6. **Season-start freeze**: no promotion before 2026-11-03 (`reference/learning_loop.json`: season_start + 14 days);
+   enforced by the challenger decision, `shadow_report` and `monthly_retrain` (no publish unless `--force`).
+
+Home PC (needs the local backfill). Reminders: `powershell -ExecutionPolicy Bypass -File scripts\install_reminders.ps1`
+creates two Windows tasks (first Monday of Nov-Jun at 10:00; first Monday of Jan/Apr/Jul/Oct at 10:30) that open a
+window and run the job on "y"; the nightly `retrain_due` / `audit_due` alerts are the backstop.
+- **Monthly M6 retrain**: `python -m scripts.monthly_retrain` (sync the season from Supabase, injury PDFs, candidate
+  vs champion on the last 14 days, publish only if mean pinball is not higher and no quantile is > 1% worse; outside
+  the freeze). `--dry-run`, `--sync-only`, `--force`. Report: `reports/retrain_<date>.md`.
+- **Feature registry** (`reference/feature_registry.json`): every M6 / M7 feature in exactly one group with a daily
+  source (`python -m scripts.feature_registry --check`, also a test). Acceptance (spec 8.3): `--evaluate GROUP
+  --model minutes|rates [--candidate cols]` on the last 4 monthly folds: better in >= 3 of 4 AND game-clustered
+  bootstrap p < 0.05.
+- **Quarterly re-audit**: `python -m scripts.feature_audit` (permutation importance on the last 4 monthly folds; mean
+  delta <= 0 -> `drop_candidate`; nothing removed automatically). Report: `reports/feature_audit_<date>.md`.
 
 ## Milestone 7: shadow mode (user, 2026-10-19)
 - Blend design came after seeing first test results, so M7 runs live in **shadow mode** only (~2 weeks), promoted

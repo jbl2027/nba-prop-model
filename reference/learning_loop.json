@@ -1,0 +1,26 @@
+{
+ "season_start": "2026-10-20",
+ "freeze_days": 14,
+ "window_days": 14,
+ "min_n": 500,
+ "min_bin_n": 100,
+ "min_pplay_n": 100,
+ "coverage_pp": 0.02,
+ "reliability_pp": 0.05,
+ "ece_warn": 0.03,
+ "pplay_pp": 0.04,
+ "mae_ratio_warn": 1.10,
+ "mean_bias_watch": {"pts": 0.25, "pra": 0.3},
+ "retrain_days": 35,
+ "audit_days": 92,
+ "shadow_lookback_days": 60,
+ "recal_window_dates": 60,
+ "recal_min_dates": 20,
+ "recal_min_rows": 2000,
+ "mae_reference_note": "2025-26 test MAE, players who played; longest matching model_version prefix wins. structural-v1: reports/m4_tuning.md default column; +kh-m4: tuned column; +min-m6: reports/m6_bench_scale.md (scaled down). MAE drift is not checked inside the season-start freeze (priors dominate).",
+ "mae_reference": {
+  "structural-v1": {"min": 4.898, "pts": 4.557, "reb": 1.874, "ast": 1.332, "fg3m": 0.889, "stl": 0.716, "blk": 0.508, "tov": 0.891, "pra": 6.003},
+  "structural-v1+kh-m4": {"min": 4.898, "pts": 4.543, "reb": 1.872, "ast": 1.330, "fg3m": 0.883, "stl": 0.716, "blk": 0.505, "tov": 0.888, "pra": 5.987},
+  "structural-v1+min-m6": {"min": 4.611, "pts": 4.435, "reb": 1.831, "ast": 1.307, "fg3m": 0.870, "stl": 0.707, "blk": 0.498, "tov": 0.875, "pra": 5.795}
+ }
+}

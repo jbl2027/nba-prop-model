@@ -1,0 +1,56 @@
+{
+ "note": "Milestone 9 feature registry (spec 8.3). Every feature of a LightGBM model belongs to exactly one group (checked by tests/test_learning_loop.py). Status: accepted (in the model) | candidate (evaluated with scripts.feature_registry --evaluate) | rejected | drop_candidate (failed a quarterly re-audit; removal needs a retrain and the user's go). Sources must be obtainable by the daily cloud pipeline (CLAUDE.md rule 7): espn_box, espn_schedule, espn_lines, injury_report, bios.",
+ "acceptance": {
+  "folds": 4,
+  "fold": "calendar month (the last 4 months with >= 2,000 graded rows); train on everything before the fold with a 1-day embargo",
+  "loss": {"minutes": "mean pinball loss over q10 / q50 / q90 (CRPS proxy of the quantile model)",
+           "rates": "mean over the blended components of |rate x actual minutes - actual| / the structural rate's MAE in the fold"},
+  "min_folds_better": 3,
+  "bootstrap": "game-clustered paired bootstrap of the pooled fold rows, 2,000 resamples",
+  "alpha": 0.05,
+  "rule": "accept only if mean delta loss < 0 in >= 3 of 4 folds AND bootstrap p < 0.05"
+ },
+ "audit": {
+  "cadence_days": 92,
+  "method": "permutation importance on the last 4 monthly folds: shuffle the group's columns jointly within the fold, delta loss = permuted - actual",
+  "rule": "drop_candidate if the mean delta loss over the folds is <= 0 (the group no longer lowers the loss)"
+ },
+ "last_audit": "2026-10-19",
+ "last_audit_note": "registry created 2026-10-19 from the accepted Milestone 6 / 7 designs (reports/m6_minutes.md, reports/m7_rates.md); first scheduled re-audit by 2027-01-19",
+ "models": {
+  "minutes": {"status": "champion (M6, live from the weekend)", "groups": {
+   "recent_minutes": {"features": ["dm2", "dm5", "dm15", "min_l1", "min_l3"], "source": "espn_box", "status": "accepted"},
+   "role": {"features": ["dstart", "pf_rate"], "source": "espn_box", "status": "accepted"},
+   "availability_history": {"features": ["days_off", "since_dnp", "dnp10", "pre_inj", "games_since_return", "games_missed"], "source": "espn_box", "status": "accepted"},
+   "structural_prior": {"features": ["proj_min", "n_season", "n_hist"], "source": "espn_box", "status": "accepted"},
+   "team_change": {"features": ["tc_games", "team_changer"], "source": "espn_box", "status": "accepted"},
+   "teammate_absence": {"features": ["vac_out", "vac_qd", "vac_G", "vac_F", "vac_C", "mates_exp", "share240"], "source": "injury_report", "status": "accepted"},
+   "own_status": {"features": ["status_code"], "source": "injury_report", "status": "accepted"},
+   "schedule": {"features": ["b2b", "days_rest", "games_last_7d", "is_home", "month", "playoffs"], "source": "espn_schedule", "status": "accepted"},
+   "bio": {"features": ["age", "pos"], "source": "bios", "status": "accepted"},
+   "spread_total": {"features": ["team_spread", "abs_spread", "team_total"], "source": "espn_lines", "status": "accepted"}
+  }},
+  "rates": {"status": "challenger (M7 shadow)", "groups": {
+   "structural_rates": {"features": ["r_fg2a", "r_fg2m", "r_fg3a", "r_fg3m", "r_fta", "r_ftm", "r_oreb", "r_dreb", "r_ast", "r_stl", "r_blk", "r_tov", "r_usg", "r_reb", "proj_fg2_pct", "proj_fg3_pct", "proj_ft_pct"], "source": "espn_box", "status": "accepted"},
+   "minutes_role": {"features": ["proj_min", "dm5", "dm15", "dstart", "share240", "mates_exp", "pf_rate"], "source": "espn_box", "status": "accepted"},
+   "teammate_absence": {"features": ["vac_out", "vac_qd"], "source": "injury_report", "status": "accepted"},
+   "redistribution": {"features": ["out_usage_sum", "out_ast_share", "out_reb_share", "top_usage_out", "usage_gain", "ast_gain", "reb_gain"], "source": "injury_report", "status": "accepted"},
+   "pace": {"features": ["pace_team", "pace_opp", "poss_game"], "source": "espn_box", "status": "accepted"},
+   "opponent": {"features": ["opp_d_tov", "opp_d_ftr", "opp_d_3par", "opp_d_ast", "opp_d_orb", "opp_d_blk", "opp_d_ppp", "opp_f_orb", "opp_f_miss"], "source": "espn_box", "status": "accepted"},
+   "schedule_travel": {"features": ["b2b", "days_rest", "games_last_7d", "travel_km", "tz_shift_h", "high_altitude_visit", "rest_diff", "is_home", "month", "playoffs"], "source": "espn_schedule", "status": "accepted"},
+   "spread_total": {"features": ["team_spread", "abs_spread", "team_total"], "source": "espn_lines", "status": "accepted"},
+   "player_context": {"features": ["pos", "age", "n_hist", "n_season", "tc_games", "team_changer", "games_since_return", "status_code"], "source": "bios", "status": "accepted"}
+  }}
+ },
+ "non_lgbm": {
+  "pplay_m5": {"status": "Wednesday promotion", "terms": "status x (mpg>=20, reason type, days listed, hours before tip)", "source": "injury_report"},
+  "structural_kh_m4": {"status": "Wednesday promotion", "terms": "per-component padding / half-life multipliers", "source": "espn_box"},
+  "sim_m8": {"status": "live with M6 (distributions)", "terms": "game / player latent factors, per-player dispersion, recalibration", "source": "espn_box"}
+ },
+ "challengers": [
+  {"group": "espn_closing_line_vs_proxy", "model": "minutes", "status": "planned", "note": "CLAUDE.md known leak: ESPN closing line vs net-rating / pace proxy (spec 4.2)"},
+  {"group": "dvp", "model": "rates", "status": "not planned", "note": "CLAUDE.md rule 5: only as a registry challenger"},
+  {"group": "hot_hand", "model": "rates", "status": "not planned", "note": "CLAUDE.md rule 5: only as a registry challenger"}
+ ],
+ "evaluations": []
+}

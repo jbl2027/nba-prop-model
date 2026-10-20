@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import pandas as pd
 
+from nbaprops import flags
 from nbaprops.pipeline.inputs import ET
 
 SHOW = [("proj_min", "MIN"), ("proj_pts", "PTS"), ("proj_reb", "REB"), ("proj_ast", "AST"), ("proj_fg3m", "3PM"),
@@ -32,7 +33,7 @@ def slate_md(run: dict, proj: pd.DataFrame, games: list[dict], info: dict, min_m
         out.append(f"| {k} | {v} |")
     if not len(proj):
         return "\n".join(out + ["", "_No games to project._"]) + "\n"
-    out += ["", f"Projections are conditional on playing. P(play): injury report status (placeholder table) when "
+    out += ["", f"Projections are conditional on playing. P(play): injury report status ({'M5 model' if flags.PPLAY == 'm5' else 'placeholder table'}) when "
             f"listed, else share of his last 10 active games he appeared in. Shown: expected minutes "
             f"(P(play) × MIN) ≥ {min_minutes:g}. "
             "Confidence: low = rookie/no history, team-changer first 5 games, or back from 10+ game absence; "

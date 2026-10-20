@@ -3,6 +3,7 @@ name: model-check
 # Phase 2 model-path check on Actions, separate from daily.yml: replays a past slate with the models loaded from
 # Supabase Storage (bucket `models`: Milestone 6 minutes champion, Milestone 7 rates in shadow mode). Replays write
 # only to the run artifact (LocalStore); Supabase is read-only here. Each step is timed for the minutes estimate.
+# Job flag-parity: merge check, phase2 with every NBAPROPS_* flag off vs main's code on 3 replayed dates.
 on:
   push:
     branches: [phase2]
@@ -35,11 +36,16 @@ jobs:
         env:
           NBAPROPS_MINUTES_MODEL: lgbm
         run: python -m scripts.daily --mode pretip --date "$DATE" --replay --store local --local-dir out_m6
-      - name: Morning + pretip + overnight, M6 minutes + M7 shadow from Storage + M8 distributions
+      - name: Morning + pretip + overnight, every flag on (M4 k/h, M5 P(play), M6, M7 shadow, M8, M9 monitor)
         env:
+          NBAPROPS_TUNED_KH: "on"
+          NBAPROPS_PPLAY: m5
           NBAPROPS_MINUTES_MODEL: lgbm
           NBAPROPS_RATES_SHADOW: "on"
           NBAPROPS_SIM: "on"
+          NBAPROPS_VENUE: "on"
+          NBAPROPS_REPLAY_FIDELITY: "on"
+          NBAPROPS_MONITOR: "on"
         run: python -m scripts.daily --mode morning,pretip,overnight --date "$DATE" --replay --store local --local-dir out_shadow
       - name: Shadow report (plumbing only; models were trained on this date)
         run: python -m scripts.shadow_report --local-dir out_shadow >> "$GITHUB_STEP_SUMMARY"
@@ -49,3 +55,24 @@ jobs:
           name: model-check
           path: out_*
           if-no-files-found: ignore
+
+  flag-parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main-ref
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Replays with all flags off, phase2 vs main
+        run: python -m scripts.flag_parity --main-dir main-ref --main-python python --out parity_out

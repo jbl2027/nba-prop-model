@@ -27,18 +27,14 @@ import numpy as np
 import pandas as pd
 
 from nbaprops.crosswalk import norm_name
+from nbaprops.pplay import HOURS, design_h, hours_bucket  # shared with live runs
 from scripts import injury_backfill as ib
 from scripts import pplay_model as pm
 from scripts.run_baseline import OUT, SEASONS
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNS = {"morning": dt.time(10, 0), "pretip": dt.time(17, 30)}
-HOURS = [(0, 2, "<2h"), (2, 6, "2-6h"), (6, 12, "6-12h"), (12, 1000, "12h+")]
 VALID = "2022-23"
-
-
-def hours_bucket(h: float) -> str:
-    return next(lab for lo, hi, lab in HOURS if lo <= h < hi)
 
 
 def runtime_status(d: pd.DataFrame) -> dict[str, pd.DataFrame]:
@@ -98,17 +94,6 @@ def with_run(d: pd.DataFrame, rs: pd.DataFrame, run: str) -> pd.DataFrame:
     x["hbucket"] = x["hours"].map(lambda h: hours_bucket(h) if pd.notna(h) else None)
     x["run"] = run
     return x
-
-
-def design_h(x: pd.DataFrame) -> tuple[np.ndarray, list[str]]:
-    X, names = pm.design(x)
-    cols, extra = [X], []
-    for s in pm.STATUSES:
-        is_s = (x["status"] == s).to_numpy(float)
-        for _, _, lab in HOURS[1:]:
-            cols.append((is_s * (x["hbucket"] == lab).to_numpy(float))[:, None])
-            extra.append(f"{s} x hours {lab}")
-    return np.hstack(cols), names + extra
 
 
 def brier(p, y) -> float:
@@ -202,8 +187,14 @@ def main() -> None:
         md.append(f"| {r} | {len(z):,} | {z['appeared'].mean():.3f} | " + " | ".join(f"{z[c].mean():.3f}" for c in models) + " |")
     md += ["", "Chosen per run time (on 2022-23): " + ", ".join(f"{r}: **{models[c]}**" for r, c in choice.items()) + "."]
     (ROOT / "reports" / "m5_pplay_runtime.md").write_text("\n".join(md) + "\n", encoding="utf-8")
+    # live model (nbaprops/pplay.py): the hours-aware model refit on every season (as pplay_model.json's coef)
+    stack = pd.concat([v[v["status"].notna()] for v in runs.values()], ignore_index=True)
+    Xh, nh = design_h(stack)
+    bh = pm.fit(Xh, stack["appeared"].to_numpy(float), nh)
     (ROOT / "reference" / "pplay_runtime.json").write_text(json.dumps({"choice": {r: models[c] for r, c in choice.items()},
-                                                                       "hours_buckets": [lab for _, _, lab in HOURS]}, indent=1))
+                                                                       "hours_buckets": [lab for _, _, lab in HOURS],
+                                                                       "features": nh, "coef": [float(v) for v in bh],
+                                                                       "fit_seasons": SEASONS, "fit_rows": len(stack)}, indent=1))
     print("\n".join(md))
 
 

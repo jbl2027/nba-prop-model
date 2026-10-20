@@ -128,10 +128,21 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   Never deletes opening rows, line moves, suspension flips, closing rows or unclassified (null) rows.
 
 ## Phase 2 status (branch phase2; see docs/PHASE2_NOTES.md)
-- Flags in daily.yml env (all off by default): `NBAPROPS_MINUTES_MODEL=lgbm` (M6 champion from Storage),
+- Every Phase 2 change sits behind a flag in `nbaprops/flags.py` (env, read at import); every default = main's
+  behaviour. Merge check: `python -m scripts.flag_parity` (replays 3 dates, all flags off, phase2 vs main's code:
+  identical projections; also the `flag-parity` job in `model_check.yml`). Flags: `NBAPROPS_TUNED_KH=on` (M4),
+  `NBAPROPS_PPLAY=m5` (M5 hours-aware P(play), `nbaprops/pplay.py`), `NBAPROPS_MINUTES_MODEL=lgbm` (M6),
   `NBAPROPS_RATES_SHADOW=on` (M7 shadow rows: run_kind `shadow`, run_id `~m7`, never on the dashboard),
-  `NBAPROPS_SIM=on` (M8 distributions, timing only until the M10 schema). Artifacts: `scripts/train_minutes.py`,
-  `scripts/train_rates.py` (home PC) -> Storage bucket `models`. Path check on Actions: `.github/workflows/model_check.yml`.
+  `NBAPROPS_SIM=on` (M8 distributions -> `projection_dists`, sql/008), `NBAPROPS_VENUE=on` (venue on scheduled
+  games rows), `NBAPROPS_REPLAY_FIDELITY=on` (replay fixes), `NBAPROPS_MONITOR=on` (M9 nightly loop, sql/009).
+  model_version gains `+kh-m4`, `+pplay-m5`, `+min-m6-<version>` when those are on.
+- Artifacts: `scripts/train_minutes.py`, `scripts/train_rates.py` (home PC) -> Storage bucket `models`.
+- M9 (`nbaprops/monitor.py`, after overnight grading): dist_grades (PIT / CRPS), monitor_daily (additive sums by
+  segment), model_alerts (spec 8.5 drift + watch list + retrain/audit reminders), sim_recal (live recalibration
+  window), challenger_status (M7 shadow scored nightly; promotion is never automatic; season-start freeze 14 days,
+  `reference/learning_loop.json`). Home PC: `scripts.monthly_retrain` (M6), `scripts.feature_audit` (quarterly),
+  `scripts.feature_registry` (`reference/feature_registry.json`, spec 8.3 acceptance); reminders:
+  `scripts/install_reminders.ps1` (Windows tasks) + nightly retrain_due / audit_due alerts.
 - Shadow vs champion: `python -m scripts.shadow_report` (spec 8.4 rules, MAE until live CRPS).
 
 ## Architecture

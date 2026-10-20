@@ -29,28 +29,15 @@ import numpy as np
 import pandas as pd
 
 from nbaprops import availability as av
+# shared with live runs (train/serve parity)
+from nbaprops.pplay import DAYS, STATUSES, days_bucket, design, predict, reason_type  # noqa: F401
 from nbaprops import structural as st
 from scripts.run_baseline import OUT, PARAMS, SEASONS, load
 
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = ["2023-24", "2024-25", "2025-26"]
-STATUSES = ["Available", "Probable", "Questionable", "Doubtful", "Out"]
 PLACEHOLDER = {"Out": 0.0, "Doubtful": 0.08, "Questionable": 0.55, "Probable": 0.93, "Available": 1.0}
-DAYS = [(0, 0, "0"), (1, 2, "1-2"), (3, 6, "3-6"), (7, 10_000, "7+")]
 RIDGE = 1.0
-
-
-def reason_type(r: str | None) -> str:
-    r = r if isinstance(r, str) else ""
-    if "Injury Management" in r or r.strip().startswith("Rest"):
-        return "rest"
-    if r.startswith(("Injury/Illness", "Concussion", "Return to Competition", "Health and Safety")):
-        return "injury"
-    return "other"
-
-
-def days_bucket(d: int) -> str:
-    return next(lab for lo, hi, lab in DAYS if lo <= d <= hi)
 
 
 # ------------------------------------------------------------------ data
@@ -116,20 +103,6 @@ def build() -> pd.DataFrame:
 
 
 # ------------------------------------------------------------------ logistic model
-def design(d: pd.DataFrame) -> tuple[np.ndarray, list[str]]:
-    """Per-status intercept + per-status effects (mpg>=20, reason rest/other vs injury, days buckets vs 0)."""
-    cols, names = [], []
-    for s in STATUSES:
-        is_s = (d["status"] == s).to_numpy(float)
-        feats = {"": np.ones(len(d)), "mpg20": d["mpg20"].to_numpy(float),
-                 "rest": (d["rtype"] == "rest").to_numpy(float), "other": (d["rtype"] == "other").to_numpy(float)}
-        feats.update({f"days {lab}": (d["dbucket"] == lab).to_numpy(float) for _, _, lab in DAYS[1:]})
-        for k, v in feats.items():
-            cols.append(is_s * v)
-            names.append(f"{s}{' x ' + k if k else ''}")
-    return np.column_stack(cols), names
-
-
 def fit(X: np.ndarray, y: np.ndarray, names: list[str], iters: int = 50) -> np.ndarray:
     pen = np.array([0.01 if " x " not in n else RIDGE for n in names])  # tiny on intercepts: Out ~ never plays
     b = np.zeros(X.shape[1])
@@ -142,10 +115,6 @@ def fit(X: np.ndarray, y: np.ndarray, names: list[str], iters: int = 50) -> np.n
         if np.abs(step).max() < 1e-8:
             break
     return b
-
-
-def predict(X: np.ndarray, b: np.ndarray) -> np.ndarray:
-    return 1 / (1 + np.exp(-X @ b))
 
 
 # ------------------------------------------------------------------ evaluation

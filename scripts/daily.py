@@ -28,7 +28,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from nbaprops import db, quality, rawstore
+from nbaprops import db, flags, quality, rawstore
 from nbaprops.pipeline import inputs, overnight, projector, summary
 from nbaprops.pipeline.inputs import ET
 from nbaprops.pipeline.store import LocalStore, SupabaseStore
@@ -70,8 +70,9 @@ def already_done(store, date: dt.date, mode: str) -> bool:
 def scheduled_game(g: dict) -> dict:
     return {"game_id": g["espn_game_id"], "nba_game_id": None, "season": g["season"], "season_type": g["season_type"],
             "game_date": g["game_date"], "tip_utc": g["tip_utc"], "home": g["home"], "away": g["away"],
-            "home_score": None, "away_score": None, "n_ot": None, "venue_id": g.get("venue_id"),
-            "neutral_site": g.get("neutral_site"),
+            "home_score": None, "away_score": None, "n_ot": None,
+            "venue_id": g.get("venue_id") if flags.VENUE else None,
+            "neutral_site": g.get("neutral_site") if flags.VENUE else None,
             "nba_cup_final": False}
 
 
@@ -82,11 +83,14 @@ def cached_summary(gid: str) -> dict:
 # ------------------------------------------------------------------ morning / pretip
 def run_slate(store, run: dict, live: bool, now_utc: dt.datetime) -> tuple[str, dict]:
     target = dt.date.fromisoformat(run["target_date"])
-    # games that tipped before the as-of time are skipped (live and replay alike; a replayed game that already
-    # tipped would also be in the history); test runs project everything
+    # games that tipped before the as-of time are skipped; test runs project everything. NBAPROPS_REPLAY_FIDELITY:
+    # replays too (a replayed game that already tipped would also be in the history); off = main (replays keep all)
     games = [g for g in inputs.slate(target)
-             if run["run_kind"] == "test" or pd.Timestamp(g["tip_utc"]) > pd.Timestamp(run["asof_utc"])]
+             if run["run_kind"] == "test" or (not live and not flags.REPLAY_FIDELITY)
+             or pd.Timestamp(g["tip_utc"]) > pd.Timestamp(run["asof_utc"])]
     info: dict[str, str] = {}
+    if flags.active():
+        info["flags"] = ", ".join(f"{k.removeprefix('NBAPROPS_')}={v}" for k, v in flags.active().items())
     if not games:
         info["slate"] = "no games left to project"
         return summary.slate_md(run, pd.DataFrame(), [], info), {"games": 0}
@@ -102,7 +106,7 @@ def run_slate(store, run: dict, live: bool, now_utc: dt.datetime) -> tuple[str, 
     asof_et = pd.Timestamp(run["asof_utc"]).tz_convert(ET).to_pydatetime()
     report = inputs.latest_report(asof_et, asof_et - dt.timedelta(hours=30))
     hist_games, hist_pg = projector.load_history(store, run["asof_utc"])
-    if not live:   # replay: inactive players are missing from the box listing, the live roster has them
+    if not live and flags.REPLAY_FIDELITY:   # replay: inactive players are missing from the box listing
         n0 = len(roster)
         roster = inputs.add_report_players(roster, report, target, hist_pg, hist_games, games[0]["season"])
         info["rosters"] += f" + {len(roster) - n0} report-only players"
@@ -141,6 +145,7 @@ def run_slate(store, run: dict, live: bool, now_utc: dt.datetime) -> tuple[str, 
         root = os.environ.get("NBAPROPS_MODEL_DIR")      # local artifacts (dry runs); default Supabase Storage
         mm = MinutesModel(artifacts.LocalArtifacts(Path(root)) if root else None)
         info["minutes model"] = f"lgbm {mm.meta.get('version')} (data through {mm.meta.get('data_through')})"
+        run["model_version"] = run["model_version"].replace("structural-v1", f"structural-v1+min-m6-{mm.meta.get('version')}", 1)
     rm, rctx = None, None
     if projector.RATES_SHADOW:     # Milestone 7 in shadow mode: a failure never blocks the champion
         try:
@@ -162,12 +167,18 @@ def run_slate(store, run: dict, live: bool, now_utc: dt.datetime) -> tuple[str, 
         info["M7 shadow"] = f"failed ({type(e).__name__}: {e})"
         rm = None
         proj = projector.project_slate(hist_games, hist_pg, bios, games, roster, e2n, projector.load_params(), lines, mm)
+    if flags.PPLAY == "m5":     # Milestone 5 P(play) for report-listed players
+        from nbaprops import pplay
+        prior = pplay.prior_statuses(store, hist_games, games[0]["season"], replay=not live)
+        roster = pplay.apply(roster, proj, games, hist_games, prior, pplay.Model())
+        info["P(play)"] = f"M5 hours-aware model for {int((roster['pplay_source'] == 'm5').sum())} report-listed players"
     out = projector.finalize(proj, roster, games, lines, run)
-    if os.environ.get("NBAPROPS_SIM") == "on" and mm is not None:   # Milestone 8 distributions (timing only for now)
+    dists = pd.DataFrame()
+    if flags.SIM and mm is not None:   # Milestone 8 distributions (stored in projection_dists, sql/008)
         try:
             from nbaprops.pipeline import sim_live
-            dist, secs = sim_live.run(out, proj)
-            info["distributions"] = f"{len(dist)} players x 10,000 draws in {secs:.1f} s (not stored until Milestone 10)"
+            dists, secs = sim_live.run(out, proj)
+            info["distributions"] = f"{len(dists)} players x 10,000 draws in {secs:.1f} s"
         except Exception as e:  # noqa: BLE001
             log.exception("simulation failed")
             info["distributions"] = f"failed ({type(e).__name__}: {e})"
@@ -200,6 +211,12 @@ def run_slate(store, run: dict, live: bool, now_utc: dt.datetime) -> tuple[str, 
     store.upsert("projections", out)
     if len(shadow):
         store.upsert("projections", shadow)
+    if len(dists):
+        try:
+            store.upsert("projection_dists", sim_live.rows(dists, out, run))
+        except RuntimeError as e:     # table missing until sql/008 is applied
+            log.warning("projection_dists not written: %s", e)
+            info["distributions"] += " (not stored: apply sql/008_distributions.sql)"
     tc = out.drop_duplicates("player_key")
     info["team changers"] = f"{int(tc['team_changer'].sum())} players in their first 15 games with a new team"
     return summary.slate_md(run, out, games, info), {"games": len(games), "players": int(out["player_key"].nunique()),
@@ -237,7 +254,13 @@ def run_overnight(store, run: dict, live: bool, now_utc: dt.datetime) -> tuple[s
         except RuntimeError as e:
             log.warning("baseline_preds not written: %s", e)
             info["season-avg baseline"] = "not written (apply sql/003_dashboard_views.sql)"
-    return summary.overnight_md(run, info, grades, dq), {"games": len(g), "graded": len(grades), **info}
+    extra = ""
+    if flags.MONITOR:     # Milestone 9 learning loop (never fails the overnight job)
+        from nbaprops import monitor
+        mon = monitor.nightly(store, dt.date.fromisoformat(run["target_date"]), proj, grades, now_utc, live)
+        extra = monitor.summary_md(mon)
+        info.update({k: v for k, v in mon.items() if not k.startswith("_")})
+    return summary.overnight_md(run, info, grades, dq) + extra, {"games": len(g), "graded": len(grades), **info}
 
 
 def run_one(mode: str, target: dt.date, args, started: dt.datetime, store, live: bool) -> str:

@@ -31,7 +31,7 @@ import pandas as pd
 from nbaprops import rates as rt
 from nbaprops import structural as st
 from scripts import minutes_model as mm
-from scripts.run_baseline import LABEL, OUT, SEASONS, load
+from scripts.run_baseline import BASE_SEASONS, LABEL, OUT, SEASONS, load
 
 log = logging.getLogger("rates")
 ROOT = Path(__file__).resolve().parents[1]
@@ -76,8 +76,8 @@ def build_feats() -> list[str]:
 
 def cached_build() -> tuple[pd.DataFrame, list[str]]:
     """build(), cached in data/processed/m7_frame.parquet: rebuilt when a backfill input or the feature code is newer."""
-    path = OUT / "m7_frame.parquet"
-    src = [p for p in OUT.rglob("*.parquet") if p.name != path.name and "walkforward" not in p.name]
+    path = OUT / ("m7_frame.parquet" if SEASONS == BASE_SEASONS else f"m7_frame_{'_'.join(SEASONS[len(BASE_SEASONS):])}.parquet")
+    src = [p for p in OUT.rglob("*.parquet") if not p.name.startswith("m7_frame") and "walkforward" not in p.name]
     src += [ROOT / "nbaprops" / f for f in ("minutes.py", "rates.py", "structural.py", "availability.py")]
     if path.exists() and path.stat().st_mtime > max(p.stat().st_mtime for p in src):
         return pd.read_parquet(path), build_feats()
