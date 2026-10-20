@@ -35,7 +35,9 @@ def replay(code: Path, python: str, date: str, out: Path) -> pd.DataFrame:
     if r.returncode != 0:
         raise RuntimeError(f"{code.name} {date} failed:\n{r.stdout[-2000:]}\n{r.stderr[-3000:]}")
     p = out / "projections.parquet"
-    return pd.read_parquet(p) if p.exists() else pd.DataFrame()
+    if not p.exists():
+        raise RuntimeError(f"{code.name} {date}: no projections written to {out}")
+    return pd.read_parquet(p)
 
 
 def compare(a: pd.DataFrame, b: pd.DataFrame) -> list[str]:
@@ -68,7 +70,7 @@ def main() -> None:
     main_dir = Path(args.main_dir).resolve()
     venv = main_dir / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     main_py = args.main_python or (str(venv) if venv.exists() else sys.executable)
-    out = Path(args.out or tempfile.mkdtemp(prefix="flag_parity_"))
+    out = Path(args.out or tempfile.mkdtemp(prefix="flag_parity_")).resolve()     # main runs from its own folder
     md = ["## Flag parity: phase2 (all flags off) vs main", "",
           f"main: `{main_dir}` · phase2: `{ROOT}` · modes {MODES}", "",
           "| date | rows (main) | rows (phase2) | identical |", "|---|---|---|---|"]

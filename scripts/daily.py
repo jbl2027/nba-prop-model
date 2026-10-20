@@ -83,11 +83,12 @@ def cached_summary(gid: str) -> dict:
 # ------------------------------------------------------------------ morning / pretip
 def run_slate(store, run: dict, live: bool, now_utc: dt.datetime) -> tuple[str, dict]:
     target = dt.date.fromisoformat(run["target_date"])
-    # games that tipped before the as-of time are skipped; test runs project everything. NBAPROPS_REPLAY_FIDELITY:
-    # replays too (a replayed game that already tipped would also be in the history); off = main (replays keep all)
+    # games that tipped before the as-of time are skipped; test runs project everything. Replays too with
+    # NBAPROPS_REPLAY_FIDELITY or a model flag (a replayed game that already tipped is also in the history, which the
+    # M6 / M7 feature assembly cannot take); all flags off = main (replays keep every game)
+    skip_tipped = live or flags.REPLAY_FIDELITY or flags.MINUTES_MODEL == "lgbm" or flags.RATES_SHADOW
     games = [g for g in inputs.slate(target)
-             if run["run_kind"] == "test" or (not live and not flags.REPLAY_FIDELITY)
-             or pd.Timestamp(g["tip_utc"]) > pd.Timestamp(run["asof_utc"])]
+             if run["run_kind"] == "test" or not skip_tipped or pd.Timestamp(g["tip_utc"]) > pd.Timestamp(run["asof_utc"])]
     info: dict[str, str] = {}
     if flags.active():
         info["flags"] = ", ".join(f"{k.removeprefix('NBAPROPS_')}={v}" for k, v in flags.active().items())

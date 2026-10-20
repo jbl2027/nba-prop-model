@@ -9,7 +9,8 @@ live behaviour exactly (checked by scripts/flag_parity.py: replays with all flag
   NBAPROPS_SIM=on               M8 distributions (needs lgbm minutes); stored when sql/008 is applied
   NBAPROPS_VENUE=on             venue id / neutral site on today's scheduled `games` rows (default: null, as main)
   NBAPROPS_REPLAY_FIDELITY=on   replays skip games tipped before the as-of time and add report-only (inactive)
-                                players to the box-listing roster (default: main's replay behaviour)
+                                players to the box-listing roster (default: main's replay behaviour; the skip is
+                                also on whenever NBAPROPS_MINUTES_MODEL=lgbm or NBAPROPS_RATES_SHADOW=on)
   NBAPROPS_MONITOR=on           M9 nightly learning loop after overnight grading (nbaprops/monitor.py)
 Tooling only (no effect on stored projections): NBAPROPS_MODEL_DIR (local artifacts), NBAPROPS_DUMP_FEATURES.
 """
