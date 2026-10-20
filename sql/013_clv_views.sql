@@ -98,24 +98,28 @@ from k;
 -- close: the MEDIAN main closing line across sportsbooks (no PrizePicks / Underdog) for the player + game + market,
 -- closing_source = 'consensus_fallback', line CLV only (prices null).
 create view v_clv_props as
-with g as (
-  select game_id, player_key, market, model_side, count(*) as book_count, bool_or(not is_dfs) as has_book
-  from v_clv_offers
-  group by game_id, player_key, market, model_side
+with o as materialized (   -- evaluate v_clv_offers once (inlined twice it exceeded anon's 3 s statement timeout)
+  select * from v_clv_offers
+),
+w as (
+  select o.*,
+         count(*) over k               as book_count,
+         bool_or(not o.is_dfs) over k  as has_book
+  from o
+  window k as (partition by o.game_id, o.player_key, o.market, o.model_side)
 ),
 r as (
-  select o.*, g.book_count,
+  select w.*,
          row_number() over (
-           partition by o.game_id, o.player_key, o.market, o.model_side
-           order by (o.is_dfs and g.has_book),
-                    case o.model_side when 'under' then -o.flag_line else o.flag_line end,
-                    case when o.flag_price is null then null when o.flag_price < 0 then 1 + 100.0 / (-o.flag_price)
-                         else 1 + o.flag_price / 100.0 end desc nulls last,
-                    o.book) as rn
-  from v_clv_offers o
-  join g on g.game_id = o.game_id and g.player_key = o.player_key and g.market = o.market and g.model_side = o.model_side
+           partition by w.game_id, w.player_key, w.market, w.model_side
+           order by (w.is_dfs and w.has_book),
+                    case w.model_side when 'under' then -w.flag_line else w.flag_line end,
+                    case when w.flag_price is null then null when w.flag_price < 0 then 1 + 100.0 / (-w.flag_price)
+                         else 1 + w.flag_price / 100.0 end desc nulls last,
+                    w.book) as rn
+  from w
 ),
-cons as (
+cons as materialized (
   select game_id, player_key, market, percentile_cont(0.5) within group (order by line) as med_line, count(*) as n_books
   from clv_closing_main
   where book not in ('prizepicks', 'underdog')
