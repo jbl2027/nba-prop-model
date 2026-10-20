@@ -13,6 +13,7 @@
 -- projection's as-of time. v_edges is the live board: the latest projection vs each book's line now.
 -- Probabilities are conditional on playing (a prop on a player who does not play is void).
 
+drop view if exists prop_edges_grouped;   -- sql/012 (built on v_edges): re-run 012 after re-running this file
 drop view if exists v_edge_summary;
 drop view if exists v_edge_results;
 drop view if exists v_clv;

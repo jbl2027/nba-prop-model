@@ -111,6 +111,8 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   `v_edge_results`, `v_edge_summary`, `v_edge_thresholds` (anon SELECT; building blocks `edge_pairs` / `edge_calc` not
   granted). Flags use only lines fetched <= projection time; closing = last is_closing snapshot. Tests:
   `tests/test_edge_views.py` (DuckDB). Anon access check: `python -m scripts.check_anon`.
+- `prop_edges_grouped` (`sql/012`, on v_edges): one row per player+game+market+side, best real-book offer, `book_count`,
+  `offers` JSON. 007 drops it: re-run 012 after re-running 007.
 
 ## Prop line collection (`nbaprops/lines.py`, `scripts/lines.py`, `.github/workflows/lines.yml`, `sql/004`)
 - Collection only (no edges, not used by the model). Separate workflow: never touches daily.yml or its tables.

@@ -423,3 +423,15 @@ Sample:
 The flag thresholds in force: `market`, `stat`, `proj_edge_min` (points) and `prob_edge_min` (probability).
 
 Sample: `{"market": "pts", "stat": "PTS", "proj_edge_min": 1.5, "prob_edge_min": 0.05}`
+
+### prop_edges_grouped (sql/012)
+
+The Best Bets board with one row per player + game + market + side (`v_edges` has one row per book offer). Every
+`v_edges` column, taken from the best offer for that side: a real sportsbook before PrizePicks / Underdog (their +100
+prices are placeholders; a DFS-only prop still shows), not suspended first, then lowest line for OVER / highest for
+UNDER, then the better price (-118 beats -121). Extra columns:
+
+| column | type | meaning |
+|---|---|---|
+| book_count | int | offers for this prop (books listing it on this side) |
+| offers | jsonb | every offer, strongest first: `{book, line, price, edge, edge_pct, strength, suspended}`; price = that side's American odds, edge = projection - line, edge_pct = edge / line x 100, strength = edge_ratio |
