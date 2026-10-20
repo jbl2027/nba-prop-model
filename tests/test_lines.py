@@ -116,7 +116,7 @@ def test_recent_snapshot_skips_duplicate_trigger_but_not_closing(env):
     store, _ = env
     lines.run(store, now_utc=at(14, 3), client=Fake(odds()))
     c = Fake(odds())
-    r = lines.run(store, now_utc=at(14, 7), client=c)                        # backup cron 4 min after the local task
+    r = lines.run(store, now_utc=at(14, 7), client=c)                        # backup cron 4 min after the scheduler
     assert c.calls == [] and "snapshotted < 10 min ago: PHI@NYK" in r["detail"]
     lines.run(store, now_utc=at(22, 25), client=Fake(odds()))               # 35 min before tip: not closing
     c = Fake(odds())

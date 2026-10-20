@@ -3,7 +3,7 @@ name: lines
 # Prop line collection (PropLine API). Independent of daily.yml: no shared steps, artifacts or state, so a
 # PropLine failure never affects projections. Collection only.
 #
-# Primary trigger: the home-PC scheduled task (scripts/trigger_lines.py, :03/:33). This cron is the BACKUP:
+# Primary trigger: the Supabase scheduler (sql/011, docs/LINES_SCHEDULER.md). This cron is the BACKUP:
 # every 30 min at :07/:37 (off the busy :00/:30 marks) from 10:07 AM to 10:07 PM ET (25 runs a day), so every game
 # normally gets a snapshot ~23 min before a :00/:30 tip (its closing snapshot). GitHub cron is UTC and has no time zone:
 # UTC slots needed by only one offset are limited by month/day (EDT 2nd Sunday of March - Oct, EST Nov - DST;

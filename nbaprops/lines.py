@@ -41,7 +41,7 @@ DAILY_CAP = 700
 CLOSING_MIN = 30.0           # snapshots in a game's final 30 min store every line (is_closing)
 WINDOW_START = dt.time(10, 0)
 EVENTS_EVERY = dt.timedelta(hours=2)
-MIN_GAP = dt.timedelta(minutes=10)   # a game snapshotted this recently is skipped (two triggers: local task + backup cron)
+MIN_GAP = dt.timedelta(minutes=10)   # a game snapshotted this recently is skipped (two triggers: Supabase scheduler + backup cron)
 MATCH_TOL = dt.timedelta(hours=3)
 NBA_TEAM_TO_TRI = {f"nba:{v[0]}": k for k, v in TEAMS.items()}
 XWALK = Path(__file__).resolve().parents[1] / "reference" / "player_xwalk.csv"
