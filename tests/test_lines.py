@@ -112,6 +112,23 @@ def test_no_propline_call_before_window_or_without_open_games(env):
     assert c.calls == []
 
 
+def test_recent_snapshot_skips_duplicate_trigger_but_not_closing(env):
+    store, _ = env
+    lines.run(store, now_utc=at(14, 3), client=Fake(odds()))
+    c = Fake(odds())
+    r = lines.run(store, now_utc=at(14, 7), client=c)                        # backup cron 4 min after the local task
+    assert c.calls == [] and "snapshotted < 10 min ago: PHI@NYK" in r["detail"]
+    lines.run(store, now_utc=at(22, 25), client=Fake(odds()))               # 35 min before tip: not closing
+    c = Fake(odds())
+    assert lines.run(store, now_utc=at(22, 33), client=c)["games"][0]["closing"] and c.calls == ["odds:99"]
+    c = Fake(odds())
+    lines.run(store, now_utc=at(22, 37), client=c)                           # closing already taken 4 min ago
+    assert c.calls == []
+    c = Fake(odds())
+    assert lines.run(store, now_utc=at(22, 50), client=c)["games"][0]["closing"]   # pre-tip run 10 min before tip
+    assert c.calls == ["odds:99"]
+
+
 def test_match_events_needs_teams_and_time():
     g = [{"game_id": "g1", "home": "NYK", "away": "PHI", "tip_utc": TIP}]
     m = lines.match_events(g, Fake(None).events()[1])

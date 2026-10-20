@@ -41,6 +41,7 @@ DAILY_CAP = 700
 CLOSING_MIN = 30.0           # snapshots in a game's final 30 min store every line (is_closing)
 WINDOW_START = dt.time(10, 0)
 EVENTS_EVERY = dt.timedelta(hours=2)
+MIN_GAP = dt.timedelta(minutes=10)   # a game snapshotted this recently is skipped (two triggers: local task + backup cron)
 MATCH_TOL = dt.timedelta(hours=3)
 NBA_TEAM_TO_TRI = {f"nba:{v[0]}": k for k, v in TEAMS.items()}
 XWALK = Path(__file__).resolve().parents[1] / "reference" / "player_xwalk.csv"
@@ -231,6 +232,18 @@ def has_column(store, table: str, col: str) -> bool:
         return False
 
 
+def recent_snapshots(store, game_ids: list[str], now_utc: dt.datetime) -> dict[str, bool]:
+    """game_id -> is_closing of its latest successful snapshot, for games snapshotted within MIN_GAP."""
+    if not game_ids:
+        return {}
+    s = store.read("prop_snapshots", "game_id,fetched_at,is_closing,http_status", {"game_id": f"in.({','.join(game_ids)})"})
+    if not len(s):
+        return {}
+    s = s[(pd.to_numeric(s["http_status"]) == 200)
+          & (pd.to_datetime(s["fetched_at"], utc=True) > pd.Timestamp(now_utc) - MIN_GAP)].sort_values("fetched_at")
+    return {g: bool(c) for g, c in zip(s["game_id"], s["is_closing"])}
+
+
 def last_stored(store, game_ids: list[str]) -> pd.DataFrame:
     """Each key's most recent stored rows (all lines of its latest fetched_at) for these games."""
     if not game_ids:
@@ -291,6 +304,11 @@ def run(store, now_utc: dt.datetime | None = None, et_date: dt.date | None = Non
     unmatched = [f"{g['away']}@{g['home']}" for g in games if g["game_id"] not in ev]
 
     todo = sorted([g for g in games if g["game_id"] in ev], key=lambda g: g["tip_utc"])
+    # skip a game snapshotted < MIN_GAP ago, unless it has since entered its closing window (needs a closing snapshot)
+    recent = recent_snapshots(store, [g["game_id"] for g in todo], now_utc)
+    dup = [g for g in todo if g["game_id"] in recent
+           and (recent[g["game_id"]] or (g["tip_utc"] - pd.Timestamp(now_utc)).total_seconds() / 60 > CLOSING_MIN)]
+    todo = [g for g in todo if g not in dup]
     room = max(cap - used - client.requests, 0)
     skipped = todo[room:]
     todo = todo[:room]
@@ -338,6 +356,8 @@ def run(store, now_utc: dt.datetime | None = None, et_date: dt.date | None = Non
                "unmapped": "; ".join(f"{n}|{p}" for n, p in sorted(unmapped, key=str)) or None,
                "detail": "; ".join([f"{k}: {v}" for k, v in info.items()]
                                    + ([f"no PropLine event: {', '.join(unmatched)}"] if unmatched else [])
+                                   + ([f"snapshotted < {MIN_GAP.seconds // 60} min ago: "
+                                       f"{', '.join(g['away'] + '@' + g['home'] for g in dup)}"] if dup else [])
                                    + ([f"cap {cap} reached: skipped {', '.join(g['away'] + '@' + g['home'] for g in skipped)}"]
                                       if skipped else [])) or None}
     seen = {}
