@@ -117,9 +117,11 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
 - PropLine API (`X-API-Key` header, key `PROPLINE_API_KEY`; never print it). Free tier 1,000 requests/UTC day,
   every request counts (events list too). Our hard cap: 700 per UTC day in `prop_api_usage` (PropLine's own
   `x-daily-used` header is respected as well). One request per open game per run (8 markets x 6 books).
-- Triggered every 30 min at :03/:33 by the home-PC task `nbaprops-lines-trigger` (`scripts/trigger_lines.py`,
-  `scripts/install_lines_trigger.ps1`; wake-to-run) since GitHub cron skipped most runs on 2026-10-19/20. lines.yml cron
-  is the backup at :07/:37, 10:07 AM - 10:07 PM ET (month/day-limited UTC crons for EDT/EST; verified for
+- Dispatched by Supabase (`sql/011_lines_scheduler.sql`, docs/LINES_SCHEDULER.md): pg_cron every 5 min runs
+  `ops.lines_tick()`, which calls GitHub's workflow-dispatch API via pg_net (PAT in Vault `github_lines_pat`) at the :07/:37
+  slots and 8-13 min before each tip (ESPN scoreboard via pg_net), 10 AM - 11 PM ET. GitHub cron skipped most runs on
+  2026-10-19/20. Temporary: home-PC task `nbaprops-lines-trigger` (`scripts/trigger_lines.py`) until the Supabase job is
+  confirmed for a full day. lines.yml cron is the backup at :07/:37, 10:07 AM - 10:07 PM ET (month/day-limited UTC crons for EDT/EST; verified for
   every day of 2026-30). Games come from ESPN (free); PropLine NBA events carry no ESPN id, so they are matched
   on NBA team ids + tip within 3 h (`prop_events`; events list at most every 2 h, only if a game is unmapped).
 - Stored: main lines only (Underdog: payout_multiplier 1.0 on every side); a (game, book, market, player) row
