@@ -3,23 +3,24 @@ name: lines
 # Prop line collection (PropLine API). Independent of daily.yml: no shared steps, artifacts or state, so a
 # PropLine failure never affects projections. Collection only.
 #
-# Every 30 min at :03/:33 from 10:03 AM to 10:03 PM ET (25 runs a day), so every game normally gets a
-# snapshot ~27 min before a :00/:30 tip (its closing snapshot). GitHub cron is UTC and has no time zone:
+# Primary trigger: the home-PC scheduled task (scripts/trigger_lines.py, :03/:33). This cron is the BACKUP:
+# every 30 min at :07/:37 (off the busy :00/:30 marks) from 10:07 AM to 10:07 PM ET (25 runs a day), so every game
+# normally gets a snapshot ~23 min before a :00/:30 tip (its closing snapshot). GitHub cron is UTC and has no time zone:
 # UTC slots needed by only one offset are limited by month/day (EDT 2nd Sunday of March - Oct, EST Nov - DST;
 # Mar 8-14 and Nov 1-7 get both: 27 runs/day, the extras exit before 10 AM / after the last tip). Season months only (Oct-Jun).
 # scripts.lines exits without any PropLine call when no game is left to tip.
 on:
   schedule:
-    - cron: "3,33 14 * 4-6,10 *"           # EDT 10:03, 10:33 AM
-    - cron: "3,33 14 8-31 3 *"             #   March: DST starts on the 2nd Sunday (8th-14th)
-    - cron: "3,33 14 1-7 11 *"             #   November: DST ends on the 1st Sunday (1st-7th)
-    - cron: "3,33 15-23 * 1-6,10-12 *"     # EDT 11:03 AM - 7:33 PM / EST 10:03 AM - 6:33 PM
-    - cron: "3,33 0-1 * 1-6,10-12 *"       # EDT 8:03 - 9:33 PM / EST 7:03 - 8:33 PM (UTC next day)
-    - cron: "3 2 * 1-6,10-12 *"            # EDT 10:03 PM / EST 9:03 PM
-    - cron: "33 2 * 11,12,1,2 *"           # EST 9:33 PM
-    - cron: "33 2 1-15 3 *"                #   March, until DST (UTC next day)
-    - cron: "3 3 * 11,12,1,2 *"            # EST 10:03 PM
-    - cron: "3 3 1-15 3 *"
+    - cron: "7,37 14 * 4-6,10 *"           # EDT 10:07, 10:37 AM
+    - cron: "7,37 14 8-31 3 *"             #   March: DST starts on the 2nd Sunday (8th-14th)
+    - cron: "7,37 14 1-7 11 *"             #   November: DST ends on the 1st Sunday (1st-7th)
+    - cron: "7,37 15-23 * 1-6,10-12 *"     # EDT 11:07 AM - 7:37 PM / EST 10:07 AM - 6:37 PM
+    - cron: "7,37 0-1 * 1-6,10-12 *"       # EDT 8:07 - 9:37 PM / EST 7:07 - 8:37 PM (UTC next day)
+    - cron: "7 2 * 1-6,10-12 *"            # EDT 10:07 PM / EST 9:07 PM
+    - cron: "37 2 * 11,12,1,2 *"           # EST 9:37 PM
+    - cron: "37 2 1-15 3 *"                #   March, until DST (UTC next day)
+    - cron: "7 3 * 11,12,1,2 *"            # EST 10:07 PM
+    - cron: "7 3 1-15 3 *"
     # Weekly prune (Mondays 8:17 AM EDT / 7:17 AM EST, before collection starts): archive price-only ticks
     # older than 14 days to Storage, verify, then delete them. Keep this string in sync with the job ifs below.
     - cron: "17 12 * * 1"
