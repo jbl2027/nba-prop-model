@@ -13,19 +13,32 @@
 -- projection's as-of time. v_edges is the live board: the latest projection vs each book's line now.
 -- Probabilities are conditional on playing (a prop on a player who does not play is void).
 
-drop view if exists prop_edges_grouped;   -- sql/012 (built on v_edges): re-run 012 after re-running this file
-drop view if exists v_clv_by_book;   -- sql/013 (built on v_edge_flags): re-run 013 after re-running this file
+-- Dashboard views v_edges / v_line_movement / v_edge_flags / v_edge_summary are thin selects over *_live views, which
+-- sql/014 points at stored tables (refreshed per game). Re-run 012, 013 and 014 after re-running this file.
+-- The *_live views compute per game: filter them on game_id and only that game's rows are read (refresh path).
+drop view if exists prop_edges_grouped;   -- sql/012 (built on v_edges)
+drop view if exists edges_grouped_live;
+drop view if exists v_clv_by_book;   -- sql/013 (built on v_edge_flags)
+drop view if exists clv_by_book_live;
 drop view if exists v_clv_by_market;
+drop view if exists clv_by_market_live;
 drop view if exists v_clv_daily;
+drop view if exists clv_daily_live;
 drop view if exists v_clv_props;
+drop view if exists clv_props_live;
 drop view if exists v_clv_offers;
+drop view if exists clv_offers_live;
 drop view if exists clv_closing_main;
 drop view if exists v_edge_summary;
+drop view if exists edge_summary_live;
 drop view if exists v_edge_results;
 drop view if exists v_clv;
 drop view if exists v_edge_flags;
+drop view if exists edge_flags_live;
 drop view if exists v_edges;
+drop view if exists edges_live;
 drop view if exists v_line_movement;
+drop view if exists line_movement_live;
 drop view if exists edge_calc;
 drop view if exists edge_pairs;
 drop view if exists v_edge_thresholds;
@@ -45,30 +58,28 @@ select * from (values
 -- it exists). purpose 'flag': every live morning / pre-tip version (the last of each mode before tip) x each key's
 -- line at that version's as-of time.
 create view edge_pairs as
-with pv as (
+with pv as not materialized (   -- inlined per use, so a game_id filter reaches projections and prop_lines
   select p.*,
          row_number() over (partition by p.game_id, p.player_key order by p.asof_utc desc)         as rn_latest,
          row_number() over (partition by p.game_id, p.player_key, p.mode order by p.asof_utc desc) as rn_mode
   from projections p
   where p.run_kind = 'live' and p.asof_utc < p.tip_utc
 ),
-closing as (
-  select l.game_id, max(l.fetched_at) as closing_at
-  from prop_lines l join prop_events e on e.game_id = l.game_id
-  where l.is_closing and l.fetched_at < e.tip_utc
-  group by l.game_id
-),
-cur as (
-  select l.*, max(l.fetched_at) over (partition by l.game_id, l.book, l.market, l.propline_player_id) as key_last
-  from prop_lines l
-  where l.player_key is not null and l.fetched_at <= now()
+cur as (   -- one pass: each key's latest mapped row now, and the game's last closing snapshot before tip
+  select l.*,
+         max(case when l.player_key is not null and l.fetched_at <= now() then l.fetched_at end)
+           over (partition by l.game_id, l.book, l.market, l.propline_player_id)                 as key_last,
+         max(case when l.is_closing and l.fetched_at < e.tip_utc then l.fetched_at end)
+           over (partition by l.game_id)                                                         as closing_at
+  from prop_lines l left join prop_events e on e.game_id = l.game_id
 ),
 cur_lines as (
-  select c.* from cur c left join closing k on k.game_id = c.game_id
-  where c.fetched_at = c.key_last and (k.closing_at is null or c.fetched_at >= k.closing_at)
+  select c.* from cur c
+  where c.player_key is not null and c.fetched_at = c.key_last and (c.closing_at is null or c.fetched_at >= c.closing_at)
 ),
 flag_pairs as (
-  select v.run_id, v.game_id, v.player_key, l.book, l.market, l.propline_player_id, l.line, l.over_price,
+  select v.run_id, l.game_id, l.player_key, l.book, l.market, l.propline_player_id, l.line, l.over_price,   -- l.game_id: the
+                                                                         -- window's partition column (game_id filter push-down)
          l.under_price, l.suspended, l.is_closing, l.fetched_at,
          max(l.fetched_at) over (partition by v.run_id, l.game_id, l.book, l.market, l.propline_player_id) as key_last
   from pv v
@@ -166,7 +177,7 @@ from f
 where f.rn_main = 1;
 
 -- ---------------------------------------------------------------- 1. v_edges: today's live board
-create view v_edges as
+create view edges_live as
 with t as (
   select c.*,
          first_value(c.line) over w_over        as best_over_line,
@@ -222,9 +233,10 @@ select
   t.asof_utc                                                   as projected_at,
   t.model_version
 from t;
+create view v_edges as select * from edges_live;
 
 -- ---------------------------------------------------------------- 2. v_line_movement
-create view v_line_movement as
+create view line_movement_live as
 with r as (
   select l.*,
          case when l.over_price is null or l.under_price is null then null else
@@ -243,24 +255,30 @@ s as (
   select m.*, e.tip_utc, e.game_date,
          lag(m.line) over k        as prev_line,
          lag(m.over_price) over k  as prev_over,
-         lag(m.under_price) over k as prev_under,
-         row_number() over (partition by m.game_id, m.book, m.market, m.propline_player_id order by m.fetched_at) as n_first,
-         row_number() over (partition by m.game_id, m.book, m.market, m.propline_player_id order by m.fetched_at desc) as n_last
+         lag(m.under_price) over k as prev_under
   from m join prop_events e on e.game_id = m.game_id
   where m.rn = 1 and m.fetched_at < e.tip_utc
   window k as (partition by m.game_id, m.book, m.market, m.propline_player_id order by m.fetched_at)
 ),
-closing as (
-  select s.game_id, max(s.fetched_at) as closing_at from s where s.is_closing group by s.game_id
-),
-agg as (
-  select s.game_id, s.book, s.market, s.propline_player_id,
-         sum(case when s.prev_line is not null and s.line <> s.prev_line then 1 else 0 end)                as n_line_moves,
+x as (   -- one pass (no self-joins): opening row of each key, its latest row, move counts, the game's closing time
+  select s.*,
+         row_number() over k                                                                           as n_first,
+         first_value(s.line) over z        as z_line,
+         first_value(s.over_price) over z  as z_over,
+         first_value(s.under_price) over z as z_under,
+         first_value(s.nv_over) over z     as z_nv_over,
+         first_value(s.fetched_at) over z  as z_at,
+         first_value(s.suspended) over z   as z_suspended,
+         sum(case when s.prev_line is not null and s.line <> s.prev_line then 1 else 0 end) over a     as n_line_moves,
          sum(case when s.prev_line is not null and s.line = s.prev_line
                    and (s.over_price is distinct from s.prev_over or s.under_price is distinct from s.prev_under)
-                  then 1 else 0 end)                                                                     as n_price_moves,
-         max(case when s.prev_line is not null and s.line <> s.prev_line then s.fetched_at end)            as last_line_move_at
-  from s group by s.game_id, s.book, s.market, s.propline_player_id
+                  then 1 else 0 end) over a                                                            as n_price_moves,
+         max(case when s.prev_line is not null and s.line <> s.prev_line then s.fetched_at end) over a as last_line_move_at,
+         max(case when s.is_closing then s.fetched_at end) over (partition by s.game_id)              as closing_at
+  from s
+  window k as (partition by s.game_id, s.book, s.market, s.propline_player_id order by s.fetched_at),
+         z as (partition by s.game_id, s.book, s.market, s.propline_player_id order by s.fetched_at desc),
+         a as (partition by s.game_id, s.book, s.market, s.propline_player_id)
 )
 select
   o.game_date,
@@ -276,29 +294,26 @@ select
   o.under_price                                                as opening_under_price,
   round(o.nv_over::numeric, 3)                                 as opening_no_vig_over,
   o.fetched_at                                                 as opened_at,
-  z.line                                                       as current_line,
-  z.over_price                                                 as current_over_price,
-  z.under_price                                                as current_under_price,
-  round(z.nv_over::numeric, 3)                                 as current_no_vig_over,
-  z.fetched_at                                                 as current_at,
-  case when k.closing_at is null then 'current'
-       when z.fetched_at = k.closing_at then 'closing' else 'pulled' end as line_status,
-  z.suspended                                                  as suspended_now,
-  z.line - o.line                                              as line_change,
-  a.n_line_moves,
-  a.n_price_moves,
-  a.last_line_move_at
-from s o
-join s z on z.game_id = o.game_id and z.book = o.book and z.market = o.market
-        and z.propline_player_id = o.propline_player_id and z.n_last = 1
-join agg a on a.game_id = o.game_id and a.book = o.book and a.market = o.market and a.propline_player_id = o.propline_player_id
+  o.z_line                                                     as current_line,
+  o.z_over                                                     as current_over_price,
+  o.z_under                                                    as current_under_price,
+  round(o.z_nv_over::numeric, 3)                               as current_no_vig_over,
+  o.z_at                                                       as current_at,
+  case when o.closing_at is null then 'current'
+       when o.z_at = o.closing_at then 'closing' else 'pulled' end as line_status,
+  o.z_suspended                                                as suspended_now,
+  o.z_line - o.line                                            as line_change,
+  o.n_line_moves,
+  o.n_price_moves,
+  o.last_line_move_at
+from x o
 join v_edge_thresholds t on t.market = o.market
-left join closing k on k.game_id = o.game_id
 left join prop_players pp on pp.propline_player_id = o.propline_player_id
 where o.n_first = 1;
+create view v_line_movement as select * from line_movement_live;
 
 -- ---------------------------------------------------------------- flagged edges (point in time) + closing
-create view v_edge_flags as
+create view edge_flags_live as
 with cl as (   -- each key's main line in the game's last closing snapshot before tip
   select c.*, row_number() over (partition by c.game_id, c.book, c.market, c.propline_player_id
                                  order by abs(coalesce(c.imp_o / (c.imp_o + c.imp_u), 0.5) - 0.5), c.line) as rn
@@ -348,6 +363,7 @@ from edge_calc f
 left join cl on cl.game_id = f.game_id and cl.book = f.book and cl.market = f.market
             and cl.propline_player_id = f.propline_player_id and cl.rn = 1
 where f.purpose = 'flag' and f.flagged;
+create view v_edge_flags as select * from edge_flags_live;
 
 -- ---------------------------------------------------------------- 3. v_clv: morning flags vs the close
 -- line CLV: points the closing line moved toward the model's side (over: close - flag; under: flag - close).
@@ -407,7 +423,7 @@ from r;
 
 -- Summary over graded flags (win / loss / push), one row per (dimension, level): all, edge bucket, market, book,
 -- confidence, version, edge type. hit_rate = wins / (wins + losses); roi = profit / priced bets (flat 1 unit).
-create view v_edge_summary as
+create view edge_summary_live as
 with x as (
   select * from v_edge_results where result in ('win', 'loss', 'push')
 ),
@@ -439,7 +455,8 @@ select dimension, level, n, wins, losses, pushes,
        round(avg_price_clv::numeric, 3)                           as avg_price_clv,
        first_date, last_date
 from s;
+create view v_edge_summary as select * from edge_summary_live;
 
 -- ---------------------------------------------------------------- grants: SELECT on the new v_* views only
-revoke all on edge_pairs, edge_calc from anon, authenticated;
+revoke all on edge_pairs, edge_calc, edges_live, line_movement_live, edge_flags_live, edge_summary_live from anon, authenticated;
 grant select on v_edges, v_line_movement, v_edge_flags, v_clv, v_edge_results, v_edge_summary, v_edge_thresholds to anon;

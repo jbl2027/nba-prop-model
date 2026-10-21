@@ -12,7 +12,7 @@
 -- The column list is explicit (not l.*): the live view was created before 005 added change_kind.
 
 create or replace view prop_closing_lines as
-with closing as (
+with closing as not materialized (   -- inlined in both uses, so a game_id filter reaches prop_lines
   select pl.game_id, max(pl.fetched_at) as fetched_at
   from prop_lines pl join prop_events pe on pe.game_id = pl.game_id
   where pl.is_closing and pl.fetched_at < pe.tip_utc group by pl.game_id

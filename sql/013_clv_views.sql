@@ -13,11 +13,18 @@
 -- price_clv: closing no-vig P(model side) - flag-time no-vig P(model side), same book (null when the line moved
 -- books: read with same_line). clv_direction: by line move; on an unchanged line by price move (sportsbooks only).
 
+-- Each dashboard view v_clv_* selects from a *_live view, until sql/014 points it at a stored table (re-run 014 after
+-- this file). The *_live views compute per game: filter on game_id and only that game's rows are read.
 drop view if exists v_clv_by_book;
+drop view if exists clv_by_book_live;
 drop view if exists v_clv_by_market;
+drop view if exists clv_by_market_live;
 drop view if exists v_clv_daily;
+drop view if exists clv_daily_live;
 drop view if exists v_clv_props;
+drop view if exists clv_props_live;
 drop view if exists v_clv_offers;
+drop view if exists clv_offers_live;
 drop view if exists clv_closing_main;
 
 -- each (game, book, market, player)'s main closing line, games that have tipped only
@@ -42,7 +49,7 @@ from (
 where c.rn = 1;
 
 -- ---------------------------------------------------------------- per book offer (By Book table)
-create view v_clv_offers as
+create view clv_offers_live as
 with f as (
   select f.*, g.season_type, f.book in ('prizepicks', 'underdog') as is_dfs
   from v_edge_flags f
@@ -90,6 +97,7 @@ select
        when p_clv > 0 then 'toward model' when p_clv < 0 then 'away from model'
        else 'no move' end                                                          as clv_direction
 from k;
+create view v_clv_offers as select * from clv_offers_live;
 
 -- ---------------------------------------------------------------- once per prop (tiles, charts, By Market)
 -- One row per player + game + market + side. Flag-time offer = the best offer, as in prop_edges_grouped (sql/012):
@@ -97,8 +105,8 @@ from k;
 -- UNDER, then the better price, then book name. CLV vs that book's own close. If that book dropped the line before
 -- close: the MEDIAN main closing line across sportsbooks (no PrizePicks / Underdog) for the player + game + market,
 -- closing_source = 'consensus_fallback', line CLV only (prices null).
-create view v_clv_props as
-with o as materialized (   -- evaluate v_clv_offers once (inlined twice it exceeded anon's 3 s statement timeout)
+create view clv_props_live as
+with o as (   -- v_clv_offers: the stored offers once sql/014 is applied (refreshed before the props)
   select * from v_clv_offers
 ),
 w as (
@@ -119,7 +127,7 @@ r as (
                     w.book) as rn
   from w
 ),
-cons as materialized (
+cons as (
   select game_id, player_key, market, percentile_cont(0.5) within group (order by line) as med_line, count(*) as n_books
   from clv_closing_main
   where book not in ('prizepicks', 'underdog')
@@ -164,10 +172,11 @@ select
        when not fb and price_clv > 0 then 'toward model' when not fb and price_clv < 0 then 'away from model'
        else 'no move' end                                                          as clv_direction
 from z;
+create view v_clv_props as select * from clv_props_live;
 
 -- ---------------------------------------------------------------- aggregates (PostgREST returns <= 1000 rows)
 -- Per date so the page can filter a date range and add up: sum counts; average = *_sum / *_n.
-create view v_clv_daily as
+create view clv_daily_live as
 select game_date,
        count(*)                                                         as props,
        count(*) filter (where has_closing)                              as with_closing,
@@ -183,8 +192,9 @@ select game_date,
        round(avg(price_clv)::numeric, 3)                                as avg_price_clv
 from v_clv_props
 group by game_date;
+create view v_clv_daily as select * from clv_daily_live;
 
-create view v_clv_by_market as
+create view clv_by_market_live as
 select game_date, market, stat,
        count(*)                                                         as props,
        count(*) filter (where has_closing)                              as with_closing,
@@ -200,8 +210,9 @@ select game_date, market, stat,
        round(avg(price_clv)::numeric, 3)                                as avg_price_clv
 from v_clv_props
 group by game_date, market, stat;
+create view v_clv_by_market as select * from clv_by_market_live;
 
-create view v_clv_by_book as
+create view clv_by_book_live as
 select game_date, book, is_dfs,
        count(*)                                                         as offers,
        count(*) filter (where has_closing)                              as with_closing,
@@ -216,6 +227,8 @@ select game_date, book, is_dfs,
        round(avg(price_clv)::numeric, 3)                                as avg_price_clv
 from v_clv_offers
 group by game_date, book, is_dfs;
+create view v_clv_by_book as select * from clv_by_book_live;
 
-revoke all on clv_closing_main from anon, authenticated;
+revoke all on clv_closing_main, clv_offers_live, clv_props_live, clv_daily_live, clv_by_market_live, clv_by_book_live
+  from anon, authenticated;
 grant select on v_clv_offers, v_clv_props, v_clv_daily, v_clv_by_market, v_clv_by_book to anon;

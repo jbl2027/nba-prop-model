@@ -77,7 +77,8 @@ select
   case p.mode when 'pretip' then 'pre-tip' else p.mode end as version,
   p.asof_utc                                              as created_at,
   p.model_version,
-  row_number() over (partition by p.game_id, p.player_key order by p.asof_utc desc) = 1 as is_latest
+  -- game_date in the partition (one date per game, same result): a game_date filter then reads only that date
+  row_number() over (partition by p.game_date, p.game_id, p.player_key order by p.asof_utc desc) = 1 as is_latest
 from projections p
 left join players pl on pl.nba_player_id::text = p.player_key
 left join espn_bios eb on eb.espn_player_id = p.espn_player_id

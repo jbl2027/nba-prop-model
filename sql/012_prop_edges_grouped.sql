@@ -1,6 +1,6 @@
 -- prop_edges_grouped: the Best Bets board with ONE row per player + game + market + side (v_edges has one row per
 -- book offer). Run in the Supabase SQL editor after 007 (and again after any re-run of 007, which drops this view).
--- Creates one view; changes no existing object. anon gets SELECT, like v_edges; the view runs as its owner, as the
+-- Creates views only (re-run sql/014 after this file); changes no existing object. anon gets SELECT, like v_edges; the view runs as its owner, as the
 -- other dashboard views do, so the raw tables keep RLS with no policies.
 --
 -- Side = v_edges.model_side for that book's line (different books' lines can point to different sides).
@@ -15,9 +15,11 @@
 --    strength (edge_ratio: edge / flag threshold, 1 = flag), suspended}
 
 drop view if exists prop_edges_grouped;
+drop view if exists edges_grouped_live;
 
-create view prop_edges_grouped as
-with o as (
+-- edges_grouped_live computes; prop_edges_grouped (dashboard) selects from it until sql/014 points it at a stored table.
+create view edges_grouped_live as
+with o as not materialized (
   select v.*,
          case v.model_side when 'over' then v.over_price when 'under' then v.under_price end as side_price,
          v.book in ('prizepicks', 'underdog')                                                 as is_dfs
@@ -56,5 +58,7 @@ select r.game_date, r.game_id, r.tip_utc, r.matchup, r.team, r.opponent, r.playe
        r.book_count, r.offers
 from r
 where r.rn = 1;
+create view prop_edges_grouped as select * from edges_grouped_live;
 
+revoke all on edges_grouped_live from anon, authenticated;
 grant select on prop_edges_grouped to anon;
