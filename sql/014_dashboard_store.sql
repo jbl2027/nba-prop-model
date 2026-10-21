@@ -179,7 +179,8 @@ begin
     total := total + n;
   end loop;
 
-  delete from store_edge_summary;                              -- all time, from the stored flags + grades
+  delete from store_edge_summary where true;   -- all time, from the stored flags + grades ("where": API calls
+                                                -- run with pg-safeupdate, which rejects a DELETE without one)
   insert into store_edge_summary select * from edge_summary_live;
 
   insert into store_refresh_runs values (t0, (extract(epoch from clock_timestamp() - t0) * 1000)::int, ds, total, p_caller)
