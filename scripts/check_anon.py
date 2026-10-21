@@ -46,6 +46,17 @@ def main() -> None:
         ok = got.startswith(want) or (want == "blocked" and got.startswith("missing"))
         bad |= not ok
         print(f"| {name} | {want} | {r.status_code} | {got}{'' if ok else ' **FAIL**'} |")
+    print("\n| view | rows | seconds (full select, best of 2) |\n|---|---|---|")
+    for name in VIEWS:
+        secs = []
+        for _ in range(2):
+            t0 = time.perf_counter()
+            r = requests.get(f"{url}/rest/v1/{name}", params={"select": "*"}, headers=h, timeout=60)
+            secs.append(time.perf_counter() - t0)
+        slow = r.status_code >= 300 or min(secs) > SLOW_S
+        bad |= slow
+        rows = len(r.json()) if r.status_code < 300 else f"HTTP {r.status_code}"
+        print(f"| {name} | {rows} | {min(secs):.2f}{f' **FAIL** (> {SLOW_S} s)' if slow else ''} |")
     print("\nPASS" if not bad else "\nFAIL")
     sys.exit(1 if bad else 0)
 
