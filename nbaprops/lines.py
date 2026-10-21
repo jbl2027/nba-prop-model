@@ -381,6 +381,19 @@ def run(store, now_utc: dt.datetime | None = None, et_date: dt.date | None = Non
             "rows": inserts}
 
 
+def refresh_dashboard(et_date: dt.date) -> str:
+    """Recompute the stored dashboard rows of the date's games (sql/014 refresh_dashboard_store). Never fails the run:
+    on an error or timeout Supabase's dashboard tick (every 5 min) sees this finished run and refreshes anyway."""
+    from nbaprops import db
+    try:
+        r = db.rpc("refresh_dashboard_store", p_dates=[et_date.isoformat()], p_caller="lines")
+        return f"Dashboard store refreshed: {r.get('games')} games in {r.get('ms')} ms."
+    except Exception as e:     # noqa: BLE001 (HTTP error, timeout, sql/014 not applied yet)
+        code = getattr(getattr(e, "response", None), "status_code", None)
+        log.warning("dashboard refresh failed: %s %s", type(e).__name__, code or "")
+        return f"Dashboard store refresh failed ({type(e).__name__} {code or ''}); the Supabase tick retries within 5 min."
+
+
 # ------------------------------------------------------------------ weekly prune (archive first)
 KEEP_DAYS = 14
 BUCKET = "archive"

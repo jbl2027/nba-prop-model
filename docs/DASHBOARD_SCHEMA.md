@@ -461,3 +461,14 @@ closing_line = median main closing line across sportsbooks (consensus_books of t
 Aggregates: props (offers in v_clv_by_book), with_closing, toward_model, away_from_model, no_move, consensus_fallback
 (not in by_book), line_clv_sum, line_clv_n, avg_line_clv, price_clv_sum, price_clv_n, avg_price_clv. For a date range,
 filter game_date, sum the counts and compute averages as *_sum / *_n (PostgREST returns at most 1,000 rows per request).
+
+### Stored results (sql/014)
+
+`v_edges`, `prop_edges_grouped`, `v_edge_flags`, `v_line_movement`, `v_edge_summary` and the five `v_clv_*` views keep
+their names and columns but read stored tables, so a read never recomputes from the line history. The stored rows are
+refreshed per game:
+- after every line collection run (today's games), and within 5 min of any pipeline run, line run or tip;
+- overnight (4:15 AM EDT / 3:15 AM EST) for the final closing lines. Past dates are not recomputed once final.
+
+So the board can lag a new projection version or line snapshot by up to 5 minutes. `started` on the CLV views is
+computed at read time. Filter by `game_date` (all of these views are indexed on it).

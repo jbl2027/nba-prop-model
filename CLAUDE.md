@@ -115,6 +115,12 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   `offers` JSON. 007 drops it: re-run 012 after re-running 007.
 - CLV page (`sql/013`): `v_clv_props` (once per prop, best offer; median consensus fallback), `v_clv_offers` (per book),
   `v_clv_daily` / `v_clv_by_market` / `v_clv_by_book`; closing only after tip, preseason excluded, DFS line CLV only. Re-run 013 after 007.
+- Stored results (`sql/014_dashboard_store.sql`): v_edges, prop_edges_grouped, v_edge_flags, v_line_movement, v_edge_summary
+  and the five v_clv_* views select from `store_*` tables (same names/columns; the computing views are `*_live`).
+  `refresh_dashboard_store()` recomputes per game (game_id filter): lines.py calls it for today after every run; pg_cron
+  `nbaprops-dashboard-tick` (5 min: after a pipeline/lines run or a tip) and `nbaprops-dashboard-overnight` (08:15 UTC).
+  Dates refreshed > 1 h after their last tip are final. Re-run order after a view change: 007, 010, 012, 013, 014.
+  `scripts.check_anon` fails a dashboard view slower than 1.5 s.
 
 ## Prop line collection (`nbaprops/lines.py`, `scripts/lines.py`, `.github/workflows/lines.yml`, `sql/004`)
 - Collection only (no edges, not used by the model). Separate workflow: never touches daily.yml or its tables.

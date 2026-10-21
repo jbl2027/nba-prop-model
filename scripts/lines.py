@@ -85,6 +85,8 @@ def main() -> None:
         return
     r = lines.run(store, et_date=dt.date.fromisoformat(args.date) if args.date else None, cap=args.cap)
     md = summary_md(r)
+    if args.store == "supabase" and r["status"] not in ("before_window", "no_games"):
+        md += f"\n{lines.refresh_dashboard(dt.date.fromisoformat(r['et_date']))}\n"
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
             f.write(md)

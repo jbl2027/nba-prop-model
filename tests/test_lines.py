@@ -179,3 +179,18 @@ def test_script_summaries_render():
          "rows_inserted": 1, "rows_unchanged": 0, "games": [{"game": "PHI@NYK", "tip_et": "19:00", "minutes_to_tip": 27,
                                                              "closing": True, "http": 200, "lines": 1, "inserted": 1}]}
     assert "PHI@NYK" in cli.summary_md(r)
+
+
+def test_refresh_dashboard_reports_and_never_raises(monkeypatch):
+    import requests
+    from nbaprops import db
+    calls = []
+    monkeypatch.setattr(db, "rpc", lambda fn, **a: calls.append((fn, a)) or {"games": 3, "ms": 250})
+    assert lines.refresh_dashboard(dt.date(2026, 10, 21)) == "Dashboard store refreshed: 3 games in 250 ms."
+    assert calls == [("refresh_dashboard_store", {"p_dates": ["2026-10-21"], "p_caller": "lines"})]
+
+    def boom(fn, **a):
+        r = requests.Response(); r.status_code = 500
+        raise requests.HTTPError(response=r)
+    monkeypatch.setattr(db, "rpc", boom)
+    assert "failed (HTTPError 500)" in lines.refresh_dashboard(dt.date(2026, 10, 21))
