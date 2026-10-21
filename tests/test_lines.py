@@ -129,6 +129,22 @@ def test_recent_snapshot_skips_duplicate_trigger_but_not_closing(env):
     assert c.calls == ["odds:99"]
 
 
+def test_pretip_runs_despite_recent_slot_snapshot(env):
+    store, _ = env
+    lines.run(store, now_utc=at(22, 37), client=Fake(odds()))               # :37 slot, 23 min before the 23:00 tip
+    c = Fake(odds())
+    r = lines.run(store, now_utc=at(22, 47), client=c)                       # pre-tip trigger 10 min later (< MIN_GAP)
+    assert c.calls == ["odds:99"] and r["games"][0]["closing"] and r["games"][0]["minutes_to_tip"] == 13.0
+    c = Fake(odds())
+    lines.run(store, now_utc=at(22, 50), client=c)                           # a second trigger in the window: skipped
+    assert c.calls == []
+
+
+def test_due_anyway_windows():
+    assert lines.due_anyway(35, 28) and lines.due_anyway(23, 13) and lines.due_anyway(40, 12)
+    assert not lines.due_anyway(23, 26) and not lines.due_anyway(13, 10) and not lines.due_anyway(60, 50)
+
+
 def test_match_events_needs_teams_and_time():
     g = [{"game_id": "g1", "home": "NYK", "away": "PHI", "tip_utc": TIP}]
     m = lines.match_events(g, Fake(None).events()[1])

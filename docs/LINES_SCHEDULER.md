@@ -8,8 +8,9 @@ GitHub's own cron skipped most `lines.yml` runs on 2026-10-19/20, so Supabase di
 - a game **tips in 8-13 min** (once per tip time; games tipping together share one dispatch).
 
 Today's tips come from the ESPN scoreboard, fetched by pg_net from 9:30 AM ET at most every 30 min. No games -> no
-dispatches. GitHub's lines.yml cron (:07/:37) stays on as the backup; the collector skips a game snapshotted < 10 min
-ago, so overlapping runs spend no PropLine quota (each still costs ~1 Actions minute).
+dispatches. GitHub's lines.yml cron (hourly at :07) stays on as the backup; the collector skips a game snapshotted
+< 10 min ago, so overlapping runs spend no PropLine quota (each still costs ~1 Actions minute). Exception: a game that
+has crossed into its last 15 min (the pre-tip run) or its closing window (30 min) since that snapshot is always taken.
 
 ## 1. GitHub fine-grained token (this repo only)
 

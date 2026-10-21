@@ -42,6 +42,7 @@ CLOSING_MIN = 30.0           # snapshots in a game's final 30 min store every li
 WINDOW_START = dt.time(10, 0)
 EVENTS_EVERY = dt.timedelta(hours=2)
 MIN_GAP = dt.timedelta(minutes=10)   # a game snapshotted this recently is skipped (two triggers: Supabase scheduler + backup cron)
+PRETIP_MIN = 15.0           # a game this close to tip always gets one snapshot here (the pre-tip trigger), guard or not
 MATCH_TOL = dt.timedelta(hours=3)
 NBA_TEAM_TO_TRI = {f"nba:{v[0]}": k for k, v in TEAMS.items()}
 XWALK = Path(__file__).resolve().parents[1] / "reference" / "player_xwalk.csv"
@@ -232,16 +233,22 @@ def has_column(store, table: str, col: str) -> bool:
         return False
 
 
-def recent_snapshots(store, game_ids: list[str], now_utc: dt.datetime) -> dict[str, bool]:
-    """game_id -> is_closing of its latest successful snapshot, for games snapshotted within MIN_GAP."""
+def recent_snapshots(store, game_ids: list[str], now_utc: dt.datetime) -> dict[str, float]:
+    """game_id -> minutes to tip of its latest successful snapshot, for games snapshotted within MIN_GAP."""
     if not game_ids:
         return {}
-    s = store.read("prop_snapshots", "game_id,fetched_at,is_closing,http_status", {"game_id": f"in.({','.join(game_ids)})"})
+    s = store.read("prop_snapshots", "game_id,fetched_at,minutes_to_tip,http_status", {"game_id": f"in.({','.join(game_ids)})"})
     if not len(s):
         return {}
     s = s[(pd.to_numeric(s["http_status"]) == 200)
           & (pd.to_datetime(s["fetched_at"], utc=True) > pd.Timestamp(now_utc) - MIN_GAP)].sort_values("fetched_at")
-    return {g: bool(c) for g, c in zip(s["game_id"], s["is_closing"])}
+    return {g: float(m) for g, m in zip(s["game_id"], s["minutes_to_tip"])}
+
+
+def due_anyway(last_mtt: float, mtt: float) -> bool:
+    """A recently snapshotted game still runs when it has just crossed into its closing window (<= CLOSING_MIN) or
+    into the pre-tip window (<= PRETIP_MIN, the Supabase pre-tip trigger ~10 min before tip) since that snapshot."""
+    return any(last_mtt > w >= mtt for w in (CLOSING_MIN, PRETIP_MIN))
 
 
 def last_stored(store, game_ids: list[str]) -> pd.DataFrame:
@@ -304,10 +311,10 @@ def run(store, now_utc: dt.datetime | None = None, et_date: dt.date | None = Non
     unmatched = [f"{g['away']}@{g['home']}" for g in games if g["game_id"] not in ev]
 
     todo = sorted([g for g in games if g["game_id"] in ev], key=lambda g: g["tip_utc"])
-    # skip a game snapshotted < MIN_GAP ago, unless it has since entered its closing window (needs a closing snapshot)
+    # skip a game snapshotted < MIN_GAP ago, unless it has since entered its closing or pre-tip window
     recent = recent_snapshots(store, [g["game_id"] for g in todo], now_utc)
     dup = [g for g in todo if g["game_id"] in recent
-           and (recent[g["game_id"]] or (g["tip_utc"] - pd.Timestamp(now_utc)).total_seconds() / 60 > CLOSING_MIN)]
+           and not due_anyway(recent[g["game_id"]], (g["tip_utc"] - pd.Timestamp(now_utc)).total_seconds() / 60)]
     todo = [g for g in todo if g not in dup]
     room = max(cap - used - client.requests, 0)
     skipped = todo[room:]
