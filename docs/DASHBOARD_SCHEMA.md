@@ -221,8 +221,9 @@ line collector stores every 30 minutes. Books are `draftkings`, `fanduel`, `betm
 and `underdog`; only main lines are stored. Markets are `pts`, `reb`, `ast`, `fg3m`, `pra`, `pr`, `pa`, `ra`.
 
 How to read them:
-- **Prices** are American odds (`-110`). PrizePicks shows no prices, so its price, no-vig and probability
-  columns are null and its edges are projection edges.
+- **Prices** are American odds (`-110`). PrizePicks has no real prices (PropLine sends +100 placeholders): every
+  PrizePicks pick is priced and graded at `PRIZEPICKS_FAIR_ODDS` = -119 (sql/007; 5-pick Flex break-even per leg),
+  and its probability edge is model P minus that break-even (54.3%), not minus 50%.
 - **No-vig implied probability:** each side's implied probability, divided by their sum, so over + under = 1.
   It needs both prices.
 - **Model probabilities** (`model_p_over`, `model_p_under`, `model_p_push`) come from the simulated
@@ -257,7 +258,7 @@ Today's board (ET date): one row per player, market and book, using the latest p
 | stat | text | display label (`PTS`, `3PM`, `P+R`, ...) |
 | book | text | sportsbook / DFS app |
 | line | real | that book's current main line (the closing line once the closing snapshot exists) |
-| over_price, under_price | int | American odds; null = side not offered (or no prices, PrizePicks) |
+| over_price, under_price | int | American odds; null = side not offered; PrizePicks always -119 |
 | suspended | boolean | market suspended at the book |
 | line_fetched_at | timestamptz | when that line was last stored |
 | line_is_closing | boolean | the line comes from the closing snapshot |
@@ -405,7 +406,7 @@ Graded flags (win / loss / push) summarised, one row per (dimension, level).
 | level | text | the value (`all` for the overall row) |
 | n, wins, losses, pushes | bigint | counts |
 | hit_rate | numeric | wins / (wins + losses) |
-| n_priced | bigint | bets with a price (excludes PrizePicks) |
+| n_priced | bigint | bets with a price (PrizePicks at -119) |
 | profit | numeric | units won, flat 1 unit |
 | roi | numeric | profit / n_priced |
 | avg_line_clv, avg_price_clv | numeric | average CLV |
