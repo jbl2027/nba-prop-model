@@ -45,7 +45,8 @@ drop view if exists v_edge_thresholds;
 
 -- ---------------------------------------------------------------- flag thresholds (recommended; edit here)
 -- probability edge: model P(side) - no-vig implied P(side) >= 5 pp (typical two-way vig is 4-5%, so a 5 pp edge
--- clears break-even with margin). projection edge (no distribution or no prices, e.g. PrizePicks): |projection -
+-- clears break-even with margin; PrizePicks: model P(side) - its break-even, the implied P of PRIZEPICKS_FAIR_ODDS,
+-- since its picks have no vig to remove). projection edge (no distribution or no prices): |projection -
 -- line| >= 0.25 residual SD of that stat (SD ~ 1.25 x the 2025-26 test MAE), about a 10 pp shift under a normal.
 create view v_edge_thresholds as
 select * from (values
@@ -58,7 +59,10 @@ select * from (values
 -- it exists). purpose 'flag': every live morning / pre-tip version (the last of each mode before tip) x each key's
 -- line at that version's as-of time.
 create view edge_pairs as
-with pv as not materialized (   -- inlined per use, so a game_id filter reaches projections and prop_lines
+with k as (   -- PRIZEPICKS_FAIR_ODDS: the price every PrizePicks pick gets, both sides (PropLine sends +100 placeholders)
+  select -119 as prizepicks_fair_odds   -- 5-pick Flex break-even per leg, based on PrizePicks payouts as of Sept 2026.
+),
+pv as not materialized (   -- inlined per use, so a game_id filter reaches projections and prop_lines
   select p.*,
          row_number() over (partition by p.game_id, p.player_key order by p.asof_utc desc)         as rn_latest,
          row_number() over (partition by p.game_id, p.player_key, p.mode order by p.asof_utc desc) as rn_mode
@@ -89,7 +93,10 @@ flag_pairs as (
 select 'current' as purpose, v.run_id, v.mode, v.asof_utc, v.model_version, v.game_id, v.game_date, v.tip_utc,
        v.team, v.opp, v.is_home, v.player_key, v.player_name, v.p_play, v.confidence, v.injury_status,
        v.proj_pts, v.proj_reb, v.proj_ast, v.proj_fg3m, v.proj_pra, v.proj_pr, v.proj_pa, v.proj_ra,
-       l.book, l.market, l.propline_player_id, l.line, l.over_price, l.under_price, l.suspended, l.is_closing,
+       l.book, l.market, l.propline_player_id, l.line,
+       case when l.book = 'prizepicks' then (select prizepicks_fair_odds from k) else l.over_price end  as over_price,
+       case when l.book = 'prizepicks' then (select prizepicks_fair_odds from k) else l.under_price end as under_price,
+       l.suspended, l.is_closing,
        l.fetched_at
 from pv v join cur_lines l on l.game_id = v.game_id and l.player_key = v.player_key
 where v.rn_latest = 1
@@ -97,7 +104,10 @@ union all
 select 'flag', v.run_id, v.mode, v.asof_utc, v.model_version, v.game_id, v.game_date, v.tip_utc,
        v.team, v.opp, v.is_home, v.player_key, v.player_name, v.p_play, v.confidence, v.injury_status,
        v.proj_pts, v.proj_reb, v.proj_ast, v.proj_fg3m, v.proj_pra, v.proj_pr, v.proj_pa, v.proj_ra,
-       f.book, f.market, f.propline_player_id, f.line, f.over_price, f.under_price, f.suspended, f.is_closing,
+       f.book, f.market, f.propline_player_id, f.line,
+       case when f.book = 'prizepicks' then (select prizepicks_fair_odds from k) else f.over_price end  as over_price,
+       case when f.book = 'prizepicks' then (select prizepicks_fair_odds from k) else f.under_price end as under_price,
+       f.suspended, f.is_closing,
        f.fetched_at
 from flag_pairs f join pv v on v.run_id = f.run_id and v.game_id = f.game_id and v.player_key = f.player_key
 where f.fetched_at = f.key_last;
@@ -146,8 +156,8 @@ c as (
 d as (
   select c.*,
          case when c.p_over is not null and c.nv_over is not null then 'probability' else 'projection' end as edge_type,
-         c.p_over - c.nv_over   as edge_over,
-         c.p_under - c.nv_under as edge_under
+         c.p_over - case when c.book = 'prizepicks' then c.imp_over else c.nv_over end    as edge_over,    -- PrizePicks:
+         c.p_under - case when c.book = 'prizepicks' then c.imp_under else c.nv_under end as edge_under   -- vs break-even
   from c
 ),
 e as (
@@ -392,7 +402,7 @@ where version = 'morning';
 -- Every flag (morning and pre-tip versions) graded against the box score of that projection's grade row.
 -- result: win / loss / push at the flag-time line; void = he did not play (book rules void the prop); no result
 -- = team-game failed the data-quality gate; pending = not graded yet. profit: 1 unit flat at the flag-time price
--- (win = decimal - 1, loss = -1, push / void = 0); null when the book shows no price (PrizePicks).
+-- (win = decimal - 1, loss = -1, push / void = 0; PrizePicks at PRIZEPICKS_FAIR_ODDS); null without a price.
 create view v_edge_results as
 with g as (
   select f.*,

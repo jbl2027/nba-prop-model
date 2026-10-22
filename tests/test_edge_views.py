@@ -82,8 +82,8 @@ def load_fixture(c):
     line("g0", "draftkings", "pts", "1", 26.5, -110, -110, h(0, 10, 10), closing=True)
     line("g0", "fanduel", "pts", "1", 24.5, -105, -115, h(14, 30))
     line("g0", "fanduel", "pts", "1", 25.5, -110, -110, h(0, 10, 10), closing=True)
-    line("g0", "prizepicks", "pts", "1", 24.5, None, None, h(14))
-    line("g0", "prizepicks", "pts", "1", 25.5, None, None, h(0, 10, 10), closing=True)
+    line("g0", "prizepicks", "pts", "1", 24.5, 100, 100, h(14))                  # PropLine's +100 placeholders
+    line("g0", "prizepicks", "pts", "1", 25.5, 100, 100, h(0, 10, 10), closing=True)
     # distribution for the pre-tip version: S(k) = P(PTS >= k), k = 20..32
     q, mx, lo, n, off, sf, m6, rc = dist(20, [0.95, 0.9, 0.85, 0.8, 0.72, 0.66, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1, 0.05])
     c.execute("insert into projection_dists values ('p0', 'g0', '1', ?, ?, ?, ?, ?, ?, ?, ?)", [q, mx, lo, n, off, sf, m6, rc])
@@ -158,6 +158,10 @@ def test_flags_are_point_in_time(con):
     assert f[("morning", "draftkings")]["flag_line"] == 24.5 and f[("morning", "draftkings")]["edge_type"] == "projection"
     assert f[("morning", "draftkings")]["edge_bucket"] == "1-1.5x"
     assert ("morning", "prizepicks") in f
+    # PrizePicks at PRIZEPICKS_FAIR_ODDS (-119), edge vs its break-even (119 / 219), not the 50% of the +100 feed
+    pp = f[("pre-tip", "prizepicks")]
+    assert pp["flag_price"] == -119 and float(pp["flag_decimal"]) == pytest.approx(1 + 100 / 119, abs=1e-3)
+    assert pp["edge_type"] == "probability" and float(pp["prob_edge"]) == pytest.approx(0.66 - 119 / 219, abs=1e-3)
     # pre-tip (22:30): DK 25.5 at -115 / -105, distribution S(26) = 0.60 vs no-vig over
     p = f[("pre-tip", "draftkings")]
     assert p["flag_line"] == 25.5 and p["edge_type"] == "probability" and p["model_side"] == "over"
@@ -170,7 +174,7 @@ def test_clv_morning(con):
     assert c["draftkings"]["line_clv"] == 2 and c["draftkings"]["clv_direction"] == "toward model"
     assert float(c["draftkings"]["price_clv"]) == 0 and not c["draftkings"]["same_line"]
     assert c["fanduel"]["line_clv"] == 1
-    assert c["prizepicks"]["price_clv"] is None and c["prizepicks"]["line_clv"] == 1
+    assert float(c["prizepicks"]["price_clv"]) == 0 and c["prizepicks"]["line_clv"] == 1
     assert set(r["game_id"] for r in q(con, "select game_id from v_clv")) <= {"g0", "g1"}
 
 
@@ -180,10 +184,11 @@ def test_results_and_summary(con):
     assert dk["actual"] == 28 and dk["result"] == "win" and float(dk["profit"]) == pytest.approx(100 / 110, abs=1e-3)
     assert r[("pre-tip", "draftkings")]["result"] == "win"
     assert float(r[("pre-tip", "draftkings")]["profit"]) == pytest.approx(100 / 115, abs=1e-3)
-    assert r[("morning", "prizepicks")]["profit"] is None and r[("morning", "prizepicks")]["result"] == "win"
+    assert r[("morning", "prizepicks")]["result"] == "win"
+    assert float(r[("morning", "prizepicks")]["profit"]) == pytest.approx(100 / 119, abs=1e-3)   # -119, not +100
     s = {(x["dimension"], x["level"]): x for x in q(con, "select * from v_edge_summary")}
     a = s[("all", "all")]
     assert a["n"] == len([x for x in r.values()]) and a["losses"] == 0 and float(a["hit_rate"]) == 1
-    assert a["n_priced"] == a["n"] - sum(k[1] == "prizepicks" for k in r)          # PrizePicks: no prices
+    assert a["n_priced"] == a["n"]                                                # PrizePicks priced at -119
     assert ("market", "pts") in s and ("book", "draftkings") in s and ("edge_bucket", "1-1.5x") in s
     assert float(s[("book", "draftkings")]["avg_line_clv"]) == pytest.approx(1.5)   # morning +2, pre-tip +1
