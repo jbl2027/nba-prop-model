@@ -122,6 +122,11 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   Dates refreshed > 1 h after their last tip are final. Re-run order after a view change: 007, 010, 012, 013, 014.
   `scripts.check_anon` fails a dashboard view slower than 1.5 s.
 
+## Frontend (Lovable, separate repo)
+- `jbl2027/hardwood-projection-keeper`, cloned at `C:\Users\lasal\Projects\hardwood-projection-keeper` (readable via
+  `.claude/settings.local.json` additionalDirectories). Lovable syncs both ways with its `main`: `git pull` before reading;
+  read-only unless the user asks for a change, and then work on a branch, never push to its main.
+
 ## Prop line collection (`nbaprops/lines.py`, `scripts/lines.py`, `.github/workflows/lines.yml`, `sql/004`)
 - Collection only (no edges, not used by the model). Separate workflow: never touches daily.yml or its tables.
 - PropLine API (`X-API-Key` header, key `PROPLINE_API_KEY`; never print it). Free tier 1,000 requests/UTC day,
