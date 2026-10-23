@@ -49,8 +49,9 @@ def con():
             c.execute(s)
     c.execute("alter table prop_lines add column change_kind text")
     c.execute(PROJECTION_DISTS)
-    for s in statements("007_edge_views.sql"):
-        c.execute(s)
+    for f in ("007_edge_views.sql", "015_edge_results_props.sql"):
+        for s in statements(f):
+            c.execute(s)
     load_fixture(c)
     return c
 
@@ -192,3 +193,23 @@ def test_results_and_summary(con):
     assert a["n_priced"] == a["n"]                                                # PrizePicks priced at -119
     assert ("market", "pts") in s and ("book", "draftkings") in s and ("edge_bucket", "1-1.5x") in s
     assert float(s[("book", "draftkings")]["avg_line_clv"]) == pytest.approx(1.5)   # morning +2, pre-tip +1
+
+
+def test_results_once_per_prop(con):
+    rows = q(con, "select * from v_edge_results_props where game_id = 'g0'")
+    raw = q(con, "select * from v_edge_results where game_id = 'g0'")
+    best = [r for r in rows if r["scope"] == "best"]
+    assert len(best) == len({r["version"] for r in raw})                       # one prop: one row per version
+    final = [r for r in best if r["is_final"]]
+    assert len(final) == 1 and final[0]["version"] == "pre-tip"                # counted once, the pre-tip call
+    dec = lambda p: 1 + 100 / -p if p < 0 else 1 + p / 100
+    for b in best:   # a real book before PrizePicks, then the biggest edge, then the better price
+        cands = [r for r in raw if r["version"] == b["version"] and r["book"] != "prizepicks"]
+        top = max(cands, key=lambda r: (float(r["edge_ratio"]), dec(r["flag_price"])))
+        assert b["book"] == top["book"] and b["flag_line"] == top["flag_line"] and b["book_count"] == len(
+            [r for r in raw if r["version"] == b["version"]])
+    m = next(b for b in best if b["version"] == "morning")
+    assert m["book"] == "fanduel" and not m["is_final"]                         # 24.5 at -105 beats DK's 24.5 at -110
+    per_book = [r for r in rows if r["scope"] == "prizepicks"]
+    assert len(per_book) == len([r for r in raw if r["book"] == "prizepicks"]) and sum(r["is_final"] for r in per_book) == 1
+    assert all(r["book"] == "prizepicks" and r["book_count"] == 1 for r in per_book)

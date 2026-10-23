@@ -119,7 +119,9 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   and the five v_clv_* views select from `store_*` tables (same names/columns; the computing views are `*_live`).
   `refresh_dashboard_store()` recomputes per game (game_id filter): lines.py calls it for today after every run; pg_cron
   `nbaprops-dashboard-tick` (5 min: after a pipeline/lines run or a tip) and `nbaprops-dashboard-overnight` (08:15 UTC).
-  Dates refreshed > 1 h after their last tip are final. Re-run order after a view change: 007, 010, 012, 013, 014.
+  Dates refreshed > 1 h after their last tip are final. Re-run order after a view change: 007, 010, 012, 013, 014, 015.
+- Edge Results once per prop (`sql/015`, `v_edge_results_props`, authenticated only): scope `best` (best flag-time offer per
+  prop and version) or a book; `is_final` = pre-tip if flagged pre-tip, else morning. 007 drops it.
   `scripts.check_anon` fails a dashboard view slower than 1.5 s.
 
 ## Frontend (Lovable, separate repo)

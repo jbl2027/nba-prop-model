@@ -396,6 +396,20 @@ Sample:
  "closing_line": 26.5, "actual": 28.0, "result": "win", "profit": 0.909, "line_clv": 2.0, "price_clv": 0.0}
 ```
 
+## `v_edge_results_props` (sql/015; Edge Results page, signed-in users)
+
+`v_edge_results` once per prop: it has one row per flag (every book x every version), so one pick at six books in
+both versions counts up to 12 times. Same columns as `v_edge_results`, plus:
+
+| column | type | meaning |
+|---|---|---|
+| scope | text | `best` = one row per prop (game + player + market) and version: the best offer at flag time (a real sportsbook before PrizePicks / Underdog, then the biggest edge, i.e. the best line for projection edges, then the better price); a book name = that book's own row |
+| is_final | boolean | the version that counts once per prop within the scope: pre-tip when the prop was flagged pre-tip, else morning |
+| book_count | bigint | books that flagged the prop in that version (`best` scope; 1 for a book scope) |
+
+Edge Results reads: `scope=eq.best&is_final=is.true` (default), `scope=eq.<book>` for the book filter, and
+`version=eq.<v>` instead of `is_final` for the version filter. Always filter by `game_date`.
+
 ## `v_edge_summary`
 
 Graded flags (win / loss / push) summarised, one row per (dimension, level).

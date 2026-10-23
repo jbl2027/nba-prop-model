@@ -21,7 +21,8 @@ VIEWS = ["v_projections_latest", "v_projection_versions", "v_results", "v_daily_
 BLOCKED = ["projections", "grades", "prop_lines", "prop_closing_lines", "projection_dists", "v_prop_probs", "v_projection_dists",
            "edge_pairs", "edge_calc", "clv_closing_main", "edges_live", "edges_grouped_live", "edge_flags_live",
            "line_movement_live", "edge_summary_live", "clv_offers_live", "clv_props_live", "clv_daily_live",
-           "store_edges", "store_edge_flags", "store_clv_props", "store_refresh_runs"]
+           "store_edges", "store_edge_flags", "store_clv_props", "store_refresh_runs",
+           "v_edge_results_props"]
 SLOW_S = 1.5
 
 
