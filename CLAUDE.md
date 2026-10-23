@@ -95,6 +95,9 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
 - Replays (`--replay --date D --store local`) simulate the as-of time with knowable-then data (box
   listing as roster, official PDF <= as-of, ESPN closing line) and write only to `data/pipeline/`.
   `--include-started` = live sources on a slate that already tipped (run_kind `test`), for checks only.
+- History cache (`NBAPROPS_HISTORY_CACHE`, actions/cache in daily.yml): player_games is re-read only for the last 14
+  days; older rows come from the cache if its row count and dq_flag count match Supabase, else one full read (~50 MB
+  of PostgREST egress per full read). Lines read `prop_lines_last` (`sql/017`) for each key's latest rows.
 - Preseason games are ingested (season_type `preseason`) but never used as history.
 - Live slate runs insert today's games into `games` as scheduled rows (no score/venue) so line snapshots
   satisfy the `game_lines` FK; overnight ingest overwrites them. History and team context use final games only.
