@@ -102,13 +102,18 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   this season, last season's average before a player's first game) for the dashboard accuracy view.
 
 ## Dashboard data layer (`sql/003_dashboard_views.sql`, `docs/DASHBOARD_SCHEMA.md`)
-- Lovable reads six read-only views with the anon key: `v_projections_latest`, `v_projection_versions`,
-  `v_results`, `v_daily_accuracy`, `v_games`, `v_pipeline_health`. anon has SELECT on these views only; raw
+- Lovable reads read-only views: `v_projections_latest`, `v_projection_versions`,
+  `v_results`, `v_daily_accuracy`, `v_games`, `v_pipeline_health` (+ the edge/CLV views below). Signed-in users only
+  (authenticated; the frontend's `supabase/auth-setup.sql`, admin-only pages via security_invoker + RLS). Raw
   tables keep RLS with no policies and all anon/authenticated grants revoked. Views run as owner (intended).
+- Signed-out (anon) = public pages only (`sql/016_public_pages.sql`): `v_public_summary` (landing box: last night / last 7
+  days / season, once per prop, CLV beat), `v_public_edge_results` (graded picks only, never today's pending picks),
+  `v_clv_daily` / `v_clv_by_market` / `v_clv_by_book`. 016 also revokes anon from every other view: re-run it after 007,
+  013, 014, 015 or auth-setup.sql (new views get anon by Supabase's default privileges).
 - Changing a view: edit 003 (it drops and recreates), keep `tests/test_dashboard_views.py` passing (DuckDB,
   `requirements-dev.txt`), update `docs/DASHBOARD_SCHEMA.md`.
 - Edge views (`sql/007_edge_views.sql`, after 008 from phase2): `v_edges`, `v_line_movement`, `v_edge_flags`, `v_clv`,
-  `v_edge_results`, `v_edge_summary`, `v_edge_thresholds` (anon SELECT; building blocks `edge_pairs` / `edge_calc` not
+  `v_edge_results`, `v_edge_summary`, `v_edge_thresholds` (building blocks `edge_pairs` / `edge_calc` not
   granted). Flags use only lines fetched <= projection time; closing = last is_closing snapshot. Tests:
   `tests/test_edge_views.py` (DuckDB). Anon access check: `python -m scripts.check_anon`.
 - `prop_edges_grouped` (`sql/012`, on v_edges): one row per player+game+market+side, best real-book offer, `book_count`,
@@ -119,10 +124,10 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   and the five v_clv_* views select from `store_*` tables (same names/columns; the computing views are `*_live`).
   `refresh_dashboard_store()` recomputes per game (game_id filter): lines.py calls it for today after every run; pg_cron
   `nbaprops-dashboard-tick` (5 min: after a pipeline/lines run or a tip) and `nbaprops-dashboard-overnight` (08:15 UTC).
-  Dates refreshed > 1 h after their last tip are final. Re-run order after a view change: 007, 010, 012, 013, 014, 015.
+  Dates refreshed > 1 h after their last tip are final. Re-run order after a view change: 007, 010, 012, 013, 014, 015, 016.
 - Edge Results once per prop (`sql/015`, `v_edge_results_props`, authenticated only): scope `best` (best flag-time offer per
   prop and version) or a book; `is_final` = pre-tip if flagged pre-tip, else morning. 007 drops it.
-  `scripts.check_anon` fails a dashboard view slower than 1.5 s.
+  `scripts.check_anon` checks anon = public pages only, and fails a public view slower than 1.5 s.
 
 ## Frontend (Lovable, separate repo)
 - `jbl2027/hardwood-projection-keeper`, cloned at `C:\Users\lasal\Projects\hardwood-projection-keeper` (readable via

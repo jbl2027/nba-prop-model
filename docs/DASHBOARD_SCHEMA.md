@@ -12,7 +12,9 @@ GET {SUPABASE_URL}/rest/v1/v_projections_latest?game_date=eq.2026-10-20&order=ex
 or `supabase.from('v_projections_latest').select('*').eq('game_date', '2026-10-20')` with supabase-js.
 
 Rules for the frontend:
-- **Read-only.** anon can SELECT these views (six + seven) and nothing else. Raw tables are not reachable.
+- **Read-only.** Signed-in users (authenticated) read these views; admin-only pages via RLS (frontend
+  `supabase/auth-setup.sql`). Signed-out visitors (anon) read only the public views of `sql/016` (see
+  "Public pages" below). Raw tables are not reachable.
 - **Never use the service key in the frontend.**
 - Timestamps (`timestamptz`) come back as ISO-8601 in UTC. Convert to ET for display.
 - `date` columns are ET calendar dates, the NBA's own game date.
@@ -409,6 +411,32 @@ both versions counts up to 12 times. Same columns as `v_edge_results`, plus:
 
 Edge Results reads: `scope=eq.best&is_final=is.true` (default), `scope=eq.<book>` for the book filter, and
 `version=eq.<v>` instead of `is_final` for the version filter. Always filter by `game_date`.
+
+## Public pages (sql/016; readable signed out)
+
+Signed-out visitors (anon) can read `v_public_summary`, `v_public_edge_results` and the CLV aggregates `v_clv_daily`,
+`v_clv_by_market`, `v_clv_by_book`, and nothing else.
+
+`v_public_edge_results`: the columns of `v_edge_results_props` without `pending` rows. A pick shows up once its game is
+graded (overnight run), so today's picks are never readable signed out. Same filters as Edge Results (`scope`, `is_final`,
+`version`, `game_date`).
+
+`v_public_summary`: one row per period, for the landing-page results box.
+
+| column | meaning |
+|---|---|
+| period | `last_night` (latest graded date), `last_7_days` (the 7 dates ending there), `season` (since Aug 1 of that season) |
+| sort | 1, 2, 3 (display order) |
+| from_date, to_date | the period; to_date = latest graded game date |
+| first_graded_date | first date in the period with graded picks (season: the first night of results) |
+| picks, wins, losses, pushes | once per prop (scope `best`, `is_final`), as on Edge Results |
+| hit_rate | wins / (wins + losses) |
+| units | flat 1-unit profit |
+| roi | units / priced picks |
+| clv_props | props with a closing line (`v_clv_daily.with_closing`) |
+| clv_beat | share of those whose line or price moved toward the model by close (`toward_model / with_closing`) |
+
+Every period is returned whatever its sign: show losing weeks too.
 
 ## `v_edge_summary`
 

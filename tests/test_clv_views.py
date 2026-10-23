@@ -1,6 +1,6 @@
 """sql/013 CLV views on DuckDB (schema load as in test_edge_views, plus 010 and 013): once per prop with the best
 flag-time offer, per-book rows, median consensus fallback, no closing line before tip, preseason excluded, no
-Price CLV for PrizePicks/Underdog, and the daily / market / book aggregates."""
+Price CLV for PrizePicks/Underdog, and the daily / market / book aggregates. Also sql/016's public views."""
 import datetime as dt
 
 import pytest
@@ -21,7 +21,7 @@ def con():
     c.execute("alter table prop_lines add column change_kind text")
     c.execute(PROJECTION_DISTS)
     for f in ("007_edge_views.sql", "010_closing_fallback.sql", "013_clv_views.sql", "007_edge_views.sql",
-              "013_clv_views.sql"):
+              "013_clv_views.sql", "015_edge_results_props.sql", "016_public_pages.sql"):
         for s in statements(f):
             c.execute(s)
     load_fixture(c)
@@ -119,3 +119,23 @@ def test_aggregates(con):
     assert b["prizepicks"]["price_clv_n"] == 0 and b["draftkings"]["offers"] == 2
     m = q(con, "select * from v_clv_by_market where game_date = date '2026-01-09'")
     assert [(r["market"], r["props"]) for r in m] == [("pts", 2)]
+
+
+def test_public_views(con):
+    pub = q(con, "select * from v_public_edge_results")
+    props = q(con, "select * from v_edge_results_props")
+    assert pub and all(r["result"] != "pending" for r in pub)                   # graded picks only
+    assert len(pub) == len([r for r in props if r["result"] != "pending"]) < len(props)
+    s = {r["period"]: r for r in q(con, "select * from v_public_summary order by sort")}
+    assert list(s) == ["last_night", "last_7_days", "season"]
+    g = [r for r in props if r["scope"] == "best" and r["is_final"] and r["result"] in ("win", "loss", "push")]
+    last = max(r["game_date"] for r in g)
+    for k in s.values():
+        x = [r for r in g if k["from_date"] <= r["game_date"] <= k["to_date"]]
+        w, l = sum(r["result"] == "win" for r in x), sum(r["result"] == "loss" for r in x)
+        assert k["to_date"] == last and k["picks"] == len(x) and (k["wins"], k["losses"]) == (w, l)
+        assert float(k["units"]) == round(sum(float(r["profit"]) for r in x if r["profit"] is not None), 2)
+        assert (k["hit_rate"] is None) == (w + l == 0)
+    d = q(con, "select * from v_clv_daily where game_date = date '2026-01-09'")[0]
+    assert s["last_night"]["to_date"] == dt.date(2026, 1, 9) and s["season"]["from_date"] == dt.date(2025, 8, 1)
+    assert s["last_night"]["clv_props"] == d["with_closing"] and float(s["last_night"]["clv_beat"]) == d["toward_model"] / d["with_closing"]

@@ -31,6 +31,8 @@ drop view if exists clv_offers_live;
 drop view if exists clv_closing_main;
 drop view if exists v_edge_summary;
 drop view if exists edge_summary_live;
+drop materialized view if exists v_public_summary; -- sql/016 (built on v_edge_results_props / v_clv_daily)
+drop view if exists v_public_edge_results;
 drop view if exists v_edge_results_props;   -- sql/015 (built on v_edge_results)
 drop view if exists v_edge_results;
 drop view if exists v_clv;

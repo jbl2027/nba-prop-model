@@ -22,9 +22,10 @@ def statements(name):
     for s in text.split(";"):
         s = s.strip()
         low = s.lower()
-        if not s or "function" in low or low.startswith(("alter", "revoke", "grant", "create index", "insert into storage", "on conflict")):
+        if not s or "function" in low or low.startswith(("alter", "revoke", "grant", "create index", "create unique index",
+                                                        "insert into storage", "on conflict", "select cron.")):
             continue
-        yield re.sub(r"references \w+ \(\w+\)", "", s).replace("jsonb", "varchar")
+        yield re.sub(r"references \w+ \(\w+\)", "", s).replace("jsonb", "varchar").replace("materialized view", "view")
 
 
 def ts(t: dt.datetime) -> str:

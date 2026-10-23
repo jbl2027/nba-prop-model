@@ -15,6 +15,8 @@
 
 -- Each dashboard view v_clv_* selects from a *_live view, until sql/014 points it at a stored table (re-run 014 after
 -- this file). The *_live views compute per game: filter on game_id and only that game's rows are read.
+drop materialized view if exists v_public_summary; -- sql/016 (built on v_clv_daily)
+drop view if exists v_public_edge_results;
 drop view if exists v_clv_by_book;
 drop view if exists clv_by_book_live;
 drop view if exists v_clv_by_market;
