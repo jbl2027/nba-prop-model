@@ -251,11 +251,24 @@ def due_anyway(last_mtt: float, mtt: float) -> bool:
     return any(last_mtt > w >= mtt for w in (CLOSING_MIN, PRETIP_MIN))
 
 
+_LAST_VIEW: dict[str, bool] = {}
+
+
+def last_view(store) -> str:
+    """prop_lines_last (sql/017: only each key's latest rows) on Supabase once it exists, else prop_lines."""
+    if getattr(store, "name", "") != "supabase":
+        return "prop_lines"
+    if "ok" not in _LAST_VIEW:
+        from nbaprops import db
+        _LAST_VIEW["ok"] = db.exists("prop_lines_last")
+    return "prop_lines_last" if _LAST_VIEW["ok"] else "prop_lines"
+
+
 def last_stored(store, game_ids: list[str]) -> pd.DataFrame:
     """Each key's most recent stored rows (all lines of its latest fetched_at) for these games."""
     if not game_ids:
         return pd.DataFrame()
-    d = store.read("prop_lines", ",".join(KEY + STATE + ["fetched_at"]), {"game_id": f"in.({','.join(game_ids)})"})
+    d = store.read(last_view(store), ",".join(KEY + STATE + ["fetched_at"]), {"game_id": f"in.({','.join(game_ids)})"})
     if not len(d):
         return d
     d["line"] = d["line"].astype(float)
