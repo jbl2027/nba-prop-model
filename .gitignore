@@ -222,3 +222,6 @@ __marimo__/
 # Project data (raw pulls stay local, versioned by fetch timestamp)
 data/
 smoke_results.json
+
+# Claude Code per-machine settings
+.claude/settings.local.json
