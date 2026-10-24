@@ -149,3 +149,5 @@ revoke all on function public.player_info(text) from public, anon;
 revoke all on function public.player_game_log(text, date) from public, anon;
 grant execute on function public.player_info(text) to authenticated, service_role;
 grant execute on function public.player_game_log(text, date) to authenticated, service_role;
+-- The profile's tonight section and the player search read v_projections_latest: signed-in users (anon stays revoked, 016).
+grant select on v_projections_latest to authenticated;

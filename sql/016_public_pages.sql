@@ -68,3 +68,5 @@ revoke select on v_projections_latest, v_projection_versions, v_results, v_daily
   v_clv_offers, v_clv_props, v_edge_results_props from anon;
 revoke all on v_public_edge_results, v_public_summary from anon, authenticated;
 grant select on v_public_edge_results, v_public_summary, v_clv_daily, v_clv_by_market, v_clv_by_book to anon, authenticated;
+-- Signed-in only, not covered by auth-setup.sql (Today's player search and the player profile read it; sql/020).
+grant select on v_projections_latest to authenticated;
