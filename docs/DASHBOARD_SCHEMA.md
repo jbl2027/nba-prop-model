@@ -438,6 +438,19 @@ graded (overnight run), so today's picks are never readable signed out. Same fil
 
 Every period is returned whatever its sign: show losing weeks too.
 
+## `v_last_updated` (sql/018; signed-in users)
+
+One row per ET game date: `projections_at` (latest morning / pre-tip run that finished), `projections_version`
+(`morning` | `pre-tip`), `lines_checked_at` (latest lines run that fetched PropLine), `edges_refreshed_at` (latest
+recompute of the stored edges for that date). Any of them can be null (e.g. no lines run yet).
+
+## `profiles` / `v_referral_counts` (sql/018; signed-in users)
+
+`profiles`: user_id, display_name, referral_source (`reddit`, `x`, `instagram`, `facebook`, `google`, `ai_search`,
+`friends_family`, `other`), referral_other, created_at, updated_at. Filled at sign-up from `supabase.auth.signUp`
+`options.data`; a user reads only their own row and can update only `display_name`; admins read every row.
+`v_referral_counts`: referral_source (`unknown` when not given), signups, first_signup, last_signup (admins see all).
+
 ## `v_edge_summary`
 
 Graded flags (win / loss / push) summarised, one row per (dimension, level).

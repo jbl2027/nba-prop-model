@@ -132,6 +132,10 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   prop and version) or a book; `is_final` = pre-tip if flagged pre-tip, else morning. 007 drops it.
   `scripts.check_anon` checks anon = public pages only, and fails a public view slower than 1.5 s.
 
+- Accounts (`sql/018`): `profiles` (display_name, referral_source, referral_other; filled by a trigger on auth.users from
+  signUp options.data; users read their own row and may update only display_name, admins read all), `v_referral_counts`
+  (security_invoker), `v_last_updated` (per date: projections_at, lines_checked_at, edges_refreshed_at). Authenticated only.
+
 ## Frontend (Lovable, separate repo)
 - `jbl2027/hardwood-projection-keeper`, cloned at `C:\Users\lasal\Projects\hardwood-projection-keeper` (readable via
   `.claude/settings.local.json` additionalDirectories). Lovable syncs both ways with its `main`: `git pull` before reading;
