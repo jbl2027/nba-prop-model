@@ -1,7 +1,7 @@
 # Lines scheduler in Supabase (pg_cron + pg_net + Vault)
 
 GitHub's own cron skipped most `lines.yml` runs on 2026-10-19/20, so Supabase dispatches the collector:
-`sql/011_lines_scheduler.sql` runs `ops.lines_tick()` every 5 min (:02, :07, ... :57). Between 10:00 AM and
+`sql/011_lines_scheduler.sql` runs `ops.lines_tick()` every 5 min (:02, :07, ... :57). Between 7:00 AM and
 11:00 PM ET it calls GitHub's "run workflow" API for lines.yml on main when
 
 - it is a **:07 / :37 slot** (once per slot) and a game is still to tip today (or today's schedule is not known yet), or
@@ -39,7 +39,7 @@ the API; anon/authenticated have no access) and schedules the job `nbaprops-line
 
 ## 4. Check it is firing
 
-After the next :07 or :37 (10 AM - 11 PM ET, game day):
+After the next :07 or :37 (7 AM - 11 PM ET, game day):
 
 ```sql
 select * from ops.lines_dispatch_status order by dispatched_utc desc limit 20;   -- status_code 204 = run queued

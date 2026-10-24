@@ -5,7 +5,7 @@
 -- supabase.auth.signUp; the trigger copies it here (cleaned: name trimmed to 40 chars, unknown sources -> null, so a bad
 -- value never blocks a sign-up). Users read their own row and may change only display_name; admins read every row.
 -- v_referral_counts: sign-ups per source (runs as the caller, so only admins see everyone).
--- v_last_updated: per ET game date, when projections were last made (morning / pre-tip run) and when lines were last
+-- v_last_updated: per ET game date, when projections were last made (early / morning / pre-tip run) and when lines were last
 -- checked (a lines run that fetched PropLine) and edges recomputed. Signed-in users only.
 
 -- ---------------------------------------------------------------- profiles
@@ -99,7 +99,7 @@ with p as (
   select target_date as game_date, max(finished_utc) as projections_at,
          (array_agg(mode order by finished_utc desc))[1] as projections_version
   from pipeline_runs
-  where run_kind = 'live' and mode in ('morning', 'pretip') and status in ('ok', 'partial') and finished_utc is not null
+  where run_kind = 'live' and mode in ('early', 'morning', 'pretip') and status in ('ok', 'partial') and finished_utc is not null
   group by target_date
 ),
 l as (

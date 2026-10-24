@@ -28,7 +28,8 @@ Rules for the frontend:
 
 The data refreshes on GitHub Actions, hourly, whenever a job is due:
 - **Overnight (~3-9 AM ET):** ingests last night's box scores and grades them, which fills `v_results` and `v_daily_accuracy`.
-- **Morning (~10 AM ET) and pre-tip (~5:30 PM ET):** write new projection versions.
+- **Early (~3-6 AM ET, right after overnight), morning (~10 AM ET) and pre-tip (~5:30 PM ET):** write new projection
+  versions. Early is shown until morning lands; edges are tracked (Edge Results, CLV) from morning and pre-tip only.
 
 Sample rows below come from the 2025-26 opening-night replay (2025-10-21), run through the same view SQL.
 
@@ -56,7 +57,7 @@ The latest projection version per player per game. This is the main "today's sla
 | confidence | text | `low` / `medium` / `normal`. low = rookie or < 10 career games, first 5 games with a new team, or within 3 games of returning from a 10+ game absence; medium = first 5 games of the season or new-team games 6-15 |
 | exp_min | numeric | expected minutes = p_play × min |
 | min, pts, reb, ast, fg3m, stl, blk, tov, pra, pr, pa, ra | numeric | projected stat if he plays |
-| version | text | `morning` or `pre-tip` |
+| version | text | `early`, `morning` or `pre-tip` |
 | created_at | timestamptz | when this version was made (information cutoff) |
 | model_version | text | e.g. `structural-v1@0ec939c` |
 | is_latest | boolean | always true here |
@@ -73,7 +74,7 @@ Sample:
 
 ## `v_projection_versions`
 
-Every version per player-game: normally one `morning` and one `pre-tip` row. Use it to compare how a projection
+Every version per player-game: normally one `early`, one `morning` and one `pre-tip` row. Use it to compare how a projection
 moved after injury news. Columns are identical to `v_projections_latest`; `is_latest` is true only on the newest
 row of each (game_id, player_key). Sort by `created_at`.
 
@@ -190,7 +191,7 @@ One row per job, for a status panel.
 
 | column | type | meaning |
 |---|---|---|
-| job | text | `overnight`, `morning`, `pre-tip` (in that order) |
+| job | text | `overnight`, `early`, `morning`, `pre-tip` (in that order) |
 | last_success_utc | timestamptz | when the last successful run finished |
 | last_success_date | date | slate date that run covered (overnight: the game date ingested) |
 | hours_since_success | numeric | hours since `last_success_utc` |
@@ -201,6 +202,7 @@ One row per job, for a status panel.
 
 A healthy day on a game day:
 - overnight ran after 3 AM ET;
+- early ran after overnight, before 9:45 AM ET;
 - morning ran after 9:45 AM ET;
 - pre-tip ran after 5 PM ET;
 - every `last_run_status` is `ok`.
@@ -277,7 +279,7 @@ Today's board (ET date): one row per player, market and book, using the latest p
 | confidence | text | `low` / `medium` / `normal` |
 | p_play | numeric | probability he plays |
 | injury_status | text | report status at projection time |
-| projection_version | text | `morning` / `pre-tip` |
+| projection_version | text | `early` / `morning` / `pre-tip` |
 | projected_at | timestamptz | when the projection was made |
 | model_version | text | model version |
 
@@ -440,7 +442,7 @@ Every period is returned whatever its sign: show losing weeks too.
 
 ## `v_last_updated` (sql/018; signed-in users)
 
-One row per ET game date: `projections_at` (latest morning / pre-tip run that finished), `projections_version`
+One row per ET game date: `projections_at` (latest early / morning / pre-tip run that finished), `projections_version`
 (`morning` | `pre-tip`), `lines_checked_at` (latest lines run that fetched PropLine), `edges_refreshed_at` (latest
 recompute of the stored edges for that date). Any of them can be null (e.g. no lines run yet).
 

@@ -15,7 +15,10 @@ def test_due_modes_survive_late_cron_and_skip_done():
     at = lambda h, m: dt.datetime(2026, 11, 3, h, m, tzinfo=ET)
     nothing = lambda d, m: False
     assert daily.due_modes(at(2, 0), nothing) == []
-    assert daily.due_modes(at(5, 15), nothing) == [("overnight", dt.date(2026, 11, 2))]
+    # early right after overnight, in the same run; never before overnight has succeeded
+    assert daily.due_modes(at(5, 15), nothing) == [("overnight", dt.date(2026, 11, 2)), ("early", dt.date(2026, 11, 3))]
+    assert daily.due_modes(at(6, 15), lambda d, m: m == "overnight") == [("early", dt.date(2026, 11, 3))]
+    assert daily.due_modes(at(6, 15), lambda d, m: m in ("overnight", "early")) == []
     # cron 3 h late: overnight still runs, then morning, in that order
     assert daily.due_modes(at(13, 1), nothing) == [("overnight", dt.date(2026, 11, 2)), ("morning", dt.date(2026, 11, 3))]
     done = lambda d, m: m in ("overnight", "morning")
@@ -29,6 +32,7 @@ def test_replay_asof():
     d = dt.date(2025, 10, 21)
     assert daily.replay_asof("pretip", d) == dt.datetime(2025, 10, 21, 21, 30, tzinfo=dt.timezone.utc)
     assert daily.replay_asof("overnight", d).astimezone(ET).date() == dt.date(2025, 10, 22)
+    assert daily.replay_asof("early", d) == dt.datetime(2025, 10, 21, 10, 0, tzinfo=dt.timezone.utc)
 
 
 def _roster():

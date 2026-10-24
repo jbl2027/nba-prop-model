@@ -2,14 +2,15 @@ name: daily
 
 # GitHub cron is UTC and often fires 1-4 h late (or not at all) at busy times. So it fires hourly at an
 # off-peak minute and scripts.daily --mode auto runs whatever is due on the ET clock and not yet done
-# (overnight from 03:00, morning 09:45-16:59, pretip from 17:00). A run with nothing due exits in seconds.
+# (overnight from 03:00, then early until 09:44, morning 09:45-16:59, pretip from 17:00). Supabase also
+# dispatches it at 3:20-6:20 AM ET (sql/019) so the early projections do not wait on a late cron. A run with nothing due exits in seconds.
 on:
   schedule:
     - cron: "17 * * * *"
   workflow_dispatch:
     inputs:
       mode:
-        description: "auto | overnight | morning | pretip, or a comma list (e.g. morning,overnight)"
+        description: "auto | overnight | early | morning | pretip, or a comma list (e.g. morning,overnight)"
         default: auto
       date:
         description: "ET date (YYYY-MM-DD); blank = today (overnight: yesterday)"

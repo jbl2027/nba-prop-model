@@ -105,6 +105,6 @@ def test_games_line_and_status(con):
 
 def test_pipeline_health(con):
     h = {r["job"]: r for r in q(con, "select * from v_pipeline_health")}
-    assert list(h) == ["overnight", "morning", "pre-tip"]
+    assert list(h) == ["overnight", "early", "morning", "pre-tip"]
     assert h["morning"]["last_run_status"] == "failed" and str(h["morning"]["last_success_date"]) == "2026-10-20"
     assert h["overnight"]["last_success_utc"] is None and h["morning"]["open_dq_issues"] == 1

@@ -1,7 +1,7 @@
 """Prop line collection from the PropLine API (collection only: nothing here feeds the model).
 
 Run by .github/workflows/lines.yml (separate from the daily pipeline) every 30 min on game days from
-10 AM ET until the last tip. Each run:
+7 AM ET until the last tip. Each run:
   1. ESPN scoreboard (free) -> today's games that have not tipped. None -> exit (no PropLine call).
   2. ESPN game -> PropLine event via prop_events; the PropLine events list (1 request) is called only
      when an open game is unmapped, at most every 2 h. PropLine has no ESPN ids for NBA, so events are
@@ -39,7 +39,7 @@ MARKETS = {"player_points": "pts", "player_rebounds": "reb", "player_assists": "
 BOOKS = ["draftkings", "fanduel", "betmgm", "pinnacle", "prizepicks", "underdog"]
 DAILY_CAP = 700
 CLOSING_MIN = 30.0           # snapshots in a game's final 30 min store every line (is_closing)
-WINDOW_START = dt.time(10, 0)
+WINDOW_START = dt.time(7, 0)   # early projections from ~3-6 AM ET (scripts/daily.py); sql/011 matches
 EVENTS_EVERY = dt.timedelta(hours=2)
 MIN_GAP = dt.timedelta(minutes=10)   # a game snapshotted this recently is skipped (two triggers: Supabase scheduler + backup cron)
 PRETIP_MIN = 15.0           # a game this close to tip always gets one snapshot here (the pre-tip trigger), guard or not

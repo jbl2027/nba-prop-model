@@ -76,6 +76,9 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
 ## Daily pipeline (`scripts/daily.py`, `.github/workflows/daily.yml`, `nbaprops/pipeline/`)
 - overnight (~5 AM ET): ingest box scores (target date + 2-day catch-up + open DQ retries) through the
   quality gate, recompute team context, grade every stored projection version -> `grades`.
+- early (from 3 AM ET, right after overnight succeeds; `sql/019`): the morning run, earlier, so the slate has projections
+  before 10 AM. Display only: Today / Edges show it until morning lands; tracked flags (Edge Results, CLV) stay morning /
+  pre-tip (007 `flag_pairs`). Supabase dispatches daily.yml at 3:20-6:20 AM ET (`ops.daily_tick`) until it is `ok`.
 - morning (~10 AM ET) and pretip (~5:30 PM ET): ESPN rosters (current team), official injury report
   (last report <= as-of; ESPN roster flags only for teams the report doesn't cover), spread/total
   snapshot (timestamped), projections -> `projections` (one row per run_id × game × player; every
@@ -90,7 +93,7 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   The Actions summary shows players with expected minutes (P(play) × MIN) >= 10.
 - Cron fires hourly at :17 UTC (GitHub cron is often 1-4 h late or skipped: observed 2026-10-17/18);
   `--mode auto` runs every mode due on the ET clock and not yet `ok` for its date, overnight first
-  (from 03:00), then morning (09:45-16:59) or pretip (from 17:00). Summary Markdown goes to the Actions
+  (from 03:00), then early (until 09:44), morning (09:45-16:59) or pretip (from 17:00). Summary Markdown goes to the Actions
   run summary page.
 - Replays (`--replay --date D --store local`) simulate the as-of time with knowable-then data (box
   listing as roster, official PDF <= as-of, ESPN closing line) and write only to `data/pipeline/`.
@@ -148,7 +151,7 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   `x-daily-used` header is respected as well). One request per open game per run (8 markets x 6 books).
 - Dispatched by Supabase (`sql/011_lines_scheduler.sql`, docs/LINES_SCHEDULER.md): pg_cron every 5 min runs
   `ops.lines_tick()`, which calls GitHub's workflow-dispatch API via pg_net (PAT in Vault `github_lines_pat`) at the :07/:37
-  slots and 8-13 min before each tip (ESPN scoreboard via pg_net), 10 AM - 11 PM ET. GitHub cron skipped most runs on
+  slots and 8-13 min before each tip (ESPN scoreboard via pg_net), 7 AM - 11 PM ET (10 AM before 2026-10-24). GitHub cron skipped most runs on
   2026-10-19/20. lines.yml cron is the backup, hourly at :07, 10:07 AM - 10:07 PM ET (month/day-limited UTC crons for EDT/EST; verified for
   every day of 2026-30). Games come from ESPN (free); PropLine NBA events carry no ESPN id, so they are matched
   on NBA team ids + tip within 3 h (`prop_events`; events list at most every 2 h, only if a game is unmapped).
@@ -241,6 +244,6 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
 - Stopgaps backtest (appearance-share P(play), 240-minute scaling): `python -m scripts.backtest_stopgaps`
   → `reports/m3_stopgaps.md` (+ `appearance_prior` in `reference/structural_params.json`)
 - Prop lines: `python -m scripts.lines [--store local] [--date D] [--prune]` (`sql/004`, `sql/005` first)
-- Daily pipeline: `python -m scripts.daily --mode auto|overnight|morning|pretip[,..] [--date D] [--replay]
+- Daily pipeline: `python -m scripts.daily --mode auto|overnight|early|morning|pretip[,..] [--date D] [--replay]
   [--include-started] [--store supabase|local]`
 - Prefix Python commands with `PYTHONIOENCODING=utf-8` in Git Bash (player names break cp1252).

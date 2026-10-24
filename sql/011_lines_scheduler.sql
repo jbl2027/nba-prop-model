@@ -2,11 +2,11 @@
 -- GitHub token is in Vault (docs/LINES_SCHEDULER.md, step 2). Re-runnable: replaces its own objects and job only.
 --
 -- Every 5 min (:02, :07, ... :57) pg_cron runs ops.lines_tick(), which dispatches lines.yml on main through the
--- GitHub API when, between 10:00 AM and 11:00 PM ET:
+-- GitHub API when, between 7:00 AM and 11:00 PM ET (7 AM since sql/019: lines for the early projections):
 --   (a) slot:   it is a :07 / :37 slot (first tick in minutes 7-11 / 37-41), once per slot, and a game is still
 --               to tip today (or today's schedule is not known yet);
 --   (b) pretip: a game tips in 8-13 min, once per tip time (games tipping together share one dispatch).
--- Today's tips come from the ESPN scoreboard (free), fetched by pg_net from 9:30 AM ET at most every 30 min; pg_net
+-- Today's tips come from the ESPN scoreboard (free), fetched by pg_net from 6:30 AM ET at most every 30 min; pg_net
 -- is asynchronous, so a response is parsed on the next tick. GitHub's own lines.yml cron stays on as a backup; the
 -- collector skips a game snapshotted < 10 min ago, so overlapping dispatches spend no PropLine quota.
 -- Everything lives in schema ops, which PostgREST does not expose; anon / authenticated get nothing.
@@ -74,7 +74,7 @@ begin
     update ops.lines_fetches set status_code = r.status_code, parsed_utc = p_now where request_id = r.request_id;
   end loop;
 
-  if et::time < time '09:30' or et::time > time '23:00' then
+  if et::time < time '06:30' or et::time > time '23:00' then
     return reasons;
   end if;
 
@@ -86,7 +86,7 @@ begin
     insert into ops.lines_fetches (request_id, et_date, requested_utc) values (rid, d, p_now);
   end if;
 
-  if et::time < time '10:00' then
+  if et::time < time '07:00' then
     return reasons;
   end if;
 

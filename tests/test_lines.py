@@ -107,7 +107,7 @@ def test_cap_skips_and_is_logged(env):
 def test_no_propline_call_before_window_or_without_open_games(env):
     store, _ = env
     c = Fake(odds())
-    assert lines.run(store, now_utc=at(13, 30), client=c)["status"] == "before_window"   # 9:30 AM EDT
+    assert lines.run(store, now_utc=at(10, 30), client=c)["status"] == "before_window"   # 6:30 AM EDT
     assert lines.run(store, now_utc=at(23, 30), client=c)["status"] == "no_games"        # tipped
     assert c.calls == []
 

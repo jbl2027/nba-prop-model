@@ -45,7 +45,7 @@ drop view if exists v_projection_versions;
 drop view if exists v_games;
 drop view if exists v_pipeline_health;
 
--- Every live projection version (morning, pre-tip) per player-game.
+-- Every live projection version (early, morning, pre-tip) per player-game.
 create view v_projection_versions as
 select
   p.game_date,
@@ -207,7 +207,8 @@ left join ln on ln.game_id = g.game_id;
 
 -- One row per job: last success, last attempt, model version, open data-quality issues.
 create view v_pipeline_health as
-with jobs(job, mode, sort) as (values ('overnight', 'overnight', 1), ('morning', 'morning', 2), ('pre-tip', 'pretip', 3)),
+with jobs(job, mode, sort) as (values ('overnight', 'overnight', 1), ('early', 'early', 2), ('morning', 'morning', 3),
+                                     ('pre-tip', 'pretip', 4)),
 ok as (
   select distinct on (mode) mode, finished_utc, target_date, model_version
   from pipeline_runs where run_kind = 'live' and status = 'ok'
