@@ -530,3 +530,22 @@ refreshed per game:
 
 So the board can lag a new projection version or line snapshot by up to 5 minutes. `started` on the CLV views is
 computed at read time. Filter by `game_date` (all of these views are indexed on it).
+
+## Player profile: `player_info` / `player_game_log` (sql/020; signed-in users, functions)
+
+Called per player (`supabase.rpc("player_info", { p_player_key })`, `supabase.rpc("player_game_log", { p_player_key })`;
+optional `p_since` date, default 450 days back = this season and last). Anon cannot call them.
+
+- `player_info`: one row (none for an unknown key): player_key, player_name, nba_player_id, espn_player_id, team (latest
+  roster), position, jersey, height_in, weight_lb, birthdate, age, draft_year, draft_round, draft_number, roster_date,
+  last_game_date.
+- `player_game_log`: one row per final game, newest first (preseason and data-quality-flagged games excluded; DNPs kept
+  with `played = false`): game_date, game_id, season (`2026-27`), season_type, team, opponent, home_away, team_score,
+  opp_score, result (W/L), starter, played, dnp_reason, min, pts, reb, ast, fg3m, stl, blk, tov, pra, pr, pa, ra, fgm,
+  fga, fg3a, ftm, fta; `proj_*` + `proj_version` = our last projection before tip (null before 2026-10-20 or if not
+  projected); `line_pts` ... `line_ra` = the game's line (each book's last line before tip, the middle sportsbook line,
+  else PrizePicks / Underdog; null when none was collected).
+
+Sample (`player_game_log('1628983')`, first row): `{"game_date": "2026-10-22", "season": "2026-27", "opponent": "DEN",
+"home_away": "home", "result": "W", "played": true, "min": 35, "pts": 17, "reb": 2, "ast": 3, "pra": 22,
+"proj_version": "pre-tip", "proj_pts": 28.0, "line_pts": 30.5, "line_reb": 3.5, "line_pra": 41.5}`

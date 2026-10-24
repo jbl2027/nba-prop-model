@@ -4,7 +4,7 @@
 
 Signed-out visitors (anon) may read only the public pages (sql/016: the landing-page summary, Edge Results, CLV
 aggregates); every other dashboard view (signed-in only since the frontend's supabase/auth-setup.sql), raw tables, the
-stored tables (sql/014) and the internal views must be blocked. Each public view is then timed with a full select
+stored tables (sql/014), the internal views and the signed-in functions (RPC, sql/020) must be blocked. Each public view is then timed with a full select
 (PostgREST's first 1,000 rows, best of 2): over SLOW_S seconds fails. Exit 1 on any failure. A view that does not exist
 yet (sql file not applied) is reported as missing.
 """
@@ -25,6 +25,7 @@ BLOCKED = ["v_projections_latest", "v_projection_versions", "v_results", "v_dail
            "edge_pairs", "edge_calc", "clv_closing_main", "edges_live", "edges_grouped_live", "edge_flags_live",
            "line_movement_live", "edge_summary_live", "clv_offers_live", "clv_props_live", "clv_daily_live",
            "store_edges", "store_edge_flags", "store_clv_props", "store_refresh_runs"]
+BLOCKED_RPC = {"player_info": {"p_player_key": "1628983"}, "player_game_log": {"p_player_key": "1628983"}}   # sql/020
 SLOW_S = 1.5
 
 
@@ -49,6 +50,13 @@ def main() -> None:
         ok = got.startswith(want) or (want == "blocked" and got.startswith("missing"))
         bad |= not ok
         print(f"| {name} | {want} | {r.status_code} | {got}{'' if ok else ' **FAIL**'} |")
+    for name, args in BLOCKED_RPC.items():
+        r = requests.post(f"{url}/rest/v1/rpc/{name}", json=args, headers=h, timeout=30)
+        got = ("readable" if r.status_code == 200 else
+               "missing (not created yet)" if r.status_code == 404 or "PGRST202" in r.text else "blocked")
+        ok = got != "readable"
+        bad |= not ok
+        print(f"| rpc/{name} | blocked | {r.status_code} | {got}{'' if ok else ' **FAIL**'} |")
     print("\n| view | rows | seconds (full select, best of 2) |\n|---|---|---|")
     for name in VIEWS:
         secs = []
