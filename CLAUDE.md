@@ -142,6 +142,21 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   our last pre-tip projection + the game's middle sportsbook line per market), security definer, authenticated only (checked
   by `scripts.check_anon`). Per-player calls, so no view scans every player.
 
+## Marketing content (`scripts/content.py`, `nbaprops/content/`, `.github/workflows/content.yml`, `sql/021`)
+- Daily posts for Reddit / X / Instagram: POTD card, one card per highlighted prop, a model-overs card, a results card
+  (1080x1350 PNG, headless Chrome) and captions per platform. Read-only on model data; writes only `content_*` tables
+  and the private Storage bucket `content` (admins read; images and posts deleted after 3 days, picks kept).
+- Flow (ET), dispatched by `ops.content_tick` (pg_cron every 15 min, Vault PAT): results 08:15 (grades content picks,
+  + cleanup), shortlist 10:30 (needs the morning run until 11:15), morning agent ~10:40 reads it via
+  `content_agent_shortlist` and submits via `content_agent_submit` (Vault token `content_agent_token`, never the service
+  key), picks 10:45 (agent selection, rules fallback after 11:15). Picks are recorded in `content_picks` before tip and
+  never overwritten: the posted POTD record is the graded table, not a hand count.
+- Red flags (`nbaprops/content/picks.py`): P(play) < 0.9, injury report, low confidence, < 3 books, edge > 4x (news the
+  model hasn't seen), minutes gap (any direction 20%, or 8% in the pick's direction), recent form or this season against
+  the pick, a rotation teammate out (unders: no teammate redistribution until M7). Thresholds are screens, not model
+  parameters. No headshots (photo rights); no distribution curves until M8 is live.
+- Local: `python -m scripts.content shortlist|picks|results [--date D] [--picks-file F]` -> `data/content/<date>/`.
+
 ## Frontend (Lovable, separate repo)
 - `jbl2027/hardwood-projection-keeper`, cloned at `C:\Users\lasal\Projects\hardwood-projection-keeper` (readable via
   `.claude/settings.local.json` additionalDirectories). Lovable syncs both ways with its `main`: `git pull` before reading;

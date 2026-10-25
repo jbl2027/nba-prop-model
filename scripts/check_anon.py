@@ -4,7 +4,8 @@
 
 Signed-out visitors (anon) may read only the public pages (sql/016: the landing-page summary, Edge Results, CLV
 aggregates); every other dashboard view (signed-in only since the frontend's supabase/auth-setup.sql), raw tables, the
-stored tables (sql/014), the internal views and the signed-in functions (RPC, sql/020) must be blocked. Each public view is then timed with a full select
+stored tables (sql/014), the internal views, the signed-in functions (RPC, sql/020) and the content tables (sql/021,
+admins only; the agent RPC needs its token) must be blocked. Each public view is then timed with a full select
 (PostgREST's first 1,000 rows, best of 2): over SLOW_S seconds fails. Exit 1 on any failure. A view that does not exist
 yet (sql file not applied) is reported as missing.
 """
@@ -24,8 +25,11 @@ BLOCKED = ["v_projections_latest", "v_projection_versions", "v_results", "v_dail
            "projections", "grades", "prop_lines", "prop_closing_lines", "projection_dists", "v_prop_probs", "v_projection_dists",
            "edge_pairs", "edge_calc", "clv_closing_main", "edges_live", "edges_grouped_live", "edge_flags_live",
            "line_movement_live", "edge_summary_live", "clv_offers_live", "clv_props_live", "clv_daily_live",
-           "store_edges", "store_edge_flags", "store_clv_props", "store_refresh_runs"]
-BLOCKED_RPC = {"player_info": {"p_player_key": "1628983"}, "player_game_log": {"p_player_key": "1628983"}}   # sql/020
+           "store_edges", "store_edge_flags", "store_clv_props", "store_refresh_runs",
+           "content_shortlists", "content_selections", "content_picks", "content_posts"]
+BLOCKED_RPC = {"player_info": {"p_player_key": "1628983"}, "player_game_log": {"p_player_key": "1628983"},   # sql/020
+               # sql/021: callable by anon, but only with the agent token (a wrong one must fail)
+               "content_agent_shortlist": {"p_token": "wrong", "p_date": "2026-10-25"}}
 SLOW_S = 1.5
 
 

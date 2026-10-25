@@ -1,0 +1,101 @@
+import datetime as dt
+
+import pandas as pd
+
+from nbaprops.content import cards
+from nbaprops.content.picks import (american_profit, build_candidates, default_selection, grade, key_absences,
+                                    log_features, red_flags, units)
+from scripts.content import reconcile, record
+
+DAY = dt.date(2026, 10, 25)
+
+
+def game(d, pts, mins=34, season="2026-27", played=True, opp="CHI"):
+    return {"game_date": d, "season": season, "season_type": "regular", "played": played, "min": mins, "pts": pts,
+            "opponent": opp, "game_id": d}
+
+
+def clean(**kw):
+    c = {"p_play": 0.97, "injury_status": None, "confidence": "normal", "book_count": 5, "edge_ratio": 2.0,
+         "proj_min": 33.0, "l5_min": 33.5, "l10_avg": 22.0, "line": 20.5, "side": "over", "season_games": 3,
+         "season_hits": 2, "l10_n": 10, "teammates_out": []}
+    c.update(kw)
+    return c
+
+
+def test_log_features_uses_games_before_day_newest_last():
+    log = [game("2026-10-25", 40), game("2026-10-23", 23), game("2026-10-21", 20), game("2026-04-10", 15, season="2025-26")]
+    f = log_features(log, "pts", 17.5, "over", DAY)
+    assert f["l10_vals"] == [15.0, 20.0, 23.0]          # same-day game excluded, oldest -> newest
+    assert f["l10_hits"] == 2 and f["season_games"] == 2 and f["season_hits"] == 2
+    assert f["season_avg"] == 21.5 and f["season_avg_label"].startswith("This season")
+
+
+def test_red_flags():
+    assert red_flags(clean()) == []
+    assert any("P(play)" in x for x in red_flags(clean(p_play=0.8)))
+    assert any("thin market" in x for x in red_flags(clean(book_count=2)))
+    assert any("books likely know" in x for x in red_flags(clean(edge_ratio=5.1)))
+    # under that leans on fewer minutes than he's been playing
+    assert any("minutes carry" in x for x in red_flags(clean(side="under", proj_min=33.0, l5_min=38.4, l10_avg=19.0)))
+    # the same gap on an over is conservative, not a flag
+    assert not any("minutes" in x for x in red_flags(clean(side="over", proj_min=33.0, l5_min=36.0)))
+    assert any("teammate out" in x for x in red_flags(clean(side="under", l10_avg=19.0, teammates_out=["Paolo Banchero"])))
+    assert not any("teammate" in x for x in red_flags(clean(teammates_out=["Paolo Banchero"])))
+    assert any("this season 0/2" in x for x in red_flags(clean(season_games=2, season_hits=0)))
+    assert any("recent form" in x for x in red_flags(clean(side="under", line=20.5, l10_avg=25.0)))
+
+
+def test_key_absences_only_recent_rotation_players():
+    proj = pd.DataFrame([
+        {"player_key": "1", "player_name": "Starter Out", "team": "ORL", "min": 33.0, "p_play": 0.0},
+        {"player_key": "2", "player_name": "Long Injury", "team": "ORL", "min": 30.0, "p_play": 0.0},
+        {"player_key": "3", "player_name": "Bench Out", "team": "ORL", "min": 12.0, "p_play": 0.0},
+        {"player_key": "4", "player_name": "Playing", "team": "ORL", "min": 34.0, "p_play": 0.98}])
+    out = key_absences(proj, {"1": "2026-10-23", "2": "2026-04-01", "3": "2026-10-23", "4": "2026-10-23"}, DAY)
+    assert out == {"ORL": ["Starter Out"]}
+
+
+def edges_frame():
+    base = {"game_date": "2026-10-25", "tip_utc": "2026-10-25T23:00:00+00:00", "opponent": "MIN", "line": 17.5,
+            "projection": 19.7, "edge_ratio": 1.5, "book_count": 5, "confidence": "normal", "p_play": 0.97,
+            "injury_status": None, "projection_version": "morning", "flagged": True, "suspended": False,
+            "best_book": "betmgm", "best_price": -125, "best_line": 17.5, "model_side": "over", "market": "pts",
+            "offers": [{"book": "betmgm", "line": 17.5, "price": -125}, {"book": "draftkings", "line": 18.5, "price": -109},
+                       {"book": "prizepicks", "line": 17.5, "price": -119}]}
+    rows = [dict(base, game_id="g1", matchup="TOR @ MIN", team="TOR", player_key="a", player_name="A"),
+            dict(base, game_id="g2", matchup="LAC @ OKC", team="LAC", player_key="b", player_name="B", edge_ratio=1.2),
+            dict(base, game_id="g3", matchup="IND @ BKN", team="IND", player_key="c", player_name="C", p_play=0.5)]
+    return pd.DataFrame(rows)
+
+
+def test_build_candidates_and_default_selection():
+    logs = {k: [game(f"2026-10-{d:02d}", 22) for d in (23, 21, 19)] +
+               [game(f"2026-04-{d:02d}", 21, season="2025-26") for d in range(1, 8)] for k in "abc"}
+    proj = pd.DataFrame([{"player_key": k, "min": 34.0} for k in "abc"])
+    c = build_candidates(DAY, edges_frame(), proj, logs)
+    assert list(c["player_key"][:2]) == ["a", "b"] and not c.set_index("player_key").at["c", "clean"]
+    a = c.set_index("player_key").loc["a"]
+    assert (a["sb_book"], a["sb_line"], a["sb_price"]) == ("betmgm", 17.5, -125)   # best line among sportsbooks
+    c["key"] = c["player_key"] + "|" + c["market"] + "|" + c["side"]
+    sel = default_selection(c)
+    assert sel["potd"] == "a|pts|over" and sel["props"] == ["b|pts|over"] and sel["parlay"] == ["b|pts|over"]
+    # agent keys that left the board are replaced by rules
+    r = reconcile({"potd": "zz|pts|over", "props": ["b|pts|over"], "parlay": []}, c)
+    assert r["potd"] == "a|pts|over" and r["props"] == ["b|pts|over"] and r["parlay"] == ["b|pts|over"]
+
+
+def test_grade_units_record():
+    assert grade("over", 17.5, 20, True) == "win" and grade("under", 17.5, 20, True) == "loss"
+    assert grade("over", 18, 18, True) == "push" and grade("over", 17.5, None, False) == "void"
+    assert round(american_profit(-125), 3) == 0.8 and american_profit(150) == 1.5 and round(american_profit(None), 3) == 0.909
+    assert units("loss", -125) == -1.0 and units("void", -125) == 0.0
+    rec = record([{"pick_date": "2026-10-25", "tip_utc": "a", "result": "win", "units": 0.8},
+                  {"pick_date": "2026-10-26", "tip_utc": "a", "result": "push", "units": 0},
+                  {"pick_date": "2026-10-27", "tip_utc": "a", "result": "win", "units": 0.9}])
+    assert (rec["wins"], rec["losses"], rec["pushes"], rec["streak"]) == (2, 0, 1, "W2")
+
+
+def test_bars_svg_handles_missing_opponents():
+    svg = cards.bars_svg([10, 20, 30], 15, "over", [], labels=False)
+    assert svg.count("<rect") == 3

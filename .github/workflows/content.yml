@@ -1,0 +1,61 @@
+name: content
+
+# Daily marketing content (scripts/content.py, sql/021). Independent of daily.yml and lines.yml: it only reads model
+# data and writes content_* tables and the private `content` Storage bucket.
+#
+# Dispatched by Supabase (ops.content_tick, every 15 min): results from 08:15 ET, shortlist from 10:30 ET, picks
+# from 10:45 ET (waits for the morning agent's selection until 11:15 ET, then rules). No GitHub cron: it is often
+# hours late. Run it by hand from the Actions tab (task + optional date).
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "results (+ cleanup), shortlist or picks"
+        type: choice
+        options: [results, shortlist, picks]
+        default: picks
+      date:
+        description: "ET date (YYYY-MM-DD); blank = today (results: yesterday)"
+        default: ""
+      force:
+        description: "rebuild even if already done / not ready"
+        type: boolean
+        default: false
+
+concurrency:
+  group: content-${{ inputs.task }}
+  cancel-in-progress: false
+
+jobs:
+  content:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Run
+        env:
+          TASK: ${{ inputs.task }}
+          DATE: ${{ inputs.date }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          args=(--store supabase)
+          [ -n "$DATE" ] && args+=(--date "$DATE")
+          [ "$FORCE" = "true" ] && args+=(--force)
+          python -m scripts.content "$TASK" "${args[@]}"
+          if [ "$TASK" = "results" ]; then python -m scripts.content cleanup; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: content-${{ inputs.task }}
+          path: data/content/
+          retention-days: 3
+          if-no-files-found: ignore
