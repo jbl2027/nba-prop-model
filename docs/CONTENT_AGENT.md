@@ -14,7 +14,10 @@ curl -s "$SUPABASE_URL/rest/v1/rpc/content_agent_shortlist" -H "apikey: $SUPABAS
   -d "{\"p_token\":\"$CONTENT_AGENT_TOKEN\",\"p_date\":\"$D\"}" > shortlist.json
 ```
 
-`null` means it is not built yet: wait 10 minutes and retry (give up after 11:10 ET; the rules fallback takes over).
+`null` means it is not built yet. The routine fires at :40 in two consecutive hours (UTC cron, no DST), so:
+before 10:25 ET, stop now (the next run handles it); otherwise wait 10 minutes and retry, giving up after 11:10 ET (the
+rules fallback takes over). If the submit step answers "picks already recorded", today is done: stop.
+Days without NBA games have no shortlist all day: stop.
 Each candidate: `key` (`player_key|market|side`), player, matchup, tip, side, line, projection, `edge_ratio`, projected
 vs last-5 minutes, this-season and last-10 form (`season_hits`/`season_games`, `l10_hits`/`l10_n`), books, best
 sportsbook offer (`sb_book`, `sb_line`, `sb_price`), P(play), injury status, `teammates_out`, `clean`, `flags`.
