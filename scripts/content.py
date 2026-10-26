@@ -201,14 +201,12 @@ def cmd_picks(day: dt.date, picks_file: str | None, store: str, force: bool) -> 
     rec_rows = (db.select("content_picks", "*", {"kind": "eq.potd"}).to_dict("records")
                 if db.exists("content_picks") else [])
     potd_rec = record(rec_rows)
-    n = potd_rec["wins"] + potd_rec["losses"] + potd_rec["pushes"] + 1
     d, lab = out_dir(day), label(day)
     images, posts = {}, []
     if potd:
         img = "potd.png"
-        rec_txt = f"{potd_rec['wins']}-{potd_rec['losses']}" + (f"-{potd_rec['pushes']}" if potd_rec["pushes"] else "")
-        images[img] = cards.render(cards.player_card(potd, f"POTD #{n}", f"{lab} · {rec_txt}", notes.get(potd["key"])),
-                                   d / img)
+        # no chips on the POTD card (user: no record or "POTD" label in the corner)
+        images[img] = cards.render(cards.player_card(potd, None, None, notes.get(potd["key"])), d / img)
         cp = captions.potd(potd, potd_rec, lab, notes.get(potd["key"]))
         posts += [{"name": "potd", "platform": "reddit", "title": cp["reddit_title"], "body": cp["reddit"], "image": img},
                   {"name": "potd", "platform": "x", "body": cp["x"], "image": img}]

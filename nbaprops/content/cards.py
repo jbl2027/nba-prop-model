@@ -92,10 +92,12 @@ def page(body: str, w: int = W, h: int = H) -> str:
             f'<div class="wrap">{body}</div></body></html>')
 
 
-def header(tag: str, ghost: str | None = None) -> str:
+def header(tag: str | None, ghost: str | None = None) -> str:
+    """Logo + wordmark; optional chips top right (none on the POTD card: no record or "POTD" label there)."""
     g = f'<span class="chip ghost">{_e(ghost)}</span>' if ghost else ""
+    t = f'<span class="chip">{_e(tag)}</span>' if tag else ""
     return (f'<div class="top"><div class="brand"><img src="{_logo_uri()}"><div class="word">Prop<span>Predictor</span>'
-            f'</div></div><div style="display:flex;gap:12px">{g}<span class="chip">{_e(tag)}</span></div></div>')
+            f'</div></div><div style="display:flex;gap:12px">{g}{t}</div></div>')
 
 
 def footer() -> str:
@@ -138,7 +140,7 @@ def team_badge(team: str, size: int = 116) -> str:
             f'<span style="font-family:\'Barlow Condensed\';font-weight:800;font-size:{size * .36:.0f}px">{_e(team)}</span></div>')
 
 
-def player_card(c: dict, tag: str, ghost: str | None = None, note: str | None = None) -> str:
+def player_card(c: dict, tag: str | None, ghost: str | None = None, note: str | None = None) -> str:
     """One pick: player, pick banner, projection vs line, last-10 bars, minutes and lines across books."""
     stat = c["stat_label"]
     side = c["side"].upper()
