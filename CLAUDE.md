@@ -155,7 +155,9 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   model hasn't seen), minutes gap (any direction 20%, or 8% in the pick's direction), recent form or this season against
   the pick, a rotation teammate out (unders: no teammate redistribution until M7). Thresholds are screens, not model
   parameters. No headshots (photo rights); no distribution curves until M8 is live.
-- Local: `python -m scripts.content shortlist|picks|results [--date D] [--picks-file F]` -> `data/content/<date>/`.
+- Mondays the results task also builds the weekly recap (Mon-Sun POTD tiles, week + all-time POTD record, all flagged
+  edges last 7 days); `--weekly` forces it.
+- Local: `python -m scripts.content shortlist|picks|results [--date D] [--picks-file F] [--weekly]` -> `data/content/<date>/`.
 
 ## Frontend (Lovable, separate repo)
 - `jbl2027/hardwood-projection-keeper`, cloned at `C:\Users\lasal\Projects\hardwood-projection-keeper` (readable via

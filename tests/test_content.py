@@ -99,3 +99,26 @@ def test_grade_units_record():
 def test_bars_svg_handles_missing_opponents():
     svg = cards.bars_svg([10, 20, 30], 15, "over", [], labels=False)
     assert svg.count("<rect") == 3
+
+
+def test_weekly_parts_and_card():
+    import pandas as pd
+    from scripts.content import weekly_parts
+    sunday = dt.date(2026, 11, 1)
+    picks = pd.DataFrame([
+        {"pick_date": "2026-10-26", "kind": "potd", "player_name": "RJ Barrett", "side": "over", "line": 17.5,
+         "stat_label": "PTS", "result": "win", "units": 0.8, "tip_utc": "a"},
+        {"pick_date": "2026-10-27", "kind": "potd", "player_name": "Luka Doncic", "side": "under", "line": 8.5,
+         "stat_label": "AST", "result": "loss", "units": -1.0, "tip_utc": "a"},
+        {"pick_date": "2026-10-27", "kind": "prop", "player_name": "X", "side": "over", "line": 3.5,
+         "stat_label": "AST", "result": "win", "units": 0.9, "tip_utc": "a"},
+        {"pick_date": "2026-10-19", "kind": "potd", "player_name": "Old", "side": "over", "line": 1.5,
+         "stat_label": "AST", "result": "win", "units": 0.9, "tip_utc": "a"}])
+    s = pd.DataFrame([{"period": "last_7_days", "to_date": "2026-11-01", "picks": 10, "wins": 6, "losses": 4,
+                       "hit_rate": 0.6, "units": 1.5}])
+    w = weekly_parts(picks, sunday, s)
+    assert w["week_label"] == "10/26-11/1" and [d["dow"] for d in w["days"]][0] == "MON"
+    assert (w["wk"]["wins"], w["wk"]["losses"]) == (1, 1) and w["alltime"]["wins"] == 2 and w["props"]["wins"] == 1
+    assert w["days"][2]["pick"] is None and w["site7"]["picks"] == 10
+    html = cards.weekly_card(**w)
+    assert "RECEIPTS" in html.upper() and "Barrett" in html

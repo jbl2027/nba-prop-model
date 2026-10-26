@@ -275,6 +275,59 @@ def results_card(day_label: str, potd: dict | None, potd_record: dict, props: di
     return page(body)
 
 
+def weekly_card(week_label: str, days: list[dict], wk: dict, props: dict, site7: dict | None, alltime: dict) -> str:
+    """Monday recap: one tile per day (POTD result), the week's POTD and highlighted-pick records, all flagged edges."""
+    def stat(label, value, color="#ECEFF2", size=46):
+        return (f'<div class="panel" style="padding:20px 24px"><div class="label">{label}</div>'
+                f'<div class="mono" style="font-size:{size}px;color:{color}">{value}</div></div>')
+
+    def u(x):
+        return f'{"+" if x > 0 else ""}{x:.1f}u'
+
+    def wl(r):
+        return f'{r["wins"]}-{r["losses"]}' + (f'-{r["pushes"]}' if r["pushes"] else "")
+
+    col = {"win": "#4FCE74", "loss": "#FC4F4E", "push": "#9AA4AE", "void": "#9AA4AE"}
+    tiles = []
+    for d in days:
+        r = d.get("result")
+        mark = {"win": "W", "loss": "L", "push": "P", "void": "V"}.get(r, "-")
+        bg = col.get(r, "#212A33")
+        sub = _e(d["player_name"].split()[-1]) if d.get("player_name") else "no pick"
+        fg = "#090E12" if r else "#6c7781"
+        tiles.append(f'<div style="flex:1;text-align:center"><div class="label" style="font-size:17px">{d["dow"]}</div>'
+                     f'<div class="mono" style="margin-top:8px;height:96px;border-radius:14px;background:{bg};display:flex;'
+                     f'align-items:center;justify-content:center;font-size:44px;color:{fg}">{mark}</div>'
+                     f'<div class="muted" style="font-size:16px;margin-top:8px">{sub}</div></div>')
+    props_html = ""
+    if props["wins"] + props["losses"] + props["pushes"]:
+        pc = "#ADE74E" if props["units"] >= 0 else "#FC4F4E"
+        props_html = (f'<div class="label" style="margin-top:28px">Highlighted picks · this week</div>'
+                      f'<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:12px">'
+                      f'{stat("Record", wl(props))}{stat("Units", u(props["units"]), pc)}</div>')
+    site_html = ""
+    if site7 and site7.get("picks"):
+        sc = "#ADE74E" if site7["units"] >= 0 else "#FC4F4E"
+        rec7 = f'{site7["wins"]}-{site7["losses"]}'
+        hit7 = f'{site7["hit_rate"] * 100:.1f}%'
+        site_html = (f'<div class="label" style="margin-top:28px">Every flagged edge · last 7 days · {site7["picks"]:,} picks</div>'
+                     f'<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-top:12px">'
+                     f'{stat("Record", rec7)}{stat("Hit rate", hit7, "#ADE74E")}{stat("Units", u(site7["units"]), sc)}</div>')
+    wc = "#ADE74E" if wk["units"] >= 0 else "#FC4F4E"
+    body = f"""
+{header("WEEKLY", week_label)}
+<div style="font-family:'Barlow Condensed';font-weight:800;font-size:96px;line-height:.95;margin-top:40px;text-transform:uppercase">This week's<br><span class="lime">receipts</span></div>
+<div class="label" style="margin-top:30px">Pick of the day · every day</div>
+<div style="display:flex;gap:12px;margin-top:12px">{"".join(tiles)}</div>
+<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-top:22px">
+ {stat("Week", wl(wk))}{stat("Week units", u(wk["units"]), wc)}{stat("All-time", wl(alltime))}
+</div>
+{props_html}
+{site_html}
+{footer()}"""
+    return page(body)
+
+
 def chrome_path() -> str:
     for c in (os.environ.get("CHROME"), shutil.which("google-chrome"), shutil.which("chromium"),
               shutil.which("chromium-browser"), r"C:\Program Files\Google\Chrome\Application\chrome.exe",

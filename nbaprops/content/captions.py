@@ -83,3 +83,31 @@ def results(day_label: str, potd_row: dict | None, rec: dict, pr: dict, site: di
             "instagram": f"Last night's receipts 🧾 {day_label}\n\n{text}\nEvery pick graded in public. Link in bio.\n\n"
                          f"{RG}\n\n{TAGS}",
             "reddit": f"**Results {day_label}**\n\n" + text.replace("\n", "\n\n") + f"\n\n{RG}"}
+
+
+def weekly(week_label: str, days: list[dict], wk: dict, props: dict, site7: dict | None, alltime: dict) -> dict:
+    def u(x):
+        return f"{'+' if x >= 0 else ''}{x:.1f}u"
+
+    def wl(r):
+        return f"{r['wins']}-{r['losses']}" + (f"-{r['pushes']}" if r["pushes"] else "")
+
+    mark = {"win": "✅", "loss": "❌", "push": "➖", "void": "➖"}
+    lines = [f"{d['dow']}: {mark.get(d.get('result'), '·')} {d['pick']}" if d.get("pick") else f"{d['dow']}: no pick"
+             for d in days]
+    extras = []
+    if props["wins"] + props["losses"] + props["pushes"]:
+        extras.append(f"Highlighted picks: {wl(props)} ({u(props['units'])})")
+    if site7 and site7.get("picks"):
+        extras.append(f"Every flagged edge, last 7 days: {site7['wins']}-{site7['losses']} "
+                      f"({site7['hit_rate'] * 100:.1f}%, {u(site7['units'])})")
+    head = f"POTD this week: {wl(wk)} ({u(wk['units'])}) · all-time {wl(alltime)} ({u(alltime['units'])})"
+    title = f"Weekly results {week_label}: POTD {wl(wk)} ({u(wk['units'])})"
+    if site7 and site7.get("picks"):
+        title += f", every flagged edge {site7['hit_rate'] * 100:.1f}%"
+    reddit = (f"**{head}**\n\n" + "\n\n".join(lines) + "".join(f"\n\n{x}" for x in extras)
+              + f"\n\nEvery pick was posted before tip and graded automatically, losses included. {RG}")
+    x = f"Week {week_label} 🧾\n\n{head}\n" + "".join(f"{e}\n" for e in extras) + f"\nAll graded, losses included. {RG}"
+    ig = (f"This week's receipts 🧾 {week_label}\n\n{head}\n\n" + "\n".join(lines) + "".join(f"\n\n{e}" for e in extras)
+          + f"\n\nEvery pick graded in public. Link in bio.\n\n{RG}\n\n{TAGS}")
+    return {"reddit_title": title, "reddit": reddit, "x": x, "instagram": ig}

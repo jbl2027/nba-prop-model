@@ -273,7 +273,35 @@ def grade_open(store: str, through: dt.date) -> None:
     print(f"graded {len(out)} picks")
 
 
-def cmd_results(day: dt.date, store: str) -> int:
+def weekly_parts(allp: pd.DataFrame, day: dt.date, s: pd.DataFrame) -> dict | None:
+    """Monday recap for the 7 slates ending `day` (Sunday): POTD per day, week records, all flagged edges (7 days)."""
+    start = day - dt.timedelta(days=6)
+    days, wk_rows, pr_rows = [], [], []
+    picks = allp if len(allp) else pd.DataFrame(columns=["pick_date", "kind", "result"])
+    for i in range(7):
+        d = start + dt.timedelta(days=i)
+        rows = picks[picks["pick_date"] == str(d)]
+        potd = rows[rows["kind"] == "potd"].to_dict("records")
+        p = potd[0] if potd else None
+        days.append({"date": str(d), "dow": d.strftime("%a").upper(), "result": p.get("result") if p else None,
+                     "player_name": p["player_name"] if p else None,
+                     "pick": (f"{p['player_name']} {p['side'].capitalize()} {cards.fmt_num(float(p['line']))} {p['stat_label']}"
+                              if p else None)})
+        wk_rows += potd
+        pr_rows += rows[rows["kind"] == "prop"].to_dict("records")
+    site7 = None
+    if len(s):
+        w = s[s["period"] == "last_7_days"].to_dict("records")
+        if w and w[0]["to_date"] == str(day):
+            site7 = w[0]
+    if not wk_rows and site7 is None:
+        return None
+    alltime = record(picks[picks["kind"] == "potd"].to_dict("records"))
+    return {"week_label": f"{label(start)}-{label(day)}", "days": days, "wk": record(wk_rows),
+            "props": record(pr_rows), "site7": site7, "alltime": alltime}
+
+
+def cmd_results(day: dt.date, store: str, weekly: bool | None = None) -> int:
     grade_open(store, day)
     allp = db.select("content_picks", "*") if db.exists("content_picks") else pd.DataFrame()
     empty = {"wins": 0, "losses": 0, "pushes": 0, "units": 0.0, "streak": ""}
@@ -292,15 +320,26 @@ def cmd_results(day: dt.date, store: str) -> int:
             site = {**ln[0], "label": "last night"}
         ss = s[s["period"] == "season"].to_dict("records")
         season = ss[0] if ss else None
-    if potd_row is None and not (pr["wins"] + pr["losses"]) and site is None:
+    d, lab = out_dir(today_et()), label(day)
+    images, posts = {}, []
+    if potd_row is not None or pr["wins"] + pr["losses"] or site is not None:
+        img = "results.png"
+        images[img] = cards.render(cards.results_card(lab, potd_row, rec, pr, site, season), d / img)
+        cp = captions.results(lab, potd_row, rec, pr, site, season)
+        posts += [{"name": "results", "platform": p, "body": cp[p], "image": img} for p in ("x", "instagram", "reddit")]
+    # Monday morning (the slate being graded is Sunday's): the weekly recap too
+    if weekly or (weekly is None and day.weekday() == 6):
+        w = weekly_parts(allp, day, s)
+        if w:
+            img = "weekly.png"
+            images[img] = cards.render(cards.weekly_card(**w), d / img)
+            cw = captions.weekly(**w)
+            posts += [{"name": "weekly", "platform": "reddit", "title": cw["reddit_title"], "body": cw["reddit"], "image": img},
+                      {"name": "weekly", "platform": "x", "body": cw["x"], "image": img},
+                      {"name": "weekly", "platform": "instagram", "body": cw["instagram"], "image": img}]
+    if not posts:
         print(f"nothing graded for {day}")
         return 0
-    lab = label(day)
-    d = out_dir(today_et())
-    img = "results.png"
-    images = {img: cards.render(cards.results_card(lab, potd_row, rec, pr, site, season), d / img)}
-    cp = captions.results(lab, potd_row, rec, pr, site, season)
-    posts = [{"name": "results", "platform": p, "body": cp[p], "image": img} for p in ("x", "instagram", "reddit")]
     store_posts(today_et(), "results", posts, images, store)
     return 0
 
@@ -322,13 +361,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--picks-file")
     ap.add_argument("--store", choices=["local", "supabase"], default="local")
     ap.add_argument("--force", action="store_true")
+    ap.add_argument("--weekly", action="store_true", help="results: add the weekly recap (automatic on Mondays)")
     a = ap.parse_args(argv)
     if a.task == "shortlist":
         return cmd_shortlist(a.date or today_et(), a.store, a.force)
     if a.task == "picks":
         return cmd_picks(a.date or today_et(), a.picks_file, a.store, a.force)
     if a.task == "results":
-        return cmd_results(a.date or today_et() - dt.timedelta(days=1), a.store)
+        return cmd_results(a.date or today_et() - dt.timedelta(days=1), a.store, True if a.weekly else None)
     return cmd_cleanup()
 
 
