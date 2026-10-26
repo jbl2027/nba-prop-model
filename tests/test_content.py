@@ -122,3 +122,20 @@ def test_weekly_parts_and_card():
     assert w["days"][2]["pick"] is None and w["site7"]["picks"] == 10
     html = cards.weekly_card(**w)
     assert "RECEIPTS" in html.upper() and "Barrett" in html
+
+
+def test_shortlist_stored_as_json_array(monkeypatch, tmp_path):
+    """content_shortlists.candidates must be a JSON array (a JSON string broke the agent RPC and ops.content_tick)."""
+    import json as _json
+    import scripts.content as sc
+    from nbaprops import db
+    cands = pd.DataFrame([{c: None for c in sc.SHORTLIST_COLS}])
+    cands["key"], cands["projection_version"], cands["clean"], cands["flags"] = "a|pts|over", "morning", True, [[]]
+    sent = {}
+    monkeypatch.setattr(sc, "load_candidates", lambda day: cands)
+    monkeypatch.setattr(sc, "out_dir", lambda day: tmp_path)
+    monkeypatch.setattr(db, "upsert", lambda table, df, on: sent.update(rows=db.records(df)))
+    sc.cmd_shortlist(DAY, "supabase", force=True)
+    stored = sent["rows"][0]["candidates"]
+    assert isinstance(stored, list) and stored[0]["key"] == "a|pts|over"
+    assert _json.loads(_json.dumps(sent["rows"]))[0]["candidates"][0]["clean"] is True
