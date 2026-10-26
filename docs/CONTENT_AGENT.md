@@ -58,7 +58,8 @@ You write the post text, not a template. Every post is a few honest sentences ab
 - Voice: plain, specific, numbers over adjectives, like a sharp friend texting the group chat. Vary the wording day to
   day. No hype, no "lock", "guarantee", "free money", "max bet" or "100%"; no links in Reddit posts.
 - Limits: X posts <= 280 characters (emoji count double), Reddit body <= 2-3 short paragraphs, Instagram <= ~150 words
-  with hashtags last. The 21+ line and the POTD record line are added for you.
+  with hashtags last. Plain text: no ** bold, no 21+ / "not betting advice" line. The POTD record line and the
+  props record line ("Overall record: 12-8. Solid day yesterday, went 3-1.") are added for you; don't write records.
 
 ```json
 "copy": {

@@ -4,9 +4,11 @@ Reddit: no links in r/sportsbook (POTD rules) and no hype; X: short, one image; 
 """
 from __future__ import annotations
 
+import re
+
 from .cards import BOOK, fmt_num, fmt_price, tip_et
 
-RG = "21+. Not betting advice."
+RG = ""          # no 21+ line in post text (user, 2026-10-26); the cards keep it in their footer
 TAGS = "#NBA #NBAProps #PlayerProps #NBABets #PrizePicks #Underdog #SportsBetting"
 
 
@@ -44,10 +46,27 @@ def potd(c: dict, record: dict, day_label: str, note: str | None) -> dict:
             "reddit": reddit, "x": x}
 
 
-def props(cs: list[dict], notes: dict, day_label: str) -> dict:
+def props_record_line(overall: dict, last: dict | None) -> str | None:
+    """Opening line of the daily props post: overall record, then how the last slate went."""
+    n = overall["wins"] + overall["losses"] + overall["pushes"]
+    if not n:
+        return None
+    wl = lambda r: f"{r['wins']}-{r['losses']}" + (f"-{r['pushes']}" if r["pushes"] else "")
+    u = overall["units"]
+    line = f"Overall record: {wl(overall)} ({'+' if u >= 0 else ''}{u:.1f}u)."
+    if last and last["wins"] + last["losses"] + last["pushes"]:
+        w, l = last["wins"], last["losses"]
+        mood = ("Clean sweep yesterday" if l == 0 and w >= 2 else "Solid day yesterday" if w > l
+                else "Split yesterday" if w == l else "Rough one yesterday")
+        line += f" {mood}, went {wl(last)}."
+    return line
+
+
+def props(cs: list[dict], notes: dict, day_label: str, rec_line: str | None = None) -> dict:
     lines = [f"**{pick_line(c)}**: {why(c, notes.get(c['key']))}" for c in cs]
     body = "\n\n".join(lines)
-    reddit = (f"Model props for {day_label}. Projection vs line, minutes and recent form checked; "
+    reddit = ((f"{rec_line}\n\n" if rec_line else "")
+              + f"Model props for {day_label}. Projection vs line, minutes and recent form checked; "
               f"anything with injury or role-change risk left out.\n\n{body}\n\n{RG}")
     x_lines = "\n".join(f"• {pick_line(c)}" for c in cs)
     return {"reddit": reddit,
@@ -147,25 +166,31 @@ def check_copy(text, platform: str) -> str | None:
     return None
 
 
-def with_rg(text: str, platform: str) -> str:
-    """Append the 21+ line when the agent left it out (Instagram keeps the hashtags last)."""
-    if "21+" in text:
-        return text.strip()
-    if platform == "instagram":
-        return f"{text.strip()}\n\n{RG}\n\n{TAGS}" if "#" not in text else text.strip().replace("\n#", f"\n{RG}\n\n#", 1)
-    return f"{text.strip()}\n\n{RG}"
+def finalize(text: str | None, platform: str) -> str | None:
+    """Last pass on every stored post: no 21+ line or "not betting advice" in the text, no ** bold on Reddit,
+    tidy blank lines. (User, 2026-10-26.)"""
+    if not isinstance(text, str):          # None, or NaN from a DataFrame row
+        return None
+    t = re.sub(r"(?i)\s*(for entertainment\.\s*)?21\+\.?(\s*not betting advice\.?)?", "", text)
+    t = re.sub(r"(?i)\s*not betting advice\.?", "", t)
+    if platform == "reddit":
+        t = t.replace("**", "")
+    t = "\n".join(line.rstrip() for line in t.splitlines())
+    return re.sub(r"\n{3,}", "\n\n", t).strip()
 
 
-def apply_copy(posts: list[dict], copy: dict | None, potd_record: dict | None = None) -> list[dict]:
+def apply_copy(posts: list[dict], copy: dict | None, potd_record: dict | None = None,
+               props_line: str | None = None) -> list[dict]:
     """Swap template text for the agent's where it passes check_copy; the POTD Reddit title stays the template
-    (r/sportsbook's required format) and its body always starts with the record line."""
+    (r/sportsbook's required format), its body always starts with the record line, and the props Reddit post with
+    the props record line."""
     if not copy:
         return posts
     rec_line = ""
     if potd_record is not None:
         r = potd_record
-        rec_line = (f"**Record: {r['wins']}-{r['losses']}" + (f"-{r['pushes']}" if r["pushes"] else "")
-                    + f" ({'+' if r['units'] >= 0 else ''}{r['units']:.1f}u)**")
+        rec_line = (f"Record: {r['wins']}-{r['losses']}" + (f"-{r['pushes']}" if r["pushes"] else "")
+                    + f" ({'+' if r['units'] >= 0 else ''}{r['units']:.1f}u)")
     thread = (copy.get("props") or {}).get("x_thread") or []
     out = []
     for p in posts:
@@ -180,7 +205,8 @@ def apply_copy(posts: list[dict], copy: dict | None, potd_record: dict | None = 
             continue
         if name == "potd" and platform == "reddit" and rec_line and "Record:" not in text:
             text = f"{rec_line}\n\n{text.strip()}"
-        text = with_rg(text, platform)
+        if name == "props" and platform == "reddit" and props_line and "record" not in text.lower():
+            text = f"{props_line}\n\n{text.strip()}"
         why = check_copy(text, platform)
         if why:
             print(f"agent copy for {name}/{platform} not used: {why}")

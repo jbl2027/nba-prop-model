@@ -153,9 +153,27 @@ def test_agent_copy_checks_and_fallback():
             "props": {"x_thread": ["x" * 400]},
             "parlay": {"instagram": "Three overs tonight.\n\n#NBA"}}
     out = {(p["name"], p["platform"]): p["body"] for p in cap.apply_copy(posts, copy, rec)}
-    assert out[("potd", "reddit")].startswith("**Record: 3-1 (+1.6u)**") and "21+" in out[("potd", "reddit")]
+    assert out[("potd", "reddit")].startswith("Record: 3-1 (+1.6u)")
     assert out[("potd", "x")] == "template"                      # banned phrase -> template kept
     assert out[("props_thread_1", "x")] == "template"            # over 280 -> template kept
-    assert "21+" in out[("parlay", "instagram")] and out[("parlay", "instagram")].rstrip().endswith("#NBA")
+    assert out[("parlay", "instagram")].rstrip().endswith("#NBA")
     assert cap.check_copy("see theproppredictor.com", "reddit") and cap.check_copy("fine text", "reddit") is None
     assert cap.apply_copy(posts, None) is posts
+
+
+def test_finalize_and_props_record_line():
+    from nbaprops.content import captions as cap
+    t = "**Record: 1-0**\n\n**Pick**: why.\n\nEvery pick graded. 21+. Not betting advice."
+    assert cap.finalize(t, "reddit") == "Record: 1-0\n\nPick: why.\n\nEvery pick graded."
+    assert cap.finalize("For entertainment. 21+. Not betting advice.\n\n#NBA", "instagram") == "#NBA"
+    assert "**" in cap.finalize("**x**", "x")                       # bold only stripped on Reddit
+    rec = lambda w, l, p=0, u=0.0: {"wins": w, "losses": l, "pushes": p, "units": u, "streak": ""}
+    assert cap.props_record_line(rec(0, 0), None) is None
+    assert cap.props_record_line(rec(12, 8, u=3.14), rec(3, 1)) == \
+        "Overall record: 12-8 (+3.1u). Solid day yesterday, went 3-1."
+    assert "Rough one yesterday, went 1-3" in cap.props_record_line(rec(5, 5), rec(1, 3))
+    assert "Clean sweep yesterday, went 4-0" in cap.props_record_line(rec(5, 5), rec(4, 0))
+    # the agent's props post gets the record line on top
+    posts = [{"name": "props", "platform": "reddit", "body": "template", "image": "p.png"}]
+    out = cap.apply_copy(posts, {"props": {"reddit": "Tatum under, BetMGM 28.5."}}, None, "Overall record: 1-0 (+0.9u).")
+    assert out[0]["body"].startswith("Overall record: 1-0 (+0.9u).\n\nTatum under")

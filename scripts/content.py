@@ -147,6 +147,8 @@ def record(rec: list[dict]) -> dict:
 
 
 def store_posts(day: dt.date, slot: str, posts: list[dict], images: dict[str, Path], store: str) -> None:
+    posts = [{**p, "title": captions.finalize(p.get("title"), p["platform"]),
+              "body": captions.finalize(p["body"], p["platform"])} for p in posts]
     d = out_dir(day)
     (d / f"posts_{slot}.json").write_text(json.dumps(posts, indent=1, ensure_ascii=False), encoding="utf-8")
     md = [f"# {slot} {day}\n"]
@@ -203,6 +205,7 @@ def cmd_picks(day: dt.date, picks_file: str | None, store: str, force: bool) -> 
     rec_rows = (db.select("content_picks", "*", {"kind": "eq.potd"}).to_dict("records")
                 if db.exists("content_picks") else [])
     potd_rec = record(rec_rows)
+    props_line = props_record_line(day)
     d, lab = out_dir(day), label(day)
     images, posts = {}, []
     if potd:
@@ -216,7 +219,7 @@ def cmd_picks(day: dt.date, picks_file: str | None, store: str, force: bool) -> 
         for i, c in enumerate(props, 1):
             img = f"prop{i}.png"
             images[img] = cards.render(cards.player_card(c, "MODEL PICK", lab, notes.get(c["key"])), d / img)
-        cp = captions.props(props, notes, lab)
+        cp = captions.props(props, notes, lab, props_line)
         posts += [{"name": "props", "platform": "reddit", "body": cp["reddit"], "image": "prop1.png"},
                   {"name": "props", "platform": "x", "body": cp["x"], "image": "prop1.png"}]
         posts += [{"name": f"props_thread_{i}", "platform": "x", "body": t, "image": f"prop{i}.png"}
@@ -227,7 +230,7 @@ def cmd_picks(day: dt.date, picks_file: str | None, store: str, force: bool) -> 
         cp = captions.parlay(parlay, lab)
         posts += [{"name": "parlay", "platform": "instagram", "body": cp["instagram"], "image": img},
                   {"name": "parlay", "platform": "x", "body": cp["x"], "image": img}]
-    posts = captions.apply_copy(posts, sel.get("copy"), potd_rec)
+    posts = captions.apply_copy(posts, sel.get("copy"), potd_rec, props_line)
     if store == "supabase":
         recorded = dt.datetime.now(dt.timezone.utc).isoformat()
         rows = []
@@ -247,6 +250,18 @@ def cmd_picks(day: dt.date, picks_file: str | None, store: str, force: bool) -> 
     store_posts(day, "picks", posts, images, store)
     print(f"{chosen_by} picks: POTD {potd['key'] if potd else None}; {len(props)} props; {len(parlay)} overs")
     return 0
+
+
+def props_record_line(day: dt.date) -> str | None:
+    """'Overall record: 12-8 (+3.1u). Solid day yesterday, went 3-1.' for the daily props post (graded props
+    before `day`)."""
+    if not db.exists("content_picks"):
+        return None
+    rows = db.select("content_picks", "*", {"kind": "eq.prop", "result": "not.is.null", "pick_date": f"lt.{day}"})
+    if rows.empty:
+        return None
+    last = rows[rows["pick_date"] == rows["pick_date"].max()]
+    return captions.props_record_line(record(rows.to_dict("records")), record(last.to_dict("records")))
 
 
 def grade_open(store: str, through: dt.date) -> None:
