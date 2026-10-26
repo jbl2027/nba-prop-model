@@ -139,3 +139,23 @@ def test_shortlist_stored_as_json_array(monkeypatch, tmp_path):
     stored = sent["rows"][0]["candidates"]
     assert isinstance(stored, list) and stored[0]["key"] == "a|pts|over"
     assert _json.loads(_json.dumps(sent["rows"]))[0]["candidates"][0]["clean"] is True
+
+
+def test_agent_copy_checks_and_fallback():
+    from nbaprops.content import captions as cap
+    posts = [{"name": "potd", "platform": "reddit", "title": "T", "body": "template", "image": "potd.png"},
+             {"name": "potd", "platform": "x", "body": "template", "image": "potd.png"},
+             {"name": "props_thread_1", "platform": "x", "body": "template", "image": "prop1.png"},
+             {"name": "parlay", "platform": "instagram", "body": "template", "image": "parlay.png"}]
+    rec = {"wins": 3, "losses": 1, "pushes": 0, "units": 1.6}
+    copy = {"potd": {"reddit": "Barrett has cleared 17.5 in 10 straight. BetMGM is the only book still at 17.5.",
+                     "x": "This is a LOCK"},
+            "props": {"x_thread": ["x" * 400]},
+            "parlay": {"instagram": "Three overs tonight.\n\n#NBA"}}
+    out = {(p["name"], p["platform"]): p["body"] for p in cap.apply_copy(posts, copy, rec)}
+    assert out[("potd", "reddit")].startswith("**Record: 3-1 (+1.6u)**") and "21+" in out[("potd", "reddit")]
+    assert out[("potd", "x")] == "template"                      # banned phrase -> template kept
+    assert out[("props_thread_1", "x")] == "template"            # over 280 -> template kept
+    assert "21+" in out[("parlay", "instagram")] and out[("parlay", "instagram")].rstrip().endswith("#NBA")
+    assert cap.check_copy("see theproppredictor.com", "reddit") and cap.check_copy("fine text", "reddit") is None
+    assert cap.apply_copy(posts, None) is posts

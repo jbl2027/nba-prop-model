@@ -111,3 +111,80 @@ def weekly(week_label: str, days: list[dict], wk: dict, props: dict, site7: dict
     ig = (f"This week's receipts 🧾 {week_label}\n\n{head}\n\n" + "\n".join(lines) + "".join(f"\n\n{e}" for e in extras)
           + f"\n\nEvery pick graded in public. Link in bio.\n\n{RG}\n\n{TAGS}")
     return {"reddit_title": title, "reddit": reddit, "x": x, "instagram": ig}
+
+
+# ---------------------------------------------------------------- the agent's own post text
+# The morning agent may send copy = {"potd": {"reddit", "x"}, "props": {"reddit", "x", "x_thread": [..]},
+# "parlay": {"instagram", "x"}}. Each text replaces the template only if it passes these checks; otherwise the
+# template is kept for that post (never a half-checked post).
+BANNED = ("lock", "guarantee", "can't lose", "cant lose", "free money", "sure thing", "max bet", "hammer it",
+          "bet the house", "easy money", "100%")
+X_LIMIT, REDDIT_TITLE_LIMIT, REDDIT_LIMIT, IG_LIMIT = 280, 300, 10_000, 2_200
+
+
+def x_length(text: str) -> int:
+    """X counts most emoji and CJK as 2 characters, links as 23; close enough for a guard."""
+    import re
+    text = re.sub(r"https?://\S+", "x" * 23, text)
+    return sum(2 if ord(ch) > 0x2000 else 1 for ch in text)
+
+
+def check_copy(text, platform: str) -> str | None:
+    """Reason the text can't be used, or None."""
+    import re
+    if not isinstance(text, str) or not text.strip():
+        return "empty"
+    low = text.lower()
+    hit = next((b for b in BANNED if re.search(rf"\b{re.escape(b)}\b", low)), None)
+    if hit:
+        return f"banned phrase '{hit}'"
+    if platform == "reddit" and re.search(r"https?://|www\.|\.com\b", low):
+        return "link in a Reddit post (r/sportsbook rules)"
+    limit = {"x": X_LIMIT, "reddit": REDDIT_LIMIT, "instagram": IG_LIMIT, "reddit_title": REDDIT_TITLE_LIMIT}[platform]
+    n = x_length(text) if platform == "x" else len(text)
+    if n > limit:
+        return f"too long ({n} > {limit})"
+    return None
+
+
+def with_rg(text: str, platform: str) -> str:
+    """Append the 21+ line when the agent left it out (Instagram keeps the hashtags last)."""
+    if "21+" in text:
+        return text.strip()
+    if platform == "instagram":
+        return f"{text.strip()}\n\n{RG}\n\n{TAGS}" if "#" not in text else text.strip().replace("\n#", f"\n{RG}\n\n#", 1)
+    return f"{text.strip()}\n\n{RG}"
+
+
+def apply_copy(posts: list[dict], copy: dict | None, potd_record: dict | None = None) -> list[dict]:
+    """Swap template text for the agent's where it passes check_copy; the POTD Reddit title stays the template
+    (r/sportsbook's required format) and its body always starts with the record line."""
+    if not copy:
+        return posts
+    rec_line = ""
+    if potd_record is not None:
+        r = potd_record
+        rec_line = (f"**Record: {r['wins']}-{r['losses']}" + (f"-{r['pushes']}" if r["pushes"] else "")
+                    + f" ({'+' if r['units'] >= 0 else ''}{r['units']:.1f}u)**")
+    thread = (copy.get("props") or {}).get("x_thread") or []
+    out = []
+    for p in posts:
+        name, platform = p["name"], p["platform"]
+        if name.startswith("props_thread_"):
+            i = int(name.rsplit("_", 1)[1]) - 1
+            text = thread[i] if i < len(thread) else None
+        else:
+            text = (copy.get(name) or {}).get(platform)
+        if text is None:
+            out.append(p)
+            continue
+        if name == "potd" and platform == "reddit" and rec_line and "Record:" not in text:
+            text = f"{rec_line}\n\n{text.strip()}"
+        text = with_rg(text, platform)
+        why = check_copy(text, platform)
+        if why:
+            print(f"agent copy for {name}/{platform} not used: {why}")
+            out.append(p)
+        else:
+            out.append({**p, "body": text, "written_by": "agent"})
+    return out

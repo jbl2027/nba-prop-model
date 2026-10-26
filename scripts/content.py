@@ -38,7 +38,7 @@ SHORTLIST_COLS = ["key", "player_key", "player_name", "team", "matchup", "tip_ut
                   "line", "projection", "edge_ratio", "proj_min", "l5_min", "season_avg", "season_avg_label",
                   "season_games", "season_hits", "l10_avg", "l10_hits", "l10_n", "book_count", "sb_book", "sb_line",
                   "sb_price", "best_book", "best_line", "best_price", "p_play", "injury_status", "confidence",
-                  "teammates_out", "projection_version", "clean", "flags"]
+                  "teammates_out", "projection_version", "offers", "clean", "flags"]
 
 
 def today_et() -> dt.date:
@@ -122,7 +122,9 @@ def reconcile(sel: dict, cands: pd.DataFrame) -> dict:
     out["parlay"] = [k for k in sel.get("parlay", []) if k in have] or rules["parlay"]
     dropped = [k for k in [sel.get("potd"), *sel.get("props", []), *sel.get("parlay", [])] if k and k not in have]
     if dropped:
-        print(f"agent picks no longer on the board, replaced/dropped: {dropped}")
+        print(f"agent picks no longer on the board, replaced/dropped: {dropped}; template text used")
+    else:
+        out["copy"] = sel.get("copy")          # the agent's post text only fits its own picks
     return out
 
 
@@ -225,6 +227,7 @@ def cmd_picks(day: dt.date, picks_file: str | None, store: str, force: bool) -> 
         cp = captions.parlay(parlay, lab)
         posts += [{"name": "parlay", "platform": "instagram", "body": cp["instagram"], "image": img},
                   {"name": "parlay", "platform": "x", "body": cp["x"], "image": img}]
+    posts = captions.apply_copy(posts, sel.get("copy"), potd_rec)
     if store == "supabase":
         recorded = dt.datetime.now(dt.timezone.utc).isoformat()
         rows = []

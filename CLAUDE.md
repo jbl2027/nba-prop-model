@@ -155,6 +155,9 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   model hasn't seen), minutes gap (any direction 20%, or 8% in the pick's direction), recent form or this season against
   the pick, a rotation teammate out (unders: no teammate redistribution until M7). Thresholds are screens, not model
   parameters. No headshots (photo rights); no distribution curves until M8 is live.
+- Post text: the agent may send `copy` (its own Reddit / X / Instagram text: what stands out, line shopping from
+  `offers`, today's news). `captions.apply_copy` uses it only if it passes `check_copy` (X <= 280, no links on Reddit,
+  no "lock" / "guarantee" style words), adds the 21+ line and the POTD record line; anything else keeps the template.
 - Mondays the results task also builds the weekly recap (Mon-Sun POTD tiles, week + all-time POTD record, all flagged
   edges last 7 days); `--weekly` forces it.
 - Local: `python -m scripts.content shortlist|picks|results [--date D] [--picks-file F] [--weekly]` -> `data/content/<date>/`.
