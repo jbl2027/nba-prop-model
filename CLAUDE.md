@@ -65,6 +65,10 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   minutes restart from a long-memory average (h = 20 games, all game types, × 0.95; tuned on 2022-23
   only, `scripts/tune_min_carry.py`). The spec's 2-game minutes memory alone carried end-of-season /
   playoff minutes into opening night and lost to a plain last-season average (`reports/m3_cold_start.md`).
+- Early-season role changes lag (carryover counts like ~3.4 games; BENCH_SCALE_DOWN squeezes players just under 28).
+  Challenger (off; `reports/m3_minutes_role.md`, `scripts/backtest_minutes_role.py`): MIN_CARRY_WEIGHT = 1 + scale floor
+  0.85 passes the adapted 8.4 checks on 2023-26 (MIN -1%, first 15 games -1.3 to -1.8%; props ~flat). Promotion only after
+  the season-start freeze (2026-11-03) on the user's go, and only if M6 minutes (phase2) is not promoted instead.
 - Team changers (spec §1.3, mandatory): first 15 games with a new team (row team vs team of last game
   played; current team comes from the ESPN roster) -> padding × 0.5, half-lives × 0.7.
 - No-history players: position-average rates; minutes prior by draft bucket (lottery / rest of 1st /
