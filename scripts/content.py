@@ -96,7 +96,7 @@ def cmd_shortlist(day: dt.date, store: str = "local", force: bool = False) -> in
     if store == "supabase":
         version = c["projection_version"].mode().iat[0] if len(c) else None
         db.upsert("content_shortlists", pd.DataFrame([{"post_date": str(day), "version": version,
-                                                        "candidates": json.dumps(data),
+                                                        "candidates": data,
                                                         "created_at": dt.datetime.now(dt.timezone.utc).isoformat()}]),
                   "post_date")
         print("stored shortlist")
