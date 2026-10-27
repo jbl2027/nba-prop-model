@@ -32,8 +32,8 @@ ET = ZoneInfo("America/New_York")
 ROOT = Path(__file__).resolve().parents[1]
 BUCKET = "content"
 KEEP_DAYS = 3
-LATEST_SHORTLIST_ET = dt.time(11, 15)  # after this, shortlist from whatever version is in (morning not required)
-AGENT_DEADLINE_ET = dt.time(11, 15)    # picks wait for the agent's selection until then, then use rules
+LATEST_SHORTLIST_ET = dt.time(10, 50)  # after this, shortlist from whatever version is in (morning not required)
+AGENT_DEADLINE_ET = dt.time(11, 55)    # picks wait for the agent (runs 10:40 and 11:40 ET) until then, then use rules
 SHORTLIST_COLS = ["key", "player_key", "player_name", "team", "matchup", "tip_utc", "market", "stat_label", "side",
                   "line", "projection", "edge_ratio", "proj_min", "l5_min", "season_avg", "season_avg_label",
                   "season_games", "season_hits", "l10_avg", "l10_hits", "l10_n", "book_count", "sb_book", "sb_line",
