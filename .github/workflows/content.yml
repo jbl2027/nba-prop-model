@@ -87,6 +87,7 @@ jobs:
         timeout-minutes: 20
         uses: anthropics/claude-code-action@v1
         env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           CONTENT_AGENT_TOKEN: ${{ secrets.CONTENT_AGENT_TOKEN }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         with:
@@ -107,6 +108,7 @@ jobs:
         timeout-minutes: 10
         uses: anthropics/claude-code-action@v1
         env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           CONTENT_AGENT_TOKEN: ${{ secrets.CONTENT_AGENT_TOKEN }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         with:
@@ -116,7 +118,9 @@ jobs:
           show_full_output: true             # test only: GitHub masks secret values in the log
           prompt: |
             Connectivity test only. Never print the values of SUPABASE_URL, SUPABASE_ANON_KEY or CONTENT_AGENT_TOKEN,
-            do not call content_agent_submit, do not edit files. Run once:
+            do not call content_agent_submit, do not edit files. First run (names only):
+            for v in SUPABASE_URL SUPABASE_ANON_KEY CONTENT_AGENT_TOKEN; do [ -n "${!v}" ] && echo "$v set" || echo "$v MISSING"; done
+            Then run once:
             D=$(TZ=America/New_York date +%F); curl -s "$SUPABASE_URL/rest/v1/rpc/content_agent_shortlist" -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_ANON_KEY" -H "Content-Type: application/json" -d "{\"p_token\":\"$CONTENT_AGENT_TOKEN\",\"p_date\":\"$D\"}" | python3 -c "import sys,json; d=json.load(sys.stdin); print('null' if d is None else ('candidates', len(d['candidates']), 'picks_recorded', d.get('picks_recorded')))"
             Report the printed line and stop.
       - name: Picks
