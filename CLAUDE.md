@@ -97,7 +97,8 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   Nor "28+ fixed, others scaled to 240" (scaling up hurts). Down-only variant is ON (user approved 2026-10-18)
   (`projector.BENCH_SCALE_DOWN`): teams over 240 keep 28+ min players fixed, others scaled down.
   The Actions summary shows players with expected minutes (P(play) × MIN) >= 10.
-- Cron fires hourly at :17 UTC (GitHub cron is often 1-4 h late or skipped: observed 2026-10-17/18);
+- Supabase dispatches every live run (sql/022); GitHub cron is a backup only, 6 a day at :17 UTC (8, 11, 15, 16, 22, 23;
+  each slot in the same ET window in EDT and EST; was hourly). GitHub cron is often 1-4 h late or skipped (2026-10-17/18, 10-27);
   `--mode auto` runs every mode due on the ET clock and not yet `ok` for its date, overnight first
   (from 03:00), then early (until 09:44), morning (09:45-16:59) or pretip (from 17:00). Summary Markdown goes to the Actions
   run summary page.
