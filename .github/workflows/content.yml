@@ -100,8 +100,8 @@ jobs:
             skip the doc's waiting / timing rules. Read today's (America/New_York date) shortlist through the
             content_agent_shortlist RPC, vet the clean candidates with today's news, choose the POTD, 4-5 props and 3
             overs, write the post text yourself (`copy`, section 4), and submit everything through content_agent_submit.
-            Rules: credentials are in SUPABASE_URL, SUPABASE_ANON_KEY and CONTENT_AGENT_TOKEN; never print, echo or log
-            their values. Only call those two RPCs. Do not commit, push or edit files in the repo. Never pick a candidate
+            Rules: credentials are in SUPABASE_URL, SUPABASE_ANON_KEY and CONTENT_AGENT_TOKEN (trim them as the doc
+            shows); never print, echo or log their values. Only call those two RPCs. Do not commit, push or edit files in the repo. Never pick a candidate
             with clean = false. Never invent news, quotes or stats. End with a short summary of what you submitted.
       - name: Agent test (no submit)
         if: inputs.task == 'agent-test'

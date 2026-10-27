@@ -8,11 +8,13 @@ Environment: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `CONTENT_AGENT_TOKEN`. Never p
 ## 1. Read the shortlist
 
 ```bash
-D=$(TZ=America/New_York date +%F)
-curl -s "$SUPABASE_URL/rest/v1/rpc/content_agent_shortlist" -H "apikey: $SUPABASE_ANON_KEY" \
-  -H "Authorization: Bearer $SUPABASE_ANON_KEY" -H "Content-Type: application/json" \
-  -d "{\"p_token\":\"$CONTENT_AGENT_TOKEN\",\"p_date\":\"$D\"}" > shortlist.json
+# trim: pasted secrets can carry a trailing newline (the GitHub SUPABASE_URL secret does), which breaks curl
+U=$(printf %s "$SUPABASE_URL" | tr -d '[:space:]'); K=$(printf %s "$SUPABASE_ANON_KEY" | tr -d '[:space:]')
+T=$(printf %s "$CONTENT_AGENT_TOKEN" | tr -d '[:space:]'); D=$(TZ=America/New_York date +%F)
+curl -s "$U/rest/v1/rpc/content_agent_shortlist" -H "apikey: $K" -H "Authorization: Bearer $K" \
+  -H "Content-Type: application/json" -d "{\"p_token\":\"$T\",\"p_date\":\"$D\"}" > shortlist.json
 ```
+Use the trimmed `$U`, `$K`, `$T` in every call, and re-define them in each new shell (shell state doesn't persist).
 
 Timing. The routine fires at :40 in three consecutive UTC hours (no DST): 10:40, 11:40, 12:40 ET in summer time,
 9:40, 10:40, 11:40 ET in winter. Picks are built from your selection as soon as it lands; without one they fall back
@@ -81,10 +83,10 @@ only, so a partial `copy` is fine. The POTD Reddit title always stays the struct
 ## 5. Submit
 
 ```bash
-curl -s "$SUPABASE_URL/rest/v1/rpc/content_agent_submit" -H "apikey: $SUPABASE_ANON_KEY" \
-  -H "Authorization: Bearer $SUPABASE_ANON_KEY" -H "Content-Type: application/json" \
+curl -s "$U/rest/v1/rpc/content_agent_submit" -H "apikey: $K" \
+  -H "Authorization: Bearer $K" -H "Content-Type: application/json" \
   -d @- <<EOF
-{"p_token":"$CONTENT_AGENT_TOKEN","p_date":"$D","p_selection":{"potd":"...","props":["..."],"parlay":["..."],"notes":{"...":"..."},"copy":{...}}}
+{"p_token":"$T","p_date":"$D","p_selection":{"potd":"...","props":["..."],"parlay":["..."],"notes":{"...":"..."},"copy":{...}}}
 EOF
 ```
 
