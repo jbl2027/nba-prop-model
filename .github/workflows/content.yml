@@ -120,8 +120,9 @@ jobs:
             Connectivity test only. Never print the values of SUPABASE_URL, SUPABASE_ANON_KEY or CONTENT_AGENT_TOKEN,
             do not call content_agent_submit, do not edit files. First run (names only):
             for v in SUPABASE_URL SUPABASE_ANON_KEY CONTENT_AGENT_TOKEN; do [ -n "${!v}" ] && echo "$v set" || echo "$v MISSING"; done
-            Then run once:
-            D=$(TZ=America/New_York date +%F); curl -s "$SUPABASE_URL/rest/v1/rpc/content_agent_shortlist" -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_ANON_KEY" -H "Content-Type: application/json" -d "{\"p_token\":\"$CONTENT_AGENT_TOKEN\",\"p_date\":\"$D\"}" | python3 -c "import sys,json; d=json.load(sys.stdin); print('null' if d is None else ('candidates', len(d['candidates']), 'picks_recorded', d.get('picks_recorded')))"
+            Then run once (values trimmed of stray whitespace/newlines; prints only the HTTP code and a summary):
+            U=$(printf %s "$SUPABASE_URL" | tr -d '[:space:]'); K=$(printf %s "$SUPABASE_ANON_KEY" | tr -d '[:space:]'); T=$(printf %s "$CONTENT_AGENT_TOKEN" | tr -d '[:space:]'); D=$(TZ=America/New_York date +%F); code=$(curl -s -o /tmp/r.json -w '%{http_code}' "$U/rest/v1/rpc/content_agent_shortlist" -H "apikey: $K" -H "Authorization: Bearer $K" -H "Content-Type: application/json" -d "{\"p_token\":\"$T\",\"p_date\":\"$D\"}"); echo "HTTP $code"; python3 -c "import json; d=json.load(open('/tmp/r.json')); print('null' if d is None else (('candidates', len(d['candidates']), 'picks_recorded', d.get('picks_recorded')) if 'candidates' in d else d))"
+            Also report: was the raw SUPABASE_URL different from its trimmed version (yes/no), same for the other two.
             Report the printed line and stop.
       - name: Picks
         if: steps.agent.outputs.run == 'true'
