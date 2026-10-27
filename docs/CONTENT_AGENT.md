@@ -97,6 +97,8 @@ hashtags last.
 Rules for all of it:
 - Only today's confirmed news. Never invent a quote, an injury, a stat or a trend; if you couldn't confirm it, leave it
   out. Say where news came from when it matters.
+- Every factual claim (records, titles, "has done X in every game", injuries) must come from the shortlist data or a page
+  you read today. Season facts you "know" from memory may be from another season: leave them out.
 - Our projection and recent form are fine to cite; don't explain the model's internals.
 - Vary wording and structure day to day; no stock phrases ("smash", "lock", "hammer", "free money", "max bet", "100%").
 - Plain text: no ** bold, no headers, no 21+ / "not betting advice" line, no links in Reddit posts. Don't write records.
