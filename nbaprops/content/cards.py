@@ -253,7 +253,8 @@ def results_card(day_label: str, potd: dict | None, potd_record: dict, props: di
  {stat("Record", f'{site["wins"]}-{site["losses"]}', size=46)}{stat("Hit rate", f'{site["hit_rate"] * 100:.1f}%', "#ADE74E", 46)}{stat("Units", u(site["units"]), "#ADE74E" if site["units"] >= 0 else "#FC4F4E", 46)}
 </div>
 """
-    if season and season.get("picks"):
+    if season and season.get("picks") and not (potd and props["wins"] + props["losses"] + props["pushes"]):
+        # full card (POTD + its record + highlighted picks + last night) has no room left: season goes to the weekly
         clv = (f'{stat("Lines moved our way", f"{season["clv_beat"] * 100:.0f}%", "#ADE74E", 46)}'
                if season.get("clv_beat") is not None else "")
         site_html += f"""
