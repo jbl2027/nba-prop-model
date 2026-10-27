@@ -113,6 +113,7 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
           claude_args: --model claude-sonnet-5-5 --allowedTools "Bash" --max-turns 8
+          show_full_output: true             # test only: GitHub masks secret values in the log
           prompt: |
             Connectivity test only. Never print the values of SUPABASE_URL, SUPABASE_ANON_KEY or CONTENT_AGENT_TOKEN,
             do not call content_agent_submit, do not edit files. Run once:
