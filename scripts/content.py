@@ -338,10 +338,11 @@ def cmd_results(day: dt.date, store: str, weekly: bool | None = None) -> int:
         season = ss[0] if ss else None
     d, lab = out_dir(today_et()), label(day)
     images, posts = {}, []
-    if potd_row is not None or pr["wins"] + pr["losses"] or site is not None:
+    if site is not None:
         img = "results.png"
-        images[img] = cards.render(cards.results_card(lab, potd_row, rec, pr, site, season), d / img)
-        cp = captions.results(lab, potd_row, rec, pr, site, season)
+        # overall edges only (user, 2026-10-27): POTD / highlighted records live in the POTD post and the weekly recap
+        images[img] = cards.render(cards.results_card(lab, None, empty, empty, site, season), d / img)
+        cp = captions.results(lab, None, empty, empty, site, season)
         posts += [{"name": "results", "platform": p, "body": cp[p], "image": img} for p in ("x", "instagram", "reddit")]
     # Monday morning (the slate being graded is Sunday's): the weekly recap too
     if weekly or (weekly is None and day.weekday() == 6):
