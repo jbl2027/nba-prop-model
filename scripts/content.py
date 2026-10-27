@@ -281,7 +281,7 @@ def grade_open(store: str, through: dt.date) -> None:
             played = bool(g and g["played"])
             actual = float(g[r["market"]]) if played and g.get(r["market"]) is not None else None
             res = grade(r["side"], float(r["line"]), actual, played)
-            out.append({**{k: r[k] for k in ("pick_date", "kind", "player_key", "market")}, "result": res,
+            out.append({**r, "result": res,          # full row: an upsert insert-checks NOT NULL columns
                         "actual": actual, "units": units(res, r["price"]),
                         "graded_at": dt.datetime.now(dt.timezone.utc).isoformat()})
     if out and store == "supabase":

@@ -177,3 +177,21 @@ def test_finalize_and_props_record_line():
     posts = [{"name": "props", "platform": "reddit", "body": "template", "image": "p.png"}]
     out = cap.apply_copy(posts, {"props": {"reddit": "Tatum under, BetMGM 28.5."}}, None, "Overall record: 1-0 (+0.9u).")
     assert out[0]["body"].startswith("Overall record: 1-0 (+0.9u).\n\nTatum under")
+
+
+def test_grade_open_upserts_full_rows(monkeypatch):
+    """Grading must send whole rows: a partial upsert fails the NOT NULL checks on insert (2026-10-27 outage)."""
+    import scripts.content as sc
+    from nbaprops import db
+    pick = {"pick_date": "2026-10-26", "kind": "prop", "player_key": "1", "player_name": "A", "game_id": "g1",
+            "tip_utc": "2026-10-26T23:00:00+00:00", "market": "pts", "side": "under", "line": 28.5, "price": -115.0,
+            "book": "betmgm", "projection": 24.3, "proj_version": "morning", "note": None, "chosen_by": "agent",
+            "recorded_at": "2026-10-26T15:13:00+00:00", "result": None, "actual": None, "units": None, "graded_at": None}
+    sent = {}
+    monkeypatch.setattr(db, "exists", lambda t: True)
+    monkeypatch.setattr(db, "select", lambda *a, **k: pd.DataFrame([pick]))
+    monkeypatch.setattr(db, "rpc", lambda *a, **k: [{"game_id": "g1", "played": True, "pts": 23}])
+    monkeypatch.setattr(db, "upsert", lambda table, df, on: sent.update(rows=df.to_dict("records")))
+    sc.grade_open("supabase", dt.date(2026, 10, 26))
+    row = sent["rows"][0]
+    assert row["result"] == "win" and row["actual"] == 23 and row["player_name"] == "A" and row["tip_utc"]
