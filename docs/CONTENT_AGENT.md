@@ -25,53 +25,87 @@ to rules at 11:55 ET.
 - `null` after 11:30 ET: retry every 2 minutes until 11:50 ET, then stop (the rules fallback takes over).
 - Days without NBA games have no shortlist all day: stop.
 Never sit in one long sleep; wait in short background loops.
-Each candidate: `key` (`player_key|market|side`), player, matchup, tip, side, line, projection, `edge_ratio`, projected
-vs last-5 minutes, this-season and last-10 form (`season_hits`/`season_games`, `l10_hits`/`l10_n`), books, best
-sportsbook offer (`sb_book`, `sb_line`, `sb_price`), every book's line and price (`offers`), P(play), injury status,
-`teammates_out`, `clean`, `flags`.
+Each candidate: `key` (`player_key|market|side`), player, team, `opponent`, `home`, matchup, tip, side, line,
+projection, `edge_ratio`, projected vs last-5 minutes, this-season and last-10 form (`season_hits`/`season_games`,
+`l10_hits`/`l10_n`, `l10_avg`, `season_avg`), `recent` (his last 6 games, newest first: date, opponent, minutes, the
+stat, started), books, best sportsbook offer (`sb_book`, `sb_line`, `sb_price`), every book's line and price
+(`offers`), P(play), injury status, `teammates_out` and `opponent_out` (rotation players ruled out today, from the
+official report), game context (`spread` for his team, negative = favored; `total`; `game_line`; `rest_days` and
+`opp_rest_days`, 0 = back-to-back), `clean`, `flags`.
 
 The shortlist is large (hundreds of candidates). Load it with python3 and work on the `clean` ones; don't print it all.
 
-## 2. Vet (judgment, not the biggest number)
+## 2. Research and vet (this is the job: judgment, not the biggest number)
 
-- Start from `clean = true`. Never pick a flagged candidate.
-- The model has NO teammate-absence adjustment and no news: search today's news for each finalist (injury
-  updates after the 12:30 PM report don't exist yet at 10:40, so check beat reporters, team injury news, starting
-  lineup changes, rest / back-to-back, trades, minutes restrictions). Drop anything where news explains the line.
-- Be suspicious of lines far from recent form. If the market sits far from both our projection and recent form,
-  the market probably knows something.
-- Minutes: our projection should be close to what he has been playing this season. Unders that rely on fewer minutes
-  are the classic trap.
-- Prefer real sportsbook prices for the POTD (`sb_book` not null, price >= -150) and markets PTS / REB / AST / 3PM / PRA.
+Narrow to 8-12 finalists from the clean list (strong `edge_ratio`, this season agreeing with the pick, sensible
+minutes, real sportsbook prices), then research every finalist before choosing. Spend real effort here: a typical run
+is 15-30 searches / page reads. The model knows numbers; you add what it can't see.
+
+Research checklist per finalist (today's information only; check the date on everything):
+- **Availability and role**: injury news for him, his teammates and the opponent; starting lineup changes; minutes
+  limits; who is back from injury (a returning starter takes minutes and shots); trades / signings.
+- **Matchup**: the opponent's recent defense against his role (do they give up a lot to guards / bigs, pace, how they
+  defended him last time), a key defender out, foul trouble history, size mismatches.
+- **Game script**: `spread` and `total`. A big favorite's starters can sit the 4th quarter (blowout risk for overs,
+  help for unders); a high total means more possessions; a back-to-back (`rest_days` 0) can mean fewer minutes or rest.
+- **Form with context**: use `recent` game by game: was a big night against a bad defense, in overtime, or with a
+  teammate out? Was a quiet night foul trouble or a blowout?
+- **The market**: if the line moved, or one book is out of line with the rest (`offers`), say what that tells you.
+
+Good sources (open in a browser fetch; prefer pages dated today):
+- `https://www.rotowire.com/basketball/nba-lineups.php`: projected starting lineups and injury notes for tonight.
+- `https://www.rotowire.com/basketball/news.php`: latest player news blurbs.
+- `https://www.espn.com/nba/game/_/gameId/<game_id>`: the game preview (our `game_id` is ESPN's).
+- ESPN / team / beat-reporter articles found by web search: search `"<player>" <team> <today's date>` and
+  `<team> injury report <today's date>`; skip anything not from today or yesterday.
+
+Drop a finalist when the research explains the line (role change, a teammate back or out, a minutes cap), when
+this season contradicts the pick, or when you can't find anything that supports it beyond our number.
+- Never pick `clean = false`. Unders that rely on fewer minutes than he has been playing are the classic trap.
+- Prefer real sportsbook prices for the POTD (`sb_book` not null, price >= -150) and PTS / REB / AST / 3PM / PRA.
 
 ## 3. Choose
 
 - `potd`: 1 key, the play you'd defend publicly (this builds the public record).
 - `props`: 4-5 keys, one per player, mixed games and markets.
 - `parlay`: 3 overs from 3 different games, not the POTD player.
-- `notes`: one plain sentence per key, the real reason (this season's numbers, minutes, who's out). No hype, no
-  "lock", no guarantees.
+- `notes`: one plain sentence per key, the real reason (goes on the card image under "Why:").
 
 ## 4. Write the posts (`copy`)
 
-You write the post text, not a template. Every post is a few honest sentences about why the play is interesting today:
+This is what people read and what built the following last season: real write-ups, not stat dumps. Write like a
+sharp bettor explaining a play to a smart friend: specific, opinionated, honest about the risk. Every day reads
+different.
 
-- **Lead with what stands out**: this season's numbers, a minutes change, who's out, the matchup, a back-to-back.
-- **Line shopping when it matters**: if one book is a half point or more better than the rest, or the price is clearly
-  better, say so ("BetMGM still has 17.5; DK, FD and Pinnacle are at 18.5"). Use `offers`.
-- **News you actually found today** (and only today's). Never invent a quote, an injury or a stat. If you couldn't
-  confirm something, leave it out.
+**POTD Reddit post (the flagship): 250-400 words, 4-6 short paragraphs.** Shape (vary the order and openings):
+1. A hook: the one reason this play exists today, in plain words (not "our model projects...").
+2. Context the numbers don't show: role, who's in or out, how this matchup played last time, the game script from the
+   spread and total, rest. Cite what you found ("per the Rotowire lineup notes", "the Celtics listed X as out").
+3. The numbers, used as evidence: this season game by game (`recent`), our projection vs the line, minutes.
+4. The market: the best line and price, and which books are worse (line shopping).
+5. The risk: what would make this lose (blowout, foul trouble, a minutes cap, a hot shooting night). One or two lines.
+End with the pick restated plainly. No title, no record line (both added for you).
+
+**Daily props Reddit post: 150-300 words total**, one short paragraph per pick (2-4 sentences each), each with its
+own angle: never the same sentence shape twice. Lead the post with one line that sets up tonight's slate (a theme,
+a big injury, a matchup to target). The overall-record line is added above it for you.
+
+**X**: the POTD tweet and the props tweet each say one real thing beyond the numbers (the news, the matchup, the
+line-shopping angle). The thread: one tweet per prop with its own reason. Instagram: a short, punchy caption, then
+hashtags last.
+
+Rules for all of it:
+- Only today's confirmed news. Never invent a quote, an injury, a stat or a trend; if you couldn't confirm it, leave it
+  out. Say where news came from when it matters.
 - Our projection and recent form are fine to cite; don't explain the model's internals.
-- Voice: plain, specific, numbers over adjectives, like a sharp friend texting the group chat. Vary the wording day to
-  day. No hype, no "lock", "guarantee", "free money", "max bet" or "100%"; no links in Reddit posts.
-- Limits: X posts <= 280 characters (emoji count double), Reddit body <= 2-3 short paragraphs, Instagram <= ~150 words
-  with hashtags last. Plain text: no ** bold, no 21+ / "not betting advice" line. The POTD record line and the
-  props record line ("Overall record: 12-8. Solid day yesterday, went 3-1.") are added for you; don't write records.
+- Vary wording and structure day to day; no stock phrases ("smash", "lock", "hammer", "free money", "max bet", "100%").
+- Plain text: no ** bold, no headers, no 21+ / "not betting advice" line, no links in Reddit posts. Don't write records.
+- Limits: X posts <= 280 characters (emoji count double); Instagram <= ~150 words with hashtags last.
 
 ```json
 "copy": {
-  "potd":   {"reddit": "2-3 short paragraphs", "x": "one tweet"},
-  "props":  {"reddit": "one short paragraph or bullet per pick", "x": "one tweet listing them",
+  "potd":   {"reddit": "250-400 words", "x": "one tweet"},
+  "props":  {"reddit": "slate line + one paragraph per pick", "x": "one tweet listing them",
              "x_thread": ["one tweet per prop, in the same order as props"]},
   "parlay": {"instagram": "caption + hashtags", "x": "one tweet"}
 }

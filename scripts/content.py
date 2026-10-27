@@ -38,7 +38,8 @@ SHORTLIST_COLS = ["key", "player_key", "player_name", "team", "matchup", "tip_ut
                   "line", "projection", "edge_ratio", "proj_min", "l5_min", "season_avg", "season_avg_label",
                   "season_games", "season_hits", "l10_avg", "l10_hits", "l10_n", "book_count", "sb_book", "sb_line",
                   "sb_price", "best_book", "best_line", "best_price", "p_play", "injury_status", "confidence",
-                  "teammates_out", "projection_version", "offers", "clean", "flags"]
+                  "teammates_out", "projection_version", "offers", "opponent", "home", "spread", "total", "game_line",
+                  "rest_days", "opp_rest_days", "opponent_out", "recent", "clean", "flags"]
 
 
 def today_et() -> dt.date:
@@ -66,11 +67,51 @@ def load_candidates(day: dt.date) -> pd.DataFrame:
         logs = dict(zip(keys, ex.map(lambda k: db.rpc("player_game_log", p_player_key=k), keys)))
         info = dict(zip(absent, ex.map(lambda k: db.rpc("player_info", p_player_key=k), absent)))
     last_game = {k: (v[0]["last_game_date"] if v else None) for k, v in info.items()}
-    cands = build_candidates(day, edges, proj, logs, key_absences(proj, last_game, day))
+    out_by_team = key_absences(proj, last_game, day)
+    cands = build_candidates(day, edges, proj, logs, out_by_team)
     if len(cands):
         cands["stat_label"] = cands["market"].map(MARKET_LABEL)
         cands["key"] = cands.apply(pick_key, axis=1)
+        add_game_context(cands, day, out_by_team)
     return cands
+
+
+def add_game_context(cands: pd.DataFrame, day: dt.date, out_by_team: dict[str, list[str]]) -> None:
+    """Spread / total (last pre-game snapshot), rest days, back-to-backs and who's out on the other side, for the
+    agent's write-ups. Best effort: missing context leaves the columns empty."""
+    ids = ",".join(sorted(cands["game_id"].astype(str).unique()))
+    lines = db.select("game_lines", "game_id,spread_home,total,details,fetched_at_utc", {"game_id": f"in.({ids})"})
+    games = db.select("games", "game_id,game_date,home,away,home_score", {"game_date": f"gte.{day - dt.timedelta(days=5)}"})
+    today = games[games["game_id"].astype(str).isin(ids.split(","))].set_index("game_id") if len(games) else pd.DataFrame()
+    last = {}
+    if len(games):
+        past = games[(pd.to_datetime(games["game_date"]).dt.date < day) & games["home_score"].notna()]
+        for t in set(past["home"]) | set(past["away"]):
+            d = past.loc[(past["home"] == t) | (past["away"] == t), "game_date"].max()
+            last[t] = dt.date.fromisoformat(str(d)[:10])
+    ln = lines.sort_values("fetched_at_utc").drop_duplicates("game_id", keep="last").set_index("game_id") if len(lines) else None
+
+    def ctx(r):
+        out = {"opponent_out": [n for n in out_by_team.get(r["opponent"], [])], "spread": None, "total": None,
+               "game_line": None, "home": None, "rest_days": None, "opp_rest_days": None}
+        gid = str(r["game_id"])
+        if ln is not None and gid in ln.index:
+            g = ln.loc[gid]
+            if pd.notna(g["spread_home"]) and len(today) and gid in today.index:
+                home = today.at[gid, "home"]
+                out["spread"] = float(g["spread_home"]) * (1 if r["team"] == home else -1)
+            out["total"] = float(g["total"]) if pd.notna(g["total"]) else None
+            out["game_line"] = g["details"]
+        if len(today) and gid in today.index:
+            out["home"] = bool(today.at[gid, "home"] == r["team"])
+        for k, t in (("rest_days", r["team"]), ("opp_rest_days", r["opponent"])):
+            if t in last:
+                out[k] = (day - last[t]).days - 1          # 0 = back-to-back
+        return pd.Series(out)
+
+    extra = cands.apply(ctx, axis=1)
+    for c in extra.columns:
+        cands[c] = extra[c]
 
 
 def out_dir(day: dt.date) -> Path:

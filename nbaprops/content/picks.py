@@ -62,6 +62,10 @@ def log_features(log: list[dict], market: str, line: float, side: str, day: dt.d
         "l10_hits": hits,
         "l10_n": len(vals10),
         "l5_min": round(sum(float(g["min"]) for g in games[:5]) / len(games[:5]), 1) if games else None,
+        # game-by-game, newest first, for the write-ups (date, opponent, minutes, stat, started)
+        "recent": [{"date": str(g["game_date"]), "opp": g["opponent"], "min": g["min"],
+                    "stat": float(g[market]) if g.get(market) is not None else None, "starter": g.get("starter")}
+                   for g in games[:6]],
     }
 
 

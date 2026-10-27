@@ -13,9 +13,9 @@ on:
   workflow_dispatch:
     inputs:
       task:
-        description: "results (+ cleanup), shortlist, picks, or agent-test (agent login + shortlist read, no submit)"
+        description: "results (+ cleanup), shortlist, picks, agent-test (login + shortlist read) or agent-dry (full agent run, prints, no submit)"
         type: choice
-        options: [results, shortlist, picks, agent-test]
+        options: [results, shortlist, picks, agent-test, agent-dry]
         default: picks
       date:
         description: "ET date (YYYY-MM-DD); blank = today (results: yesterday)"
@@ -49,7 +49,7 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - name: Run
-        if: inputs.task != 'agent-test'
+        if: inputs.task != 'agent-test' && inputs.task != 'agent-dry'
         env:
           TASK: ${{ inputs.task }}
           DATE: ${{ inputs.date }}
@@ -84,7 +84,7 @@ jobs:
       - name: Morning agent
         if: steps.agent.outputs.run == 'true'
         continue-on-error: true          # never blocks the picks: no selection -> rules at the deadline
-        timeout-minutes: 20
+        timeout-minutes: 30
         uses: anthropics/claude-code-action@v1
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -93,13 +93,15 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          claude_args: --model claude-sonnet-5-5 --allowedTools "Bash,Read,Glob,Grep,WebSearch,WebFetch" --max-turns 60
+          claude_args: --model claude-sonnet-5-5 --allowedTools "Bash,Read,Glob,Grep,WebSearch,WebFetch" --max-turns 150
           prompt: |
             You are PropPredictor's morning content agent. Read docs/CONTENT_AGENT.md in this repo and follow it, with
             one change: this run is in GitHub Actions right after today's shortlist was stored, so the shortlist exists;
             skip the doc's waiting / timing rules. Read today's (America/New_York date) shortlist through the
-            content_agent_shortlist RPC, vet the clean candidates with today's news, choose the POTD, 4-5 props and 3
-            overs, write the post text yourself (`copy`, section 4), and submit everything through content_agent_submit.
+            content_agent_shortlist RPC, research the finalists properly on the web (section 2: today's injury and lineup
+            news, matchup, game script, form with context), choose the POTD, 4-5 props and 3 overs, write real, human
+            write-ups (`copy`, section 4: a 250-400 word POTD post, a paragraph per prop, different every day), and
+            submit everything through content_agent_submit.
             Rules: credentials are in SUPABASE_URL, SUPABASE_ANON_KEY and CONTENT_AGENT_TOKEN (trim them as the doc
             shows); never print, echo or log their values. Only call those two RPCs. Do not commit, push or edit files in the repo. Never pick a candidate
             with clean = false. Never invent news, quotes or stats. End with a short summary of what you submitted.
@@ -124,6 +126,26 @@ jobs:
             U=$(printf %s "$SUPABASE_URL" | tr -d '[:space:]'); K=$(printf %s "$SUPABASE_ANON_KEY" | tr -d '[:space:]'); T=$(printf %s "$CONTENT_AGENT_TOKEN" | tr -d '[:space:]'); D=$(TZ=America/New_York date +%F); code=$(curl -s -o /tmp/r.json -w '%{http_code}' "$U/rest/v1/rpc/content_agent_shortlist" -H "apikey: $K" -H "Authorization: Bearer $K" -H "Content-Type: application/json" -d "{\"p_token\":\"$T\",\"p_date\":\"$D\"}"); echo "HTTP $code"; python3 -c "import json; d=json.load(open('/tmp/r.json')); print('null' if d is None else (('candidates', len(d['candidates']), 'picks_recorded', d.get('picks_recorded')) if 'candidates' in d else d))"
             Also report: was the raw SUPABASE_URL different from its trimmed version (yes/no), same for the other two.
             Report the printed line and stop.
+      - name: Agent dry run (no submit)
+        if: inputs.task == 'agent-dry'
+        timeout-minutes: 30
+        uses: anthropics/claude-code-action@v1
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          CONTENT_AGENT_TOKEN: ${{ secrets.CONTENT_AGENT_TOKEN }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          show_full_output: true
+          claude_args: --model claude-sonnet-5-5 --allowedTools "Bash,Read,Glob,Grep,WebSearch,WebFetch" --max-turns 150
+          prompt: |
+            DRY RUN of PropPredictor's morning content agent. Follow docs/CONTENT_AGENT.md fully (read today's shortlist,
+            research the finalists on the web, choose, write the copy) EXCEPT: do NOT call content_agent_submit and
+            ignore the timing rules and picks_recorded (the shortlist exists). Credentials: SUPABASE_URL,
+            SUPABASE_ANON_KEY, CONTENT_AGENT_TOKEN (trim them as the doc shows; never print their values).
+            End your final message with exactly these sections, in full: "POTD REDDIT POST", "PROPS REDDIT POST",
+            "POTD TWEET", then a short list of the sources you used.
       - name: Picks
         if: steps.agent.outputs.run == 'true'
         env:
