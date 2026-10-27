@@ -82,7 +82,9 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   quality gate, recompute team context, grade every stored projection version -> `grades`.
 - early (from 3 AM ET, right after overnight succeeds; `sql/019`): the morning run, earlier, so the slate has projections
   before 10 AM. Display only: Today / Edges show it until morning lands; tracked flags (Edge Results, CLV) stay morning /
-  pre-tip (007 `flag_pairs`). Supabase dispatches daily.yml at 3:20-6:20 AM ET (`ops.daily_tick`) until it is `ok`.
+  pre-tip (007 `flag_pairs`). Supabase dispatches daily.yml (`ops.daily_tick`, sql/022: every 15 min, at most every 30 min
+  per run) until each run is `ok`: early 3:20-6:50, morning 9:50-11:50, pretip 17:05-18:35 ET (GitHub cron skipped the
+  morning on 2026-10-27).
 - morning (~10 AM ET) and pretip (~5:30 PM ET): ESPN rosters (current team), official injury report
   (last report <= as-of; ESPN roster flags only for teams the report doesn't cover), spread/total
   snapshot (timestamped), projections -> `projections` (one row per run_id × game × player; every
@@ -151,9 +153,9 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   (1080x1350 PNG, headless Chrome) and captions per platform. Read-only on model data; writes only `content_*` tables
   and the private Storage bucket `content` (admins read; images and posts deleted after 3 days, picks kept).
 - Flow (ET), dispatched by `ops.content_tick` (pg_cron every 15 min, Vault PAT): results 08:15 (grades content picks,
-  + cleanup), shortlist 10:30 (needs the morning run until 11:15), morning agent ~10:40 reads it via
+  + cleanup), shortlist 10:30 (needs the morning run until 10:50), morning agent (routine at 10:40 / 11:40 / 12:40 ET) reads it via
   `content_agent_shortlist` and submits via `content_agent_submit` (Vault token `content_agent_token`, never the service
-  key), picks 10:45 (agent selection, rules fallback after 11:15). Picks are recorded in `content_picks` before tip and
+  key), picks within 15 min of the agent's selection (rules fallback after 11:55). Picks are recorded in `content_picks` before tip and
   never overwritten: the posted POTD record is the graded table, not a hand count.
 - Red flags (`nbaprops/content/picks.py`): P(play) < 0.9, injury report, low confidence, < 3 books, edge > 4x (news the
   model hasn't seen), minutes gap (any direction 20%, or 8% in the pick's direction), recent form or this season against

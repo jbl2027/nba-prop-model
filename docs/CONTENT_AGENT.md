@@ -1,7 +1,7 @@
-# Morning content agent (runs ~10:40 AM ET)
+# Morning content agent (runs 10:40 / 11:40 / 12:40 ET)
 
 You pick today's posted plays for PropPredictor's Reddit / X / Instagram posts from a shortlist the pipeline built at
-10:30 ET. You do NOT render images or write captions: content.yml does that at 10:45 from your selection.
+10:30 ET. You do NOT render images: content.yml builds the cards and posts within 15 minutes of your selection.
 
 Environment: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `CONTENT_AGENT_TOKEN`. Never print them. You have no service key.
 
@@ -14,10 +14,15 @@ curl -s "$SUPABASE_URL/rest/v1/rpc/content_agent_shortlist" -H "apikey: $SUPABAS
   -d "{\"p_token\":\"$CONTENT_AGENT_TOKEN\",\"p_date\":\"$D\"}" > shortlist.json
 ```
 
-`null` means it is not built yet. The routine fires at :40 in two consecutive hours (UTC cron, no DST), so:
-before 10:25 ET, stop now (the next run handles it); otherwise wait 10 minutes and retry, giving up after 11:10 ET (the
-rules fallback takes over). If the submit step answers "picks already recorded", today is done: stop.
-Days without NBA games have no shortlist all day: stop.
+Timing. The routine fires at :40 in three consecutive UTC hours (no DST): 10:40, 11:40, 12:40 ET in summer time,
+9:40, 10:40, 11:40 ET in winter. Picks are built from your selection as soon as it lands; without one they fall back
+to rules at 11:55 ET.
+- If the shortlist has `"picks_recorded": true`, today is done: stop.
+- `null` before 10:25 ET: stop now (a later run handles it).
+- `null` between 10:25 and 11:30 ET: retry every 2 minutes for up to 10 minutes, then stop (the next run retries).
+- `null` after 11:30 ET: retry every 2 minutes until 11:50 ET, then stop (the rules fallback takes over).
+- Days without NBA games have no shortlist all day: stop.
+Never sit in one long sleep; wait in short background loops.
 Each candidate: `key` (`player_key|market|side`), player, matchup, tip, side, line, projection, `edge_ratio`, projected
 vs last-5 minutes, this-season and last-10 form (`season_hits`/`season_games`, `l10_hits`/`l10_n`), books, best
 sportsbook offer (`sb_book`, `sb_line`, `sb_price`), every book's line and price (`offers`), P(play), injury status,
