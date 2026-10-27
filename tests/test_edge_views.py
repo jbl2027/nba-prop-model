@@ -202,7 +202,7 @@ def test_results_once_per_prop(con):
     best = [r for r in rows if r["scope"] == "best"]
     assert len(best) == len({r["version"] for r in raw})                       # one prop: one row per version
     final = [r for r in best if r["is_final"]]
-    assert len(final) == 1 and final[0]["version"] == "pre-tip"                # counted once, the pre-tip call
+    assert len(final) == 1 and final[0]["version"] == "morning"                # counted once, the first (morning) call
     dec = lambda p: 1 + 100 / -p if p < 0 else 1 + p / 100
     for b in best:   # a real book before PrizePicks, then the biggest edge, then the better price
         cands = [r for r in raw if r["version"] == b["version"] and r["book"] != "prizepicks"]
@@ -210,7 +210,7 @@ def test_results_once_per_prop(con):
         assert b["book"] == top["book"] and b["flag_line"] == top["flag_line"] and b["book_count"] == len(
             [r for r in raw if r["version"] == b["version"]])
     m = next(b for b in best if b["version"] == "morning")
-    assert m["book"] == "fanduel" and not m["is_final"]                         # 24.5 at -105 beats DK's 24.5 at -110
+    assert m["book"] == "fanduel" and m["is_final"]                             # 24.5 at -105 beats DK's 24.5 at -110
     per_book = [r for r in rows if r["scope"] == "prizepicks"]
     assert len(per_book) == len([r for r in raw if r["book"] == "prizepicks"]) and sum(r["is_final"] for r in per_book) == 1
     assert all(r["book"] == "prizepicks" and r["book_count"] == 1 for r in per_book)

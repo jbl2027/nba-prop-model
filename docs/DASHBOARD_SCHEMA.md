@@ -408,7 +408,7 @@ both versions counts up to 12 times. Same columns as `v_edge_results`, plus:
 | column | type | meaning |
 |---|---|---|
 | scope | text | `best` = one row per prop (game + player + market) and version: the best offer at flag time (a real sportsbook before PrizePicks / Underdog, then the biggest edge, i.e. the best line for projection edges, then the better price); a book name = that book's own row |
-| is_final | boolean | the version that counts once per prop within the scope: pre-tip when the prop was flagged pre-tip, else morning |
+| is_final | boolean | the version that counts once per prop within the scope: the first published flag (morning when flagged in the morning, else pre-tip). Since 2026-10-27; was pre-tip when present |
 | book_count | bigint | books that flagged the prop in that version (`best` scope; 1 for a book scope) |
 
 Edge Results reads: `scope=eq.best&is_final=is.true` (default), `scope=eq.<book>` for the book filter, and
