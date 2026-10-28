@@ -466,7 +466,10 @@ def recap_posts(allp: pd.DataFrame, day: dt.date) -> list[dict]:
 
 def cmd_results(day: dt.date, store: str, weekly: bool | None = None) -> int:
     grade_open(store, day)
-    cmd_sheet(today_et(), store)
+    try:
+        cmd_sheet(today_et(), store)
+    except Exception as e:                        # e.g. sql/023 not applied (slot 'sheet'): never blocks the results
+        print(f"cheat sheet failed: {e}")
     allp = db.select("content_picks", "*") if db.exists("content_picks") else pd.DataFrame()
     empty = {"wins": 0, "losses": 0, "pushes": 0, "units": 0.0, "streak": ""}
     rec, pr, potd_row = empty, empty, None
