@@ -213,6 +213,37 @@ def parlay_card(legs: list[dict], tag: str, ghost: str | None = None) -> str:
     return page(body)
 
 
+def sheet_card(rows: list[dict], day_label: str, streak_only: bool) -> str:
+    """Morning cheat sheet: props that hit in every game this season (or most, see xposts.sheet_rows) that the model
+    still projects to clear tonight."""
+    items = []
+    for c in rows:
+        book = c.get("sb_book") or c.get("best_book")
+        line = c.get("sb_line") if c.get("sb_book") else c.get("best_line")
+        line = line if line is not None else c["line"]
+        items.append(f"""
+<div class="panel" style="padding:10px 20px;display:flex;align-items:center;gap:18px">
+  {team_badge(c["team"], 56)}
+  <div style="flex:1;min-width:0"><div style="font-family:'Barlow Condensed';font-weight:800;font-size:34px;text-transform:uppercase;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{_e(c["player_name"])}</div>
+  <div class="muted" style="font-size:18px;margin-top:3px">{_e(c["matchup"])} · {_e(tip_et(c["tip_utc"]))}</div></div>
+  <div style="font-family:'Barlow Condensed';font-weight:800;font-size:36px;color:#ADE74E;width:250px;text-align:right">{c["side"].upper()} {fmt_num(line)} {c["stat_label"]}</div>
+  <div class="mono" style="font-size:26px;width:92px;text-align:right">{c["season_hits"]}/{c["season_games"]}</div>
+  <div style="width:120px;text-align:right"><div class="mono lime" style="font-size:24px">{fmt_num(c["projection"])}</div>
+  <div class="muted" style="font-size:16px">{_e(BOOK_SHORT.get(book, book or ""))}</div></div>
+</div>""")
+    sub = ("Hit in every game this season, and our model projects it again tonight" if streak_only else
+           "Hit in (almost) every game this season, and our model projects it again tonight")
+    body = f"""
+{header(day_label)}
+<div style="font-family:'Barlow Condensed';font-weight:800;font-size:92px;line-height:.95;margin-top:34px;text-transform:uppercase">Model <span class="lime">cheat sheet</span></div>
+<div class="muted" style="font-size:24px;margin-top:10px">{sub}</div>
+<div style="display:flex;justify-content:flex-end;gap:0;margin-top:22px;padding:0 20px" class="label">
+  <span style="width:92px;text-align:right">Season</span><span style="width:120px;text-align:right">Proj</span></div>
+<div style="display:flex;flex-direction:column;gap:10px;margin-top:8px">{"".join(items)}</div>
+{footer()}"""
+    return page(body)
+
+
 def results_card(day_label: str, potd: dict | None, potd_record: dict, props: dict, site: dict | None,
                  season: dict | None = None) -> str:
     """Yesterday's results: POTD, highlighted picks, all flagged picks (site record)."""

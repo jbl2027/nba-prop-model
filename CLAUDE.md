@@ -170,6 +170,13 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   the card images keep the 21+ footer). The daily props Reddit post opens with "Overall record: W-L (u). <how yesterday went>".
 - Mondays the results task also builds the weekly recap (Mon-Sun POTD tiles, week + all-time POTD record, all flagged
   edges last 7 days); `--weekly` forces it.
+- X reboot (2026-10-28, `nbaprops/content/xposts.py`, `sql/023`): every post has a suggested ET time (`post_at`).
+  Results job (no extra Actions run) also builds the morning **cheat sheet** (slot `sheet`, X + IG ~8:30: clean props that
+  hit in every game this season, >= 3 games, model on the same side; >= 80% if fewer than 5 players) and `cashed_N` X
+  recaps for the slate's winning POTD / props (reuse that day's card; the user quotes the original tweet). Picks: one X
+  post per pick (`x_potd`, `x_prop_N`: Unicode-bold headline built by code, the agent's bullets or template bullets,
+  rotating CTA + hashtags, fit to 280) and `x_question`; POTD ~11:00, then ~45 min apart, all before first tip - 30 min.
+  Wording rotates by date (`xposts.choose`; no repeats within a day). No list tweet / thread any more. Comment replies: deferred.
 - Local: `python -m scripts.content shortlist|picks|results [--date D] [--picks-file F] [--weekly]` -> `data/content/<date>/`.
 
 ## Frontend (Lovable, separate repo)

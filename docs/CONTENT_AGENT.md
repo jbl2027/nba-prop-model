@@ -99,9 +99,13 @@ play, a blank line, then its explanation (2-4 sentences, its own angle, never th
 Bold is used only for those pick lines (and nowhere in the other Reddit posts). Lead the post with one line that sets up tonight's slate (a theme,
 a big injury, a matchup to target). The overall-record line is added above it for you.
 
-**X**: the POTD tweet and the props tweet each say one real thing beyond the numbers (the news, the matchup, the
-line-shopping angle). The thread: one tweet per prop with its own reason. Instagram: a short, punchy caption, then
-hashtags last.
+**X** (one post per pick, spread through the day): the system builds each post's bold headline (player, pick, odds,
+book), call to action and hashtags. You write ONLY the 2-3 short bullet lines under the headline, each starting with
+"- ", together <= 150 characters: the reason to like it (the news, the matchup, the price vs other books, the role).
+No headline, no hashtags, no "tail" line, no emoji spam. One bullet set for the POTD (`potd.x`) and one per prop
+(`props.x_thread`, same order as props). Also write one engagement question about tonight's slate (`question.x`,
+<= 200 characters, a real question people can answer in a reply, e.g. about a big injury or a game). Instagram: a
+short, punchy caption, then hashtags last.
 
 Rules for all of it:
 - Only today's confirmed news. Never invent a quote, an injury, a stat or a trend; if you couldn't confirm it, leave it
@@ -112,14 +116,15 @@ Rules for all of it:
 - Our projection and recent form are fine to cite; don't explain the model's internals.
 - Vary wording and structure day to day; no stock phrases ("smash", "lock", "hammer", "free money", "max bet", "100%").
 - Plain text: no ** bold (except the props pick lines), no headers, no 21+ / "not betting advice" line, no links in Reddit posts. Don't write records.
-- Limits: X posts <= 280 characters (emoji count double); Instagram <= ~150 words with hashtags last.
+- Limits: X bullets <= 150 characters per pick, question <= 200; Instagram <= ~150 words with hashtags last.
 
 ```json
 "copy": {
-  "potd":   {"reddit": "250-400 words", "x": "one tweet"},
-  "props":  {"reddit": "slate line + one paragraph per pick", "x": "one tweet listing them",
-             "x_thread": ["one tweet per prop, in the same order as props"]},
-  "parlay": {"instagram": "caption + hashtags", "x": "one tweet"}
+  "potd":     {"reddit": "250-400 words", "x": "- bullet\n- bullet (<= 150 chars)"},
+  "props":    {"reddit": "slate line + one paragraph per pick",
+               "x_thread": ["- bullet\n- bullet, one entry per prop, same order as props"]},
+  "parlay":   {"instagram": "caption + hashtags"},
+  "question": {"x": "one question about tonight's slate"}
 }
 ```
 

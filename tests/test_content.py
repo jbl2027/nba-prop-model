@@ -223,3 +223,58 @@ def test_potd_info_block():
     assert "**Record:** 0-1  " in lines                                 # no units
     assert "**Odds:** -145 (BetMGM)" in lines and "**Sport:** NBA  " in lines
     assert "Hart is great on the glass." in out                       # bold stripped from the write-up
+
+
+def x_pick(**kw):
+    c = {"player_key": "1", "player_name": "Josh Hart", "side": "over", "market": "reb", "stat_label": "REB",
+         "line": 6.5, "projection": 8.2, "sb_book": "betmgm", "sb_line": 6.5, "sb_price": -145, "l10_n": 10,
+         "l10_hits": 8, "l10_avg": 8.1, "proj_min": 34, "offers": [{"book": "betmgm", "line": 6.5, "price": -145},
+                                                                  {"book": "fanduel", "line": 7.5, "price": -110}]}
+    c.update(kw)
+    return c
+
+
+def test_x_pick_posts_fit_and_vary():
+    from nbaprops.content import xposts
+    from nbaprops.content.captions import check_copy
+    day = dt.date(2026, 10, 29)
+    t = xposts.pick_post(x_pick(), None, day, 1)
+    assert check_copy(t, "x") is None and xposts.bold("Josh Hart") in t and "#" in t
+    assert "(-145 BetMGM)" in t and "others are at 7.5" in t
+    # an over-long agent text drops hashtags / CTA before falling back to the template bullets
+    long = "\n".join(["- " + "word " * 40] * 4)
+    t2 = xposts.pick_post(x_pick(), long, day, 1)
+    assert check_copy(t2, "x") is None and xposts.bold("Josh Hart") in t2
+    # same day: CTAs differ across consecutive posts; different days: different label sets
+    ctas = {xposts.choose(xposts.CTAS, day, 31, i) for i in range(5)}
+    assert len(ctas) == 5
+    assert len({xposts.choose(xposts.PICK_LABELS, day + dt.timedelta(d), 1) for d in range(14)}) > 2
+    # POTD shows the record without units
+    assert "(3-1)" in xposts.pick_post(x_pick(), None, day, 0, True, "3-1")
+
+
+def test_pick_schedule_before_first_tip():
+    from zoneinfo import ZoneInfo
+    from nbaprops.content import xposts
+    from scripts.content import clock_key
+    et = ZoneInfo("America/New_York")
+    day = dt.date(2026, 10, 29)
+    w = xposts.pick_schedule(day, dt.datetime(2026, 10, 29, 10, 50, tzinfo=et), dt.datetime(2026, 10, 29, 19, 0, tzinfo=et), 5)
+    assert w["potd"] == "11:00 AM" and clock_key(w["parlay"]) <= clock_key("6:30 PM")
+    order = [clock_key(w[k]) for k in ["potd", "question", *[f"x_prop_{i}" for i in range(1, 6)], "parlay"]]
+    assert order == sorted(order) and len(set(order)) == len(order)
+    early = xposts.pick_schedule(day, dt.datetime(2026, 10, 29, 10, 50, tzinfo=et), dt.datetime(2026, 10, 29, 13, 0, tzinfo=et), 5)
+    assert clock_key(early["parlay"]) <= clock_key("12:30 PM")
+
+
+def test_sheet_rows_streaks_then_relaxed():
+    from nbaprops.content import xposts
+    rows = [dict(player_key=str(i), clean=True, season_games=4, season_hits=4, edge_ratio=1.5 + i) for i in range(6)]
+    rows += [dict(player_key="0", clean=True, season_games=4, season_hits=4, edge_ratio=9.0),        # same player
+             dict(player_key="x", clean=False, season_games=5, season_hits=5, edge_ratio=9.0),       # red flag
+             dict(player_key="y", clean=True, season_games=2, season_hits=2, edge_ratio=9.0),        # too few games
+             dict(player_key="z", clean=True, season_games=5, season_hits=4, edge_ratio=9.0)]        # 80%
+    r, streak = xposts.sheet_rows(pd.DataFrame(rows))
+    assert streak and [x["player_key"] for x in r] == ["0", "5", "4", "3", "2", "1"]
+    r, streak = xposts.sheet_rows(pd.DataFrame(rows[3:]))
+    assert not streak and "z" in [x["player_key"] for x in r] and "y" not in [x["player_key"] for x in r]
