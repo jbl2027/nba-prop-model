@@ -153,7 +153,7 @@ def test_agent_copy_checks_and_fallback():
             "props": {"x_thread": ["x" * 400]},
             "parlay": {"instagram": "Three overs tonight.\n\n#NBA"}}
     out = {(p["name"], p["platform"]): p["body"] for p in cap.apply_copy(posts, copy, rec)}
-    assert out[("potd", "reddit")].startswith("Record: 3-1 (+1.6u)")
+    assert out[("potd", "reddit")].startswith("Record: 3-1\n")              # POTD record without units
     assert out[("potd", "x")] == "template"                      # banned phrase -> template kept
     assert out[("props_thread_1", "x")] == "template"            # over 280 -> template kept
     assert out[("parlay", "instagram")].rstrip().endswith("#NBA")
@@ -220,5 +220,6 @@ def test_potd_info_block():
                        "reddit", "potd")
     lines = out.splitlines()
     assert lines[0] == "**NBA Pick of the Day: 10/28**  " and "**Pick:** Josh Hart Over 6.5 Rebounds  " in lines
+    assert "**Record:** 0-1  " in lines                                 # no units
     assert "**Odds:** -145 (BetMGM)" in lines and "**Sport:** NBA  " in lines
     assert "Hart is great on the glass." in out                       # bold stripped from the write-up

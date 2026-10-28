@@ -37,12 +37,11 @@ def potd_header(c: dict, record: dict, day_label: str) -> str:
     """The bold info block that opens the POTD Reddit post (built from the recorded pick, never by the agent).
     Lines end in two spaces: a Reddit line break without a blank line."""
     rec = f"{record['wins']}-{record['losses']}" + (f"-{record['pushes']}" if record["pushes"] else "")
-    u = f"{'+' if record['units'] >= 0 else ''}{record['units']:.1f}u"
     book = c.get("sb_book") or c.get("best_book")
     line = c.get("sb_line") if c.get("sb_book") else c.get("best_line")
     price = c.get("sb_price") if c.get("sb_book") else c.get("best_price")
     rows = [f"**NBA Pick of the Day: {day_label}**",
-            f"**Record:** {rec} ({u})",
+            f"**Record:** {rec}",                                  # no units on the POTD (user 2026-10-28)
             f"**Sport:** NBA",
             f"**Game:** {c['matchup']}, {tip_et(c['tip_utc'])}",
             f"**Pick:** {c['player_name']} {c['side'].capitalize()} {fmt_num(line if line is not None else c['line'])} "
@@ -53,7 +52,6 @@ def potd_header(c: dict, record: dict, day_label: str) -> str:
 
 def potd(c: dict, record: dict, day_label: str, note: str | None) -> dict:
     rec = f"{record['wins']}-{record['losses']}" + (f"-{record['pushes']}" if record["pushes"] else "")
-    u = f"{'+' if record['units'] >= 0 else ''}{record['units']:.1f}u"
     reddit = (f"{potd_header(c, record, day_label)}\n\n"
               f"{why(c, note)}\n\n"
               f"- {c.get('season_avg_label') or 'Season avg'}: {fmt_num(c.get('season_avg'))} | "
@@ -61,7 +59,7 @@ def potd(c: dict, record: dict, day_label: str, note: str | None) -> dict:
               f"- Model projection: {fmt_num(c['projection'])}\n\n"
               f"Every pick tracked and graded, wins and losses. {RG}")
     x = (f"POTD {day_label} 🏀\n\n{pick_line(c)}\n\nProj {fmt_num(c['projection'])} · "
-         f"L10 {c['l10_hits']}/{c['l10_n']} {c['side']}\nRecord: {rec} ({u})\n\n{RG}")
+         f"L10 {c['l10_hits']}/{c['l10_n']} {c['side']}\nRecord: {rec}\n\n{RG}")
     return {"reddit_title": f"POTD {day_label}: {c['player_name']} {c['side'].capitalize()} {fmt_num(c.get('sb_line') or c['line'])} "
                             f"{c['stat_label']} | Record {rec}",
             "reddit": reddit, "x": x}
@@ -227,8 +225,7 @@ def apply_copy(posts: list[dict], copy: dict | None, potd_record: dict | None = 
     rec_line = ""
     if potd_record is not None:
         r = potd_record
-        rec_line = (f"Record: {r['wins']}-{r['losses']}" + (f"-{r['pushes']}" if r["pushes"] else "")
-                    + f" ({'+' if r['units'] >= 0 else ''}{r['units']:.1f}u)")
+        rec_line = f"Record: {r['wins']}-{r['losses']}" + (f"-{r['pushes']}" if r["pushes"] else "")   # no units
     thread = (copy.get("props") or {}).get("x_thread") or []
     out = []
     for p in posts:
