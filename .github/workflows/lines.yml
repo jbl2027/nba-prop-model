@@ -3,22 +3,14 @@ name: lines
 # Prop line collection (PropLine API). Independent of daily.yml: no shared steps, artifacts or state, so a
 # PropLine failure never affects projections. Collection only.
 #
-# Primary trigger: the Supabase scheduler (sql/011, docs/LINES_SCHEDULER.md). This cron is the BACKUP, thinned to
-# hourly at :07 (off the busy :00 mark) from 10:07 AM to 10:07 PM ET (13 runs a day) to save Actions minutes; the
-# scheduler covers the :07/:37 slots and the pre-tip snapshots. GitHub cron is UTC and has no time zone:
-# UTC slots needed by only one offset are limited by month/day (EDT 2nd Sunday of March - Oct, EST Nov - DST;
-# Mar 8-14 and Nov 1-7 get both: 14 runs/day, the extras exit before 10 AM / after the last tip). Season months only (Oct-Jun).
-# scripts.lines exits without any PropLine call when no game is left to tip.
+# Primary trigger: the Supabase scheduler (sql/011 + sql/024, docs/LINES_SCHEDULER.md): hourly :07 slots and the
+# pre-tip snapshots. This cron is only a safety net if that scheduler breaks, thinned to 3 runs a day (2026-10-28, to
+# save Actions minutes; every run bills >= 1 min): 15/19/23 UTC = 11:07 AM / 3:07 PM / 7:07 PM EDT (10:07 / 2:07 / 6:07
+# EST). Season months only (Oct-Jun). scripts.lines exits without any PropLine call when no game is left to tip, and
+# skips a game snapshotted < 10 min ago.
 on:
   schedule:
-    - cron: "7 14 * 4-6,10 *"              # EDT 10:07 AM
-    - cron: "7 14 8-31 3 *"                #   March: DST starts on the 2nd Sunday (8th-14th)
-    - cron: "7 14 1-7 11 *"                #   November: DST ends on the 1st Sunday (1st-7th)
-    - cron: "7 15-23 * 1-6,10-12 *"        # EDT 11:07 AM - 7:07 PM / EST 10:07 AM - 6:07 PM
-    - cron: "7 0-1 * 1-6,10-12 *"          # EDT 8:07 - 9:07 PM / EST 7:07 - 8:07 PM (UTC next day)
-    - cron: "7 2 * 1-6,10-12 *"            # EDT 10:07 PM / EST 9:07 PM
-    - cron: "7 3 * 11,12,1,2 *"            # EST 10:07 PM
-    - cron: "7 3 1-15 3 *"                 #   March, until DST (UTC next day)
+    - cron: "7 15,19,23 * 1-6,10-12 *"
     # Weekly prune (Mondays 8:17 AM EDT / 7:17 AM EST, before collection starts): archive price-only ticks
     # older than 14 days to Storage, verify, then delete them. Keep this string in sync with the job ifs below.
     - cron: "17 12 * * 1"

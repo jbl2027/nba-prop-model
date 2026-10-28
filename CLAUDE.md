@@ -190,10 +190,9 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   every request counts (events list too). Our hard cap: 700 per UTC day in `prop_api_usage` (PropLine's own
   `x-daily-used` header is respected as well). One request per open game per run (8 markets x 6 books).
 - Dispatched by Supabase (`sql/011_lines_scheduler.sql`, docs/LINES_SCHEDULER.md): pg_cron every 5 min runs
-  `ops.lines_tick()`, which calls GitHub's workflow-dispatch API via pg_net (PAT in Vault `github_lines_pat`) at the :07/:37
-  slots and 8-13 min before each tip (ESPN scoreboard via pg_net), 7 AM - 11 PM ET (10 AM before 2026-10-24). GitHub cron skipped most runs on
-  2026-10-19/20. lines.yml cron is the backup, hourly at :07, 10:07 AM - 10:07 PM ET (month/day-limited UTC crons for EDT/EST; verified for
-  every day of 2026-30). Games come from ESPN (free); PropLine NBA events carry no ESPN id, so they are matched
+  `ops.lines_tick()`, which calls GitHub's workflow-dispatch API via pg_net (PAT in Vault `github_lines_pat`) at the :07
+  slots (hourly since sql/024, 2026-10-28, to save Actions minutes; was :07/:37) and 8-13 min before each tip (ESPN scoreboard via pg_net), 7 AM - 11 PM ET (10 AM before 2026-10-24). GitHub cron skipped most runs on
+  2026-10-19/20. lines.yml cron is a safety net only: 3 runs a day (15/19/23 UTC, Oct-Jun). Games come from ESPN (free); PropLine NBA events carry no ESPN id, so they are matched
   on NBA team ids + tip within 3 h (`prop_events`; events list at most every 2 h, only if a game is unmapped).
 - Stored: main lines only (Underdog: payout_multiplier 1.0 on every side); a (game, book, market, player) row
   only when line/prices/suspension changed since its last stored row; a game's final-30-min snapshot stores
