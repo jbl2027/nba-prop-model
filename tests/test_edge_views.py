@@ -202,7 +202,7 @@ def test_results_once_per_prop(con):
     best = [r for r in rows if r["scope"] == "best"]
     assert len(best) == len({r["version"] for r in raw})                       # one prop: one row per version
     final = [r for r in best if r["is_final"]]
-    assert len(final) == 1 and final[0]["version"] == "morning"                # counted once, the first (morning) call
+    assert len(final) == 1 and final[0]["version"] == "morning"                # counted once, the morning call
     dec = lambda p: 1 + 100 / -p if p < 0 else 1 + p / 100
     for b in best:   # a real book before PrizePicks, then the biggest edge, then the better price
         cands = [r for r in raw if r["version"] == b["version"] and r["book"] != "prizepicks"]

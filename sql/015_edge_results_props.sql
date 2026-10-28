@@ -8,11 +8,10 @@
 --                   (projection edges: the best line, lowest for OVER / highest for UNDER; probability edges: line
 --                   and price together), then the better price, then book name. Graded at that offer's line and price.
 --   scope = <book>  that book's own row per prop and version (the page's book filter: a true per-book record).
---   is_final        the version that counts once per prop within a scope: the FIRST published flag, i.e. morning when
---                   the prop was flagged in the morning, else pre-tip (late edges). Since 2026-10-27 (user): the
---                   morning number is the one bettors can take when we post it, and it beats the close more often
---                   (soft morning lines); before, pre-tip counted when present. Applies to every date (it is a view).
---                   Edge Results default = scope 'best' and is_final.
+--   is_final        the version that counts: MORNING only (user 2026-10-28). The record is graded at the morning line
+--                   and price, the number bettors can take when we post it (soft morning lines). Props flagged only
+--                   pre-tip don't count (still visible with version = 'pre-tip'). Was: pre-tip when present (to
+--                   2026-10-27). Applies to every date (it is a view). Edge Results default = scope 'best' and is_final.
 --   book_count      books that flagged the prop in that version (scope 'best'; 1 for a book scope).
 -- Same columns as v_edge_results plus scope, is_final, book_count. Every game date (prior days too) is covered:
 -- it is a view over v_edge_results, nothing to backfill.
@@ -46,8 +45,7 @@ select
   game_date, game_id, matchup, player_key, player_name, market, stat, book, version, flagged_at, edge_type, model_side,
   edge_bucket, edge_ratio, prob_edge, projection, confidence, p_play, flag_line, flag_price, closing_line, actual, result,
   profit, line_clv, price_clv, scope,
-  version = case when bool_or(version = 'morning') over (partition by game_date, game_id, player_key, market, scope)
-                 then 'morning' else 'pre-tip' end                                                 as is_final,
+  version = 'morning'                                                                              as is_final,
   book_count
 from s;
 
