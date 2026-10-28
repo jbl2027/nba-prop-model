@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parents[2]
 LOGO = ROOT / "assets" / "brand" / "logo.png"
 W, H = 1080, 1350
+BREAK_EVEN = 0.5238          # -110
 ET = ZoneInfo("America/New_York")
 BOOK = {"draftkings": "DraftKings", "fanduel": "FanDuel", "betmgm": "BetMGM", "pinnacle": "Pinnacle",
         "prizepicks": "PrizePicks", "underdog": "Underdog"}
@@ -250,7 +251,7 @@ def results_card(day_label: str, potd: dict | None, potd_record: dict, props: di
         site_html = f"""
 <div class="label" style="margin-top:30px">Every morning edge · {_e(site["label"])} · {site["picks"]:,} picks graded at the morning line</div>
 <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-top:12px">
- {stat("Record", f'{site["wins"]}-{site["losses"]}', size=46)}{stat("Hit rate", f'{site["hit_rate"] * 100:.1f}%', "#ADE74E", 46)}{stat("Units", u(site["units"]), "#ADE74E" if site["units"] >= 0 else "#FC4F4E", 46)}
+ {stat("Record", f'{site["wins"]}-{site["losses"]}', size=46)}{stat("Hit rate", f'{site["hit_rate"] * 100:.1f}%', "#ADE74E" if site["hit_rate"] >= BREAK_EVEN else "#FC4F4E", 46)}{stat("Units", u(site["units"]), "#ADE74E" if site["units"] >= 0 else "#FC4F4E", 46)}
 </div>
 """
     if season and season.get("picks") and not (potd and props["wins"] + props["losses"] + props["pushes"]):
@@ -260,7 +261,7 @@ def results_card(day_label: str, potd: dict | None, potd_record: dict, props: di
         site_html += f"""
 <div class="label" style="margin-top:30px">Season so far · {season["picks"]:,} picks graded</div>
 <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-top:12px">
- {stat("Record", f'{season["wins"]}-{season["losses"]}', size=46)}{stat("Hit rate", f'{season["hit_rate"] * 100:.1f}%', "#ADE74E", 46)}{stat("Units", u(season["units"]), "#ADE74E" if season["units"] >= 0 else "#FC4F4E", 46)}
+ {stat("Record", f'{season["wins"]}-{season["losses"]}', size=46)}{stat("Hit rate", f'{season["hit_rate"] * 100:.1f}%', "#ADE74E" if season["hit_rate"] >= BREAK_EVEN else "#FC4F4E", 46)}{stat("Units", u(season["units"]), "#ADE74E" if season["units"] >= 0 else "#FC4F4E", 46)}
 </div>
 """ + ("" if potd else f"""
 <div style="display:grid;grid-template-columns:1fr 2fr;gap:16px;margin-top:16px">{clv}
@@ -315,7 +316,7 @@ def weekly_card(week_label: str, days: list[dict], wk: dict, props: dict, site7:
         hit7 = f'{site7["hit_rate"] * 100:.1f}%'
         site_html = (f'<div class="label" style="margin-top:28px">Every morning edge · last 7 days · {site7["picks"]:,} picks</div>'
                      f'<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-top:12px">'
-                     f'{stat("Record", rec7)}{stat("Hit rate", hit7, "#ADE74E")}{stat("Units", u(site7["units"]), sc)}</div>')
+                     f'{stat("Record", rec7)}{stat("Hit rate", hit7, "#ADE74E" if site7["hit_rate"] >= BREAK_EVEN else "#FC4F4E")}{stat("Units", u(site7["units"]), sc)}</div>')
     wc = "#ADE74E" if wk["units"] >= 0 else "#FC4F4E"
     body = f"""
 {header("WEEKLY", week_label)}
