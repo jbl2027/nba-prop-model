@@ -63,7 +63,7 @@ def props_record_line(overall: dict, last: dict | None) -> str | None:
 
 
 def props(cs: list[dict], notes: dict, day_label: str, rec_line: str | None = None) -> dict:
-    lines = [f"**{pick_line(c)}**: {why(c, notes.get(c['key']))}" for c in cs]
+    lines = [f"**{pick_line(c)}**\n\n{why(c, notes.get(c['key']))}" for c in cs]      # bold play, then the why
     body = "\n\n".join(lines)
     reddit = ((f"{rec_line}\n\n" if rec_line else "")
               + f"Model props for {day_label}. Projection vs line, minutes and recent form checked; "
@@ -137,7 +137,7 @@ def weekly(week_label: str, days: list[dict], wk: dict, props: dict, site7: dict
 # "parlay": {"instagram", "x"}}. Each text replaces the template only if it passes these checks; otherwise the
 # template is kept for that post (never a half-checked post).
 BANNED = ("lock", "guarantee", "can't lose", "cant lose", "free money", "sure thing", "max bet", "hammer it",
-          "bet the house", "easy money", "100%")
+          "bet the house", "easy money", "100%", "rotowire")     # rotowire: after scrub_sources, any left = fallback
 X_LIMIT, REDDIT_TITLE_LIMIT, REDDIT_LIMIT, IG_LIMIT = 280, 300, 10_000, 2_200
 
 
@@ -166,14 +166,25 @@ def check_copy(text, platform: str) -> str | None:
     return None
 
 
-def finalize(text: str | None, platform: str) -> str | None:
-    """Last pass on every stored post: no 21+ line or "not betting advice" in the text, no ** bold on Reddit,
-    tidy blank lines. (User, 2026-10-26.)"""
+def scrub_sources(text: str) -> str:
+    """Remove RotoWire citations (research source only, never named in posts; user 2026-10-28)."""
+    t = re.sub(r"(?i)\s*\((?:per|via|according to|from)?\s*rotowire[^)]*\)", "", text)
+    t = re.sub(r"(?i)\b(?:per|via|according to)\s+rotowire(?:'s)?(?:\s+(?:projected\s+)?(?:lineups?|lineup notes|"
+               r"notes|news|report|reporting))?\s*,?\s*", "", t)
+    t = re.sub(r"(?i)\brotowire(?:'s)?\s+(?:projected\s+)?(lineups?|lineup notes|notes|news)\b", r"projected \1", t)
+    # a sentence that now starts lowercase ("projected lineups have him...") gets its capital back
+    return re.sub(r"(^|[.!?]\s+|\n)([a-z])", lambda m: m.group(1) + m.group(2).upper(), t)
+
+
+def finalize(text: str | None, platform: str, name: str = "") -> str | None:
+    """Last pass on every stored post: no 21+ line or "not betting advice" in the text, no ** bold on Reddit except
+    the pick lines of the daily props post, no RotoWire mention, tidy blank lines. (User, 2026-10-26 / 10-28.)"""
     if not isinstance(text, str):          # None, or NaN from a DataFrame row
         return None
     t = re.sub(r"(?i)\s*(for entertainment\.\s*)?21\+\.?(\s*not betting advice\.?)?", "", text)
     t = re.sub(r"(?i)\s*not betting advice\.?", "", t)
-    if platform == "reddit":
+    t = scrub_sources(t)
+    if platform == "reddit" and name != "props":
         t = t.replace("**", "")
     t = "\n".join(line.rstrip() for line in t.splitlines())
     return re.sub(r"\n{3,}", "\n\n", t).strip()
@@ -207,6 +218,7 @@ def apply_copy(posts: list[dict], copy: dict | None, potd_record: dict | None = 
             text = f"{rec_line}\n\n{text.strip()}"
         if name == "props" and platform == "reddit" and props_line and "record" not in text.lower():
             text = f"{props_line}\n\n{text.strip()}"
+        text = scrub_sources(text)
         why = check_copy(text, platform)
         if why:
             print(f"agent copy for {name}/{platform} not used: {why}")

@@ -188,8 +188,8 @@ def record(rec: list[dict]) -> dict:
 
 
 def store_posts(day: dt.date, slot: str, posts: list[dict], images: dict[str, Path], store: str) -> None:
-    posts = [{**p, "title": captions.finalize(p.get("title"), p["platform"]),
-              "body": captions.finalize(p["body"], p["platform"])} for p in posts]
+    posts = [{**p, "title": captions.finalize(p.get("title"), p["platform"], p["name"]),
+              "body": captions.finalize(p["body"], p["platform"], p["name"])} for p in posts]
     d = out_dir(day)
     (d / f"posts_{slot}.json").write_text(json.dumps(posts, indent=1, ensure_ascii=False), encoding="utf-8")
     md = [f"# {slot} {day}\n"]

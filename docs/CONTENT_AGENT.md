@@ -53,7 +53,8 @@ Research checklist per finalist (today's information only; check the date on eve
 - **The market**: if the line moved, or one book is out of line with the rest (`offers`), say what that tells you.
 
 Good sources (open in a browser fetch; prefer pages dated today):
-- `https://www.rotowire.com/basketball/nba-lineups.php`: projected starting lineups and injury notes for tonight.
+- `https://www.rotowire.com/basketball/nba-lineups.php`: projected starting lineups and injury notes for tonight
+  (research only: never name RotoWire in a post).
 - `https://www.rotowire.com/basketball/news.php`: latest player news blurbs.
 - `https://www.espn.com/nba/game/_/gameId/<game_id>`: the game preview (our `game_id` is ESPN's).
 - ESPN / team / beat-reporter articles found by web search: search `"<player>" <team> <today's date>` and
@@ -80,14 +81,20 @@ different.
 **POTD Reddit post (the flagship): 250-400 words, 4-6 short paragraphs.** Shape (vary the order and openings):
 1. A hook: the one reason this play exists today, in plain words (not "our model projects...").
 2. Context the numbers don't show: role, who's in or out, how this matchup played last time, the game script from the
-   spread and total, rest. Cite what you found ("per the Rotowire lineup notes", "the Celtics listed X as out").
+   spread and total, rest. Cite what you found ("the Celtics listed X as out", "per the team"; never RotoWire).
 3. The numbers, used as evidence: this season game by game (`recent`), our projection vs the line, minutes.
 4. The market: the best line and price, and which books are worse (line shopping).
 5. The risk: what would make this lose (blowout, foul trouble, a minutes cap, a hot shooting night). One or two lines.
 End with the pick restated plainly. No title, no record line (both added for you).
 
-**Daily props Reddit post: 150-300 words total**, one short paragraph per pick (2-4 sentences each), each with its
-own angle: never the same sentence shape twice. Lead the post with one line that sets up tonight's slate (a theme,
+**Daily props Reddit post (r/sportsbook NBA props thread): 150-300 words total.** Each pick is a bold line with the
+play, a blank line, then its explanation (2-4 sentences, its own angle, never the same sentence shape twice):
+
+    **Josh Hart Over 6.5 REB (-145 BetMGM)**
+
+    Detroit is without Jalen Duren...
+
+Bold is used only for those pick lines (and nowhere in the other Reddit posts). Lead the post with one line that sets up tonight's slate (a theme,
 a big injury, a matchup to target). The overall-record line is added above it for you.
 
 **X**: the POTD tweet and the props tweet each say one real thing beyond the numbers (the news, the matchup, the
@@ -96,12 +103,13 @@ hashtags last.
 
 Rules for all of it:
 - Only today's confirmed news. Never invent a quote, an injury, a stat or a trend; if you couldn't confirm it, leave it
-  out. Say where news came from when it matters.
+  out. Say where news came from when it matters (the team, the official injury report, a named outlet or beat
+  reporter), but NEVER name RotoWire: use it for research only and state the fact ("he's projected to start").
 - Every factual claim (records, titles, "has done X in every game", injuries) must come from the shortlist data or a page
   you read today. Season facts you "know" from memory may be from another season: leave them out.
 - Our projection and recent form are fine to cite; don't explain the model's internals.
 - Vary wording and structure day to day; no stock phrases ("smash", "lock", "hammer", "free money", "max bet", "100%").
-- Plain text: no ** bold, no headers, no 21+ / "not betting advice" line, no links in Reddit posts. Don't write records.
+- Plain text: no ** bold (except the props pick lines), no headers, no 21+ / "not betting advice" line, no links in Reddit posts. Don't write records.
 - Limits: X posts <= 280 characters (emoji count double); Instagram <= ~150 words with hashtags last.
 
 ```json

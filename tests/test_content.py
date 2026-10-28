@@ -195,3 +195,14 @@ def test_grade_open_upserts_full_rows(monkeypatch):
     sc.grade_open("supabase", dt.date(2026, 10, 26))
     row = sent["rows"][0]
     assert row["result"] == "win" and row["actual"] == 23 and row["player_name"] == "A" and row["tip_utc"]
+
+
+def test_props_bold_and_rotowire_scrub():
+    from nbaprops.content import captions as cap
+    body = "Overall record: 1-0.\n\n**Tatum Under 28.5 PTS (-115 BetMGM)**\n\nPer Rotowire, he sits late. (Rotowire lineups)"
+    out = cap.finalize(body, "reddit", "props")
+    assert "**Tatum Under 28.5 PTS (-115 BetMGM)**" in out and "rotowire" not in out.lower()
+    assert "He sits late." in out
+    assert "**" not in cap.finalize("**POTD** line", "reddit", "potd")
+    assert cap.scrub_sources("The Rotowire projected lineup has him at the four.") == "The projected lineup has him at the four."
+    assert cap.scrub_sources("Rotowire lineup notes have him starting.") == "Projected lineup notes have him starting."
