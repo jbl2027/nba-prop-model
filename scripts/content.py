@@ -271,7 +271,8 @@ def cmd_picks(day: dt.date, picks_file: str | None, store: str, force: bool) -> 
         cp = captions.parlay(parlay, lab)
         posts += [{"name": "parlay", "platform": "instagram", "body": cp["instagram"], "image": img},
                   {"name": "parlay", "platform": "x", "body": cp["x"], "image": img}]
-    posts = captions.apply_copy(posts, sel.get("copy"), potd_rec, props_line)
+    head = captions.potd_header(potd, potd_rec, lab) if potd else None
+    posts = captions.apply_copy(posts, sel.get("copy"), potd_rec, props_line, head)
     if store == "supabase":
         recorded = dt.datetime.now(dt.timezone.utc).isoformat()
         rows = []

@@ -28,13 +28,34 @@ def why(c: dict, note: str | None) -> str:
             f"Projected {fmt_num(c.get('proj_min'), 0)} min (last 5: {fmt_num(c.get('l5_min'), 0)}). {hits}.")
 
 
+STAT_FULL = {"pts": "Points", "reb": "Rebounds", "ast": "Assists", "fg3m": "3-Pointers Made", "pra": "Pts + Reb + Ast",
+             "pr": "Pts + Reb", "pa": "Pts + Ast", "ra": "Reb + Ast"}
+HEADER_KEYS = ("NBA Pick of the Day", "Record:", "Sport:", "Game:", "Pick:", "Odds:")
+
+
+def potd_header(c: dict, record: dict, day_label: str) -> str:
+    """The bold info block that opens the POTD Reddit post (built from the recorded pick, never by the agent).
+    Lines end in two spaces: a Reddit line break without a blank line."""
+    rec = f"{record['wins']}-{record['losses']}" + (f"-{record['pushes']}" if record["pushes"] else "")
+    u = f"{'+' if record['units'] >= 0 else ''}{record['units']:.1f}u"
+    book = c.get("sb_book") or c.get("best_book")
+    line = c.get("sb_line") if c.get("sb_book") else c.get("best_line")
+    price = c.get("sb_price") if c.get("sb_book") else c.get("best_price")
+    rows = [f"**NBA Pick of the Day: {day_label}**",
+            f"**Record:** {rec} ({u})",
+            f"**Sport:** NBA",
+            f"**Game:** {c['matchup']}, {tip_et(c['tip_utc'])}",
+            f"**Pick:** {c['player_name']} {c['side'].capitalize()} {fmt_num(line if line is not None else c['line'])} "
+            f"{STAT_FULL.get(c['market'], c['stat_label'])}",
+            f"**Odds:** {fmt_price(price)} ({BOOK.get(book, book)})".replace(" ()", "")]
+    return "  \n".join(rows)
+
+
 def potd(c: dict, record: dict, day_label: str, note: str | None) -> dict:
     rec = f"{record['wins']}-{record['losses']}" + (f"-{record['pushes']}" if record["pushes"] else "")
     u = f"{'+' if record['units'] >= 0 else ''}{record['units']:.1f}u"
-    reddit = (f"**Record: {rec} ({u})**\n\n"
-              f"**{day_label} POTD: {pick_line(c)}**\n\n"
-              f"{c['matchup']}, {tip_et(c['tip_utc'])}\n\n"
-              f"**Why:** {why(c, note)}\n\n"
+    reddit = (f"{potd_header(c, record, day_label)}\n\n"
+              f"{why(c, note)}\n\n"
               f"- {c.get('season_avg_label') or 'Season avg'}: {fmt_num(c.get('season_avg'))} | "
               f"Last 10 avg: {fmt_num(c.get('l10_avg'))}\n"
               f"- Model projection: {fmt_num(c['projection'])}\n\n"
@@ -184,14 +205,20 @@ def finalize(text: str | None, platform: str, name: str = "") -> str | None:
     t = re.sub(r"(?i)\s*(for entertainment\.\s*)?21\+\.?(\s*not betting advice\.?)?", "", text)
     t = re.sub(r"(?i)\s*not betting advice\.?", "", t)
     t = scrub_sources(t)
-    if platform == "reddit" and name != "props":
+    if platform == "reddit" and name not in ("props", "potd"):
         t = t.replace("**", "")
-    t = "\n".join(line.rstrip() for line in t.splitlines())
+    if platform == "reddit" and name in ("potd", "props"):
+        # bold only the POTD info block (potd) or whole-line pick headers (props); everything else plain
+        keep = (lambda ln: ln.lstrip("*").startswith(HEADER_KEYS)) if name == "potd" else \
+               (lambda ln: re.fullmatch(r"\*\*[^*]+\*\*", ln.strip()) is not None)
+        t = "\n".join(ln if keep(ln) else ln.replace("**", "") for ln in t.splitlines())
+    # keep a trailing two-space hard break (POTD info block); drop other trailing whitespace
+    t = "\n".join(ln.rstrip() + ("  " if ln.endswith("  ") and ln.strip() else "") for ln in t.splitlines())
     return re.sub(r"\n{3,}", "\n\n", t).strip()
 
 
 def apply_copy(posts: list[dict], copy: dict | None, potd_record: dict | None = None,
-               props_line: str | None = None) -> list[dict]:
+               props_line: str | None = None, potd_head: str | None = None) -> list[dict]:
     """Swap template text for the agent's where it passes check_copy; the POTD Reddit title stays the template
     (r/sportsbook's required format), its body always starts with the record line, and the props Reddit post with
     the props record line."""
@@ -214,7 +241,9 @@ def apply_copy(posts: list[dict], copy: dict | None, potd_record: dict | None = 
         if text is None:
             out.append(p)
             continue
-        if name == "potd" and platform == "reddit" and rec_line and "Record:" not in text:
+        if name == "potd" and platform == "reddit" and potd_head and "**Pick:**" not in text:
+            text = f"{potd_head}\n\n{text.strip()}"
+        elif name == "potd" and platform == "reddit" and rec_line and "Record:" not in text:
             text = f"{rec_line}\n\n{text.strip()}"
         if name == "props" and platform == "reddit" and props_line and "record" not in text.lower():
             text = f"{props_line}\n\n{text.strip()}"

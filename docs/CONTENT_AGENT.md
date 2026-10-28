@@ -85,7 +85,9 @@ different.
 3. The numbers, used as evidence: this season game by game (`recent`), our projection vs the line, minutes.
 4. The market: the best line and price, and which books are worse (line shopping).
 5. The risk: what would make this lose (blowout, foul trouble, a minutes cap, a hot shooting night). One or two lines.
-End with the pick restated plainly. No title, no record line (both added for you).
+End with the pick restated plainly. No title, no record line and no info block: the post opens with a bold block
+added for you (NBA Pick of the Day, Record, Sport, Game, Pick, Odds), so start straight with your hook. No bold in
+your write-up.
 
 **Daily props Reddit post (r/sportsbook NBA props thread): 150-300 words total.** Each pick is a bold line with the
 play, a blank line, then its explanation (2-4 sentences, its own angle, never the same sentence shape twice):

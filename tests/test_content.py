@@ -206,3 +206,19 @@ def test_props_bold_and_rotowire_scrub():
     assert "**" not in cap.finalize("**POTD** line", "reddit", "potd")
     assert cap.scrub_sources("The Rotowire projected lineup has him at the four.") == "The projected lineup has him at the four."
     assert cap.scrub_sources("Rotowire lineup notes have him starting.") == "Projected lineup notes have him starting."
+
+
+def test_potd_info_block():
+    from nbaprops.content import captions as cap
+    c = {"player_name": "Josh Hart", "side": "over", "market": "reb", "stat_label": "REB", "line": 6.5,
+         "sb_book": "betmgm", "sb_line": 6.5, "sb_price": -145, "matchup": "NYK @ DET",
+         "tip_utc": "2026-10-27T23:00:00+00:00"}
+    rec = {"wins": 0, "losses": 1, "pushes": 0, "units": -1.0}
+    head = cap.potd_header(c, rec, "10/28")
+    posts = [{"name": "potd", "platform": "reddit", "title": "T", "body": "template", "image": "p"}]
+    out = cap.finalize(cap.apply_copy(posts, {"potd": {"reddit": "Hart is **great** on the glass."}}, rec, None, head)[0]["body"],
+                       "reddit", "potd")
+    lines = out.splitlines()
+    assert lines[0] == "**NBA Pick of the Day: 10/28**  " and "**Pick:** Josh Hart Over 6.5 Rebounds  " in lines
+    assert "**Odds:** -145 (BetMGM)" in lines and "**Sport:** NBA  " in lines
+    assert "Hart is great on the glass." in out                       # bold stripped from the write-up
