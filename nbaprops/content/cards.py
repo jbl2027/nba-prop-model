@@ -248,7 +248,7 @@ def results_card(day_label: str, potd: dict | None, potd_record: dict, props: di
     site_html = ""
     if site and site.get("picks"):
         site_html = f"""
-<div class="label" style="margin-top:30px">Every flagged edge · {_e(site["label"])} · {site["picks"]:,} picks graded</div>
+<div class="label" style="margin-top:30px">Every morning edge · {_e(site["label"])} · {site["picks"]:,} picks graded at the morning line</div>
 <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-top:12px">
  {stat("Record", f'{site["wins"]}-{site["losses"]}', size=46)}{stat("Hit rate", f'{site["hit_rate"] * 100:.1f}%', "#ADE74E", 46)}{stat("Units", u(site["units"]), "#ADE74E" if site["units"] >= 0 else "#FC4F4E", 46)}
 </div>
@@ -313,7 +313,7 @@ def weekly_card(week_label: str, days: list[dict], wk: dict, props: dict, site7:
         sc = "#ADE74E" if site7["units"] >= 0 else "#FC4F4E"
         rec7 = f'{site7["wins"]}-{site7["losses"]}'
         hit7 = f'{site7["hit_rate"] * 100:.1f}%'
-        site_html = (f'<div class="label" style="margin-top:28px">Every flagged edge · last 7 days · {site7["picks"]:,} picks</div>'
+        site_html = (f'<div class="label" style="margin-top:28px">Every morning edge · last 7 days · {site7["picks"]:,} picks</div>'
                      f'<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-top:12px">'
                      f'{stat("Record", rec7)}{stat("Hit rate", hit7, "#ADE74E")}{stat("Units", u(site7["units"]), sc)}</div>')
     wc = "#ADE74E" if wk["units"] >= 0 else "#FC4F4E"

@@ -91,7 +91,7 @@ def results(day_label: str, potd_row: dict | None, rec: dict, pr: dict, site: di
     head = (f"POTD: {potd_row['player_name']} {potd_row['side'].capitalize()} {fmt_num(potd_row['line'])} "
             f"{potd_row['stat_label']}: {potd_row['result'].upper()} (final {fmt_num(potd_row.get('actual'), 0)})\n"
             if potd_row else "")
-    site_line = (f"All flagged edges: {site['wins']}-{site['losses']} ({site['hit_rate'] * 100:.1f}%, "
+    site_line = (f"Morning edges: {site['wins']}-{site['losses']} ({site['hit_rate'] * 100:.1f}%, "
                  f"{u(site['units'])})\n" if site and site.get("picks") else "")
     season_line = (f"Season: {season['wins']}-{season['losses']} ({season['hit_rate'] * 100:.1f}%, {u(season['units'])})\n"
                    if season and season.get("picks") else "")
@@ -118,7 +118,7 @@ def weekly(week_label: str, days: list[dict], wk: dict, props: dict, site7: dict
     if props["wins"] + props["losses"] + props["pushes"]:
         extras.append(f"Highlighted picks: {wl(props)} ({u(props['units'])})")
     if site7 and site7.get("picks"):
-        extras.append(f"Every flagged edge, last 7 days: {site7['wins']}-{site7['losses']} "
+        extras.append(f"Morning edges, last 7 days: {site7['wins']}-{site7['losses']} "
                       f"({site7['hit_rate'] * 100:.1f}%, {u(site7['units'])})")
     head = f"POTD this week: {wl(wk)} ({u(wk['units'])}) · all-time {wl(alltime)} ({u(alltime['units'])})"
     title = f"Weekly results {week_label}: POTD {wl(wk)} ({u(wk['units'])})"
