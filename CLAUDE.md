@@ -214,7 +214,7 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   (scheduled) and writes to Supabase Postgres. A Lovable dashboard later reads Supabase (read-only).
 - Secrets: `.env` locally (gitignored); GitHub Actions secrets `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`.
 - Model artifacts → Supabase Storage, versioned; keep the last 3 champions for rollback.
-- Supabase free tier = 500 MB: store player-game rows and parsed features, not raw JSON. Raw pulls stay
+- Supabase Pro since 2026-10-29 (8 GB database, 100 GB Storage; was free tier 500 MB): still store player-game rows and parsed features, not raw JSON. Raw pulls stay
   local under `data/raw/` (gitignored), versioned with fetch timestamps.
 - GitHub cron is UTC and can be delayed: schedule with slack, make jobs idempotent, and store every
   projection version with timestamps.
