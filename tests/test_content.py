@@ -267,17 +267,19 @@ def test_pick_schedule_before_first_tip():
     assert clock_key(early["parlay"]) <= clock_key("12:30 PM")
 
 
-def test_sheet_rows_streaks_then_relaxed():
+def test_sheet_rows_last10_then_relaxed():
     from nbaprops.content import xposts
-    rows = [dict(player_key=str(i), clean=True, p_play=0.97, injury_status=None, book_count=4, season_games=4, season_hits=4, edge_ratio=1.5 + i) for i in range(6)]
-    rows += [dict(player_key="0", clean=True, season_games=4, season_hits=4, edge_ratio=9.0),        # same player
-             dict(player_key="x", clean=True, book_count=1, season_games=5, season_hits=5, edge_ratio=9.0),  # 1 book
-             dict(player_key="y", clean=True, season_games=2, season_hits=2, edge_ratio=9.0),        # too few games
-             dict(player_key="z", clean=True, season_games=5, season_hits=4, edge_ratio=9.0)]        # 80%
+    base = dict(p_play=0.97, injury_status=None, book_count=4)
+    rows = [dict(base, player_key=str(i), l10_n=10, l10_hits=9, edge_ratio=1.5 + i) for i in range(5)]
+    rows += [dict(base, player_key="0", l10_n=10, l10_hits=8, edge_ratio=9.0),                 # same player, lower rate
+             dict(base, player_key="p", l10_n=10, l10_hits=10, edge_ratio=1.0),                # 10/10 first
+             dict(base, player_key="x", l10_n=10, l10_hits=10, edge_ratio=9.0, book_count=1),  # 1 book
+             dict(base, player_key="q", l10_n=10, l10_hits=10, edge_ratio=9.0, p_play=0.6),    # may not play
+             dict(base, player_key="y", l10_n=4, l10_hits=4, edge_ratio=9.0),                  # too few games
+             dict(base, player_key="z", l10_n=10, l10_hits=7, edge_ratio=9.0)]                 # 70%
     df = pd.DataFrame(rows)
-    df[["p_play", "book_count"]] = df[["p_play", "book_count"]].fillna({"p_play": 0.97, "book_count": 4})
-    df.loc[df["player_key"] == "x", "book_count"] = 1
-    r, streak = xposts.sheet_rows(df)
-    assert streak and [x["player_key"] for x in r] == ["0", "5", "4", "3", "2", "1"]
-    r, streak = xposts.sheet_rows(df[df.index >= 3])
-    assert not streak and "z" in [x["player_key"] for x in r] and "y" not in [x["player_key"] for x in r]
+    r, strict = xposts.sheet_rows(df)
+    assert strict and [x["player_key"] for x in r] == ["p", "4", "3", "2", "1", "0"]
+    assert next(x for x in r if x["player_key"] == "0")["l10_hits"] == 9                      # best row per player
+    r, strict = xposts.sheet_rows(df[df["player_key"].isin(["p", "1", "z", "y"])])
+    assert not strict and [x["player_key"] for x in r] == ["p", "1", "z"]

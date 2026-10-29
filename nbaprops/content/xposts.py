@@ -25,13 +25,13 @@ CTAS = ["Drop a 🟢 if you're on it", "🟢 if you're tailing, 🔴 if you're f
 TAG_SETS = [["#NBAProps", "#PlayerProps", "#GamblingX"], ["#NBA", "#NBABets", "#PrizePicks"],
             ["#PlayerProps", "#NBAPicks", "#Underdog"], ["#NBAProps", "#GamblingX", "#NBABets"],
             ["#NBAPicks", "#PlayerProps", "#PrizePicks"]]
-SHEET_INTROS = ["Every prop on here has hit in every game this season, and our model projects it again tonight.",
-                "Streaks are cheap. Streaks the model agrees with are not. Tonight's list:",
-                "These have cashed every game this season AND clear the line in our projections.",
-                "Hit in every game so far, and the model still likes them tonight 👇",
-                "Perfect-so-far props that our numbers back up tonight:"]
-SHEET_INTROS_80 = ["Props that have cashed in 80%+ of games this season, and our model projects them again tonight.",
-                   "High hit rates this season, and the model agrees tonight 👇",
+SHEET_INTROS = ["Every prop on here hit in at least 8 of the last 10, and our model projects it again tonight.",
+                "Hot streaks are cheap. Hot streaks the model agrees with are not. Tonight's list:",
+                "8/10 or better lately AND over the line in our projections tonight.",
+                "Cashing in 80%+ of their last 10, and the model still likes them tonight 👇",
+                "Last-10 hit rates of 80%+ that our numbers back up tonight:"]
+SHEET_INTROS_80 = ["Props that cashed in 7+ of the last 10, and our model projects them again tonight.",
+                   "High hit rates lately, and the model agrees tonight 👇",
                    "These keep hitting, and our projections clear the line again tonight:"]
 SHEET_TITLES = ["📋 NBA Model Cheat Sheet", "🧾 Tonight's Model Cheat Sheet", "📋 Model x Streak Sheet",
                 "🏀 NBA Cheat Sheet"]
@@ -117,20 +117,20 @@ def pick_post(c: dict, bullets: str | None, day: dt.date, salt: int, potd: bool 
 
 
 def sheet_rows(cands, n: int = 10, min_rows: int = 5) -> tuple[list[dict], bool]:
-    """Clean candidates that hit in every game this season (>= 3 games) and that the model still projects to clear
-    (a candidate's side is the model's side); one per player, longest streaks first, then edge strength. Fewer than
-    `min_rows` -> also >= 80% hit rates. Returns (rows, streak_only)."""
+    """Props that hit in >= 80% of the player's last 10 games (>= 5 games; last season / playoffs count when this
+    season is short) that the model still projects to clear (a candidate's side is the model's side); one per player,
+    best hit rate first, then games, then edge strength. Fewer than `min_rows` players -> >= 70%.
+    Returns (rows, strict: the 80% bar was used). User 2026-10-29: was "every game this season"."""
     if cands is None or len(cands) == 0:
         return [], True
     # lighter screen than the POTD's `clean` (2026-10-29: a 3-game slate left 2 clean streaks): only real risks out
     ok = ((cands["p_play"].fillna(1) >= 0.85) & cands["injury_status"].isna() & (cands["book_count"].fillna(0) >= 2))
-    x = cands[ok & (cands["season_games"] >= 3)].copy()
-    x["rate"] = x["season_hits"] / x["season_games"]
-    perfect = x[x["rate"] == 1]
-    streak_only = len(perfect.drop_duplicates("player_key")) >= min_rows
-    x = perfect if streak_only else x[x["rate"] >= 0.8]
-    x = x.sort_values(["rate", "season_games", "edge_ratio"], ascending=False).drop_duplicates("player_key")
-    return x.head(n).to_dict("records"), streak_only
+    x = cands[ok & (cands["l10_n"].fillna(0) >= 5)].copy()
+    x["rate"] = x["l10_hits"] / x["l10_n"]
+    strict = x.loc[x["rate"] >= 0.8, "player_key"].nunique() >= min_rows
+    x = x[x["rate"] >= (0.8 if strict else 0.7)]
+    x = x.sort_values(["rate", "l10_n", "edge_ratio"], ascending=False).drop_duplicates("player_key")
+    return x.head(n).to_dict("records"), strict
 
 
 def sheet_post(rows: list[dict], day: dt.date, streak_only: bool = True) -> dict:
@@ -139,7 +139,7 @@ def sheet_post(rows: list[dict], day: dt.date, streak_only: bool = True) -> dict
         book, line, _ = offer_of(r)
         line = line if line is not None else r["line"]
         lines.append(f"{r['player_name']} {'O' if r['side'] == 'over' else 'U'} {fmt_num(line)} {r['stat_label']} "
-                     f"({r['season_hits']}/{r['season_games']})")
+                     f"({r['l10_hits']}/{r['l10_n']} L{r['l10_n']})")
     title = choose(SHEET_TITLES, day, 3)
     intro = choose(SHEET_INTROS if streak_only else SHEET_INTROS_80, day, 5)
     tags = " ".join(choose(TAG_SETS, day, 9))

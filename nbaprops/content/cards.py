@@ -215,8 +215,8 @@ def parlay_card(legs: list[dict], tag: str, ghost: str | None = None) -> str:
 
 
 def sheet_card(rows: list[dict], day_label: str, streak_only: bool) -> str:
-    """Morning cheat sheet: props that hit in every game this season (or most, see xposts.sheet_rows) that the model
-    still projects to clear tonight."""
+    """Morning cheat sheet: props with a high last-10 hit rate (xposts.sheet_rows) that the model still projects to
+    clear tonight."""
     items = []
     for c in rows:
         book = c.get("sb_book") or c.get("best_book")
@@ -228,18 +228,18 @@ def sheet_card(rows: list[dict], day_label: str, streak_only: bool) -> str:
   <div style="flex:1;min-width:0"><div style="font-family:'Barlow Condensed';font-weight:800;font-size:34px;text-transform:uppercase;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{_e(c["player_name"])}</div>
   <div class="muted" style="font-size:18px;margin-top:3px">{_e(c["matchup"])} · {_e(tip_et(c["tip_utc"]))}</div></div>
   <div style="font-family:'Barlow Condensed';font-weight:800;font-size:36px;color:#ADE74E;width:250px;text-align:right">{c["side"].upper()} {fmt_num(line)} {c["stat_label"]}</div>
-  <div class="mono" style="font-size:26px;width:92px;text-align:right">{c["season_hits"]}/{c["season_games"]}</div>
+  <div class="mono" style="font-size:26px;width:92px;text-align:right">{c["l10_hits"]}/{c["l10_n"]}</div>
   <div style="width:120px;text-align:right"><div class="mono lime" style="font-size:24px">{fmt_num(c["projection"])}</div>
   <div class="muted" style="font-size:16px">{_e(BOOK_SHORT.get(book, book or ""))}</div></div>
 </div>""")
-    sub = ("Hit in every game this season, and our model projects it again tonight" if streak_only else
-           "Hit in (almost) every game this season, and our model projects it again tonight")
+    sub = ("Hit in 8+ of the last 10, and our model projects it again tonight" if streak_only else
+           "Hit in 7+ of the last 10, and our model projects it again tonight")
     body = f"""
 {header(day_label)}
 <div style="font-family:'Barlow Condensed';font-weight:800;font-size:92px;line-height:.95;margin-top:34px;text-transform:uppercase">Model <span class="lime">cheat sheet</span></div>
 <div class="muted" style="font-size:24px;margin-top:10px">{sub}</div>
 <div style="display:flex;justify-content:flex-end;gap:0;margin-top:22px;padding:0 20px" class="label">
-  <span style="width:92px;text-align:right">Season</span><span style="width:120px;text-align:right">Proj</span></div>
+  <span style="width:92px;text-align:right">Last 10</span><span style="width:120px;text-align:right">Proj</span></div>
 <div style="display:flex;flex-direction:column;gap:10px;margin-top:8px">{"".join(items)}</div>
 {footer()}"""
     return page(body)
