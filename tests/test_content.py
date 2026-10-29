@@ -82,7 +82,7 @@ def test_build_candidates_and_default_selection():
     assert sel["potd"] == "a|pts|over" and sel["props"] == ["b|pts|over"] and sel["parlay"] == ["b|pts|over"]
     # agent keys that left the board are replaced by rules
     r = reconcile({"potd": "zz|pts|over", "props": ["b|pts|over"], "parlay": []}, c)
-    assert r["potd"] == "a|pts|over" and r["props"] == ["b|pts|over"] and r["parlay"] == ["b|pts|over"]
+    assert r["potd"] == "a|pts|over" and r["props"] == ["b|pts|over"] and "parlay" not in r   # parlay: built by code
 
 
 def test_grade_units_record():
@@ -288,3 +288,64 @@ def test_sheet_rows_last10_then_relaxed():
     assert next(x for x in r if x["player_key"] == "0")["l10_hits"] == 9                      # best row per player
     r, strict = xposts.sheet_rows(df[df["player_key"].isin(["p", "1", "z", "y"])])
     assert not strict and [x["player_key"] for x in r] == ["p", "1", "z"]
+
+
+def alt_frames():
+    now = dt.datetime(2026, 10, 30, 15, tzinfo=dt.timezone.utc)
+    cands, alts = [], []
+    for i, (vals, main, proj) in enumerate([([8, 9, 7, 10, 6, 9, 8, 7, 11, 9], 7.5, 8.6),     # REB: 5+ hit 10/10
+                                            ([7, 6, 8, 5, 9, 6, 7, 8, 6, 7], 5.5, 6.9),
+                                            ([30, 25, 28, 22, 31, 27, 26, 29, 24, 33], 26.5, 29.0),
+                                            ([3, 4, 2, 5, 3, 4, 3, 6, 4, 3], 3.5, 4.4),
+                                            ([9, 8, 10, 7, 9, 11, 8, 9, 10, 9], 8.5, 9.8)]):
+        g = f"g{i % 4}"                                     # players 0 and 4 share a game
+        cands.append({"key": f"p{i}|reb|over", "player_key": f"p{i}", "player_name": f"Player {i}", "team": "NYK",
+                      "opponent": "DET", "matchup": "NYK @ DET", "tip_utc": f"2026-10-30T23:{i}0:00+00:00",
+                      "game_id": g, "market": "reb", "stat_label": "REB", "side": "over", "line": main,
+                      "projection": proj, "projection_version": "morning", "l10_vals": vals, "l10_opps": []})
+        for rung, price in ((main - 2, -500), (main - 3, -900), (main - 1, -220)):
+            for book in ("draftkings", "fanduel"):
+                alts.append({"game_id": g, "book": book, "market": "reb", "kind": "milestone", "player_key": f"p{i}",
+                             "line": rung, "over_price": price + (10 if book == "fanduel" else 0), "under_price": None,
+                             "suspended": False, "fetched_at": "2026-10-30T14:07:00+00:00"})
+    cands.append({**cands[0], "key": "u|reb|under", "player_key": "u", "side": "under"})      # unders never used
+    return pd.DataFrame(cands), pd.DataFrame(alts), now
+
+
+def test_alt_parlay_one_book_distinct_games_in_range():
+    from nbaprops.content import parlay as altp
+    cands, alts, now = alt_frames()
+    p = altp.build(cands, alts, now)
+    assert p and p["book"] in ("draftkings", "fanduel") and len(p["legs"]) in (3, 4)
+    assert altp.MIN_ODDS <= p["odds"] <= altp.MAX_ODDS
+    assert len({x["game_id"] for x in p["legs"]}) == len(p["legs"])                 # no same-game legs
+    for x in p["legs"]:
+        assert x["alt_line"] <= x["main_line"] - 1 and x["alt_line"] <= x["projection"] - 1
+        assert x["hits"] / x["n"] >= 0.8 and altp.LEG_MIN <= x["price"] <= altp.LEG_MAX
+        assert x["rung"] == f"{int(x['alt_line'] + 0.5)}+"
+    d = 1.0
+    for x in p["legs"]:
+        d *= altp.dec(x["price"])
+    assert abs(d - p["decimal"]) < 1e-3 and altp.american(p["decimal"]) == p["odds"]
+    assert altp.signature(p) == altp.signature({**p, "odds": 999})                     # price moves keep identity
+    # stale ladders (> 6 h old) or nothing priced in range -> no parlay
+    assert altp.build(cands, alts, now + dt.timedelta(hours=8)) is None
+    assert altp.build(cands, alts.assign(over_price=-2000), now) is None
+
+
+def test_alt_parlay_record_and_reddit_block():
+    from nbaprops.content import captions as cap, parlay as altp
+    rows = pd.DataFrame([{"pick_date": "2026-10-30", "kind": "parlay", "result": "win"},
+                         {"pick_date": "2026-10-30", "kind": "parlay", "result": "void"},
+                         {"pick_date": "2026-10-31", "kind": "parlay", "result": "win"},
+                         {"pick_date": "2026-10-31", "kind": "parlay", "result": "loss"},
+                         {"pick_date": "2026-11-01", "kind": "parlay", "result": None},        # pending
+                         {"pick_date": "2026-10-28", "kind": "parlay", "result": "loss"}])     # old model overs
+    assert altp.record(rows) == {"wins": 1, "losses": 1}
+    cands, alts, now = alt_frames()
+    p = altp.build(cands, alts, now)
+    body = cap.finalize(cap.parlay(p, {"wins": 1, "losses": 1}, "10/30")["reddit"], "reddit", "parlay")
+    lines = body.splitlines()
+    assert lines[0] == "**NBA Parlay of the Day: 10/30**  " and "**Record:** 1-1  " in lines
+    assert any(ln.startswith("**Leg 1:** Player") for ln in lines)
+    assert "**" not in "\n".join(ln for ln in lines if not ln.startswith("**"))      # bold only in the block

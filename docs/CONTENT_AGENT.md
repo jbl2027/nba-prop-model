@@ -69,7 +69,7 @@ this season contradicts the pick, or when you can't find anything that supports 
 
 - `potd`: 1 key, the play you'd defend publicly (this builds the public record).
 - `props`: 4-5 keys, one per player, mixed games and markets.
-- `parlay`: 3 overs from 3 different games, not the POTD player.
+- No `parlay` keys: the alt-line parlay is built by code (see `alt_parlay` in the shortlist) and you only write it up.
 - `notes`: one plain sentence per key, the real reason (goes on the card image under "Why:").
 
 ## 4. Write the posts (`copy`)
@@ -104,8 +104,15 @@ book), call to action and hashtags. You write ONLY the 2-3 short bullet lines un
 "- ", together <= 150 characters: the reason to like it (the news, the matchup, the price vs other books, the role).
 No headline, no hashtags, no "tail" line, no emoji spam. One bullet set for the POTD (`potd.x`) and one per prop
 (`props.x_thread`, same order as props). Also write one engagement question about tonight's slate (`question.x`,
-<= 200 characters, a real question people can answer in a reply, e.g. about a big injury or a game). Instagram: a
-short, punchy caption, then hashtags last.
+<= 200 characters, a real question people can answer in a reply, e.g. about a big injury or a game).
+
+**Alt-line parlay** (r/sportsbook Parlay of the Day thread): the shortlist's `alt_parlay` is built by code: 3-4 overs
+we like, each bumped down a ladder rung ("4+ AST" when the main line is 5.5) at one book (`book`, total `odds`), legs
+from different games. Each leg has `rung`, `stat_label`, `main_line`, `projection`, `hits`/`n` (how often he cleared
+that rung in his last n games) and `price`. Write `parlay.reddit`: 120-250 words, why each lower number is
+comfortable (role, minutes, matchup, today's news), honest about the weakest leg. Don't change or re-list the legs,
+odds, record or book: the post opens with a bold info block built for you. No bold in your text. If `alt_parlay` is
+null, skip it (no parlay today).
 
 Rules for all of it:
 - Only today's confirmed news. Never invent a quote, an injury, a stat or a trend; if you couldn't confirm it, leave it
@@ -116,14 +123,14 @@ Rules for all of it:
 - Our projection and recent form are fine to cite; don't explain the model's internals.
 - Vary wording and structure day to day; no stock phrases ("smash", "lock", "hammer", "free money", "max bet", "100%").
 - Plain text: no ** bold (except the props pick lines), no headers, no 21+ / "not betting advice" line, no links in Reddit posts. Don't write records.
-- Limits: X bullets <= 150 characters per pick, question <= 200; Instagram <= ~150 words with hashtags last.
+- Limits: X bullets <= 150 characters per pick, question <= 200; parlay write-up <= 250 words.
 
 ```json
 "copy": {
   "potd":     {"reddit": "250-400 words", "x": "- bullet\n- bullet (<= 150 chars)"},
   "props":    {"reddit": "slate line + one paragraph per pick",
                "x_thread": ["- bullet\n- bullet, one entry per prop, same order as props"]},
-  "parlay":   {"instagram": "caption + hashtags"},
+  "parlay":   {"reddit": "120-250 words on the alt parlay's legs (no info block)"},
   "question": {"x": "one question about tonight's slate"}
 }
 ```
@@ -137,7 +144,7 @@ only, so a partial `copy` is fine. The POTD Reddit title always stays the struct
 curl -s "$U/rest/v1/rpc/content_agent_submit" -H "apikey: $K" \
   -H "Authorization: Bearer $K" -H "Content-Type: application/json" \
   -d @- <<EOF
-{"p_token":"$T","p_date":"$D","p_selection":{"potd":"...","props":["..."],"parlay":["..."],"notes":{"...":"..."},"copy":{...}}}
+{"p_token":"$T","p_date":"$D","p_selection":{"potd":"...","props":["..."],"notes":{"...":"..."},"copy":{...}}}
 EOF
 ```
 

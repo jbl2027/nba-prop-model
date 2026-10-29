@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
+import re
 import os
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -189,6 +190,54 @@ def parse_odds(js: dict, game: dict, fetched_at: dt.datetime, is_closing: bool, 
     return list(rows.values()), unmapped
 
 
+ALT_KEY = KEY + ["kind"]
+_RUNG = re.compile(r"^\s*(\d+)\+")
+
+
+def parse_alt_odds(js: dict, game: dict, fetched_at: dt.datetime, is_closing: bool, xw: dict,
+                   names: dict) -> list[dict]:
+    """Alt-line rows (prop_alt_lines, sql/025): sportsbook milestones ("10+ Assists" -> kind milestone, line 9.5,
+    over_price only) and alternate over/under lines (Novig; PrizePicks goblin/demon in `variant`). Same request as
+    the main lines; players mapped the same way (unmapped ones are already logged by parse_odds)."""
+    rows = {}
+    for b in js.get("bookmakers") or []:
+        if b.get("key") not in BOOKS:
+            continue
+        for m in b.get("markets") or []:
+            kind = m.get("line_type")
+            if m.get("key") not in MARKETS or kind not in ("milestone", "alternate") or m.get("period"):
+                continue
+            groups: dict[tuple, list[dict]] = {}
+            for o in m.get("outcomes") or []:
+                if not o.get("player_id") or o.get("price") is None:
+                    continue
+                if kind == "milestone":
+                    r = _RUNG.match(o.get("name") or "")
+                    if not r:
+                        continue
+                    point = int(r.group(1)) - 0.5
+                elif o.get("point") is None:
+                    continue
+                else:
+                    point = float(o["point"])
+                groups.setdefault((o["player_id"], point), []).append(o)
+            for (pid, point), outs in groups.items():
+                side = {"over": outs[0]} if kind == "milestone" else {(o.get("name") or "").lower(): o for o in outs}
+                prices = [(side.get(s) or {}).get("price") for s in ("over", "under")]
+                if not all(p is None or abs(float(p)) <= MAX_PRICE * 10 for p in prices):   # placeholders only;
+                    continue                                                              # ladders run long
+                name = outs[0].get("description")
+                key = map_player(pid, name, (game["home"], game["away"]), xw, names)
+                changed = [o.get("last_change_at") for o in outs if o.get("last_change_at")]
+                rows[(b["key"], m["key"], kind, pid, point)] = {
+                    "game_id": game["game_id"], "book": b["key"], "market": MARKETS[m["key"]], "kind": kind,
+                    "variant": outs[0].get("dfs_odds_type"), "propline_player_id": pid, "player_key": key,
+                    "line": point, "over_price": prices[0], "under_price": prices[1], "suspended": m.get("suspended_at") is not None,
+                    "book_changed_at": _ts(max(changed)) if changed else None, "is_closing": is_closing,
+                    "fetched_at": fetched_at.isoformat()}
+    return list(rows.values())
+
+
 MAX_PRICE = 2000          # any book: beyond this a price is a placeholder, not an offer
 EXCHANGES = {"novig": 500}  # exchange "main" lines are sometimes lopsided leftover orders (+733 / -99900, 2026-10-29)
 
@@ -203,7 +252,7 @@ def _clean(v):
     return None if v is None or (isinstance(v, float) and v != v) else v
 
 
-def classify(rows: list[dict], last: pd.DataFrame, closing: bool) -> list[dict]:
+def classify(rows: list[dict], last: pd.DataFrame, closing: bool, key: list[str] = KEY) -> list[dict]:
     """Rows to store, each with change_kind (see sql/005). A key is stored when its set of
     (line, prices, suspended) differs from its last stored set (all its rows, so the stored state stays
     complete); a closing snapshot stores every row. Kinds: opening (no earlier row for the key), line (line
@@ -211,15 +260,15 @@ def classify(rows: list[dict], last: pd.DataFrame, closing: bool) -> list[dict]:
     prev: dict[tuple, dict[float, tuple]] = {}
     if len(last):
         for r in last.to_dict("records"):
-            prev.setdefault(tuple(r[c] for c in KEY), {})[float(r["line"])] = (
+            prev.setdefault(tuple(r[c] for c in key), {})[float(r["line"])] = (
                 _clean(r["over_price"]), _clean(r["under_price"]), bool(r["suspended"]))
     cur: dict[tuple, dict[float, tuple]] = {}
     for r in rows:
-        cur.setdefault(tuple(r[c] for c in KEY), {})[float(r["line"])] = (
+        cur.setdefault(tuple(r[c] for c in key), {})[float(r["line"])] = (
             _clean(r["over_price"]), _clean(r["under_price"]), bool(r["suspended"]))
     out = []
     for r in rows:
-        k = tuple(r[c] for c in KEY)
+        k = tuple(r[c] for c in key)
         p = prev.get(k)
         if not closing and p == cur[k]:
             continue
@@ -267,27 +316,37 @@ def due_anyway(last_mtt: float, mtt: float) -> bool:
 _LAST_VIEW: dict[str, bool] = {}
 
 
-def last_view(store) -> str:
-    """prop_lines_last (sql/017: only each key's latest rows) on Supabase once it exists, else prop_lines."""
+def last_view(store, table: str = "prop_lines") -> str:
+    """<table>_last (sql/017, sql/025: only each key's latest rows) on Supabase once it exists, else the table."""
     if getattr(store, "name", "") != "supabase":
-        return "prop_lines"
-    if "ok" not in _LAST_VIEW:
+        return table
+    if table not in _LAST_VIEW:
         from nbaprops import db
-        _LAST_VIEW["ok"] = db.exists("prop_lines_last")
-    return "prop_lines_last" if _LAST_VIEW["ok"] else "prop_lines"
+        _LAST_VIEW[table] = db.exists(f"{table}_last")
+    return f"{table}_last" if _LAST_VIEW[table] else table
 
 
-def last_stored(store, game_ids: list[str]) -> pd.DataFrame:
+def alt_enabled(store) -> bool:
+    """prop_alt_lines exists (sql/025); locally always."""
+    if getattr(store, "name", "") != "supabase":
+        return True
+    if "alt" not in _LAST_VIEW:
+        from nbaprops import db
+        _LAST_VIEW["alt"] = db.exists("prop_alt_lines")
+    return _LAST_VIEW["alt"]
+
+
+def last_stored(store, game_ids: list[str], table: str = "prop_lines", key: list[str] = KEY) -> pd.DataFrame:
     """Each key's most recent stored rows (all lines of its latest fetched_at) for these games."""
     if not game_ids:
         return pd.DataFrame()
-    d = store.read(last_view(store), ",".join(KEY + STATE + ["fetched_at"]), {"game_id": f"in.({','.join(game_ids)})"})
+    d = store.read(last_view(store, table), ",".join(key + STATE + ["fetched_at"]), {"game_id": f"in.({','.join(game_ids)})"})
     if not len(d):
         return d
     d["line"] = d["line"].astype(float)
     for c in ("over_price", "under_price"):
         d[c] = pd.to_numeric(d[c]).astype("Int64").astype(object).where(d[c].notna(), None)
-    latest = d.groupby(KEY)["fetched_at"].transform("max")
+    latest = d.groupby(key)["fetched_at"].transform("max")
     return d[d["fetched_at"] == latest]
 
 
@@ -350,6 +409,8 @@ def run(store, now_utc: dt.datetime | None = None, et_date: dt.date | None = Non
 
     xw, e2n = player_maps()
     last = last_stored(store, [g["game_id"] for g in todo])
+    alts_on = alt_enabled(store)
+    last_alt = last_stored(store, [g["game_id"] for g in todo], "prop_alt_lines", ALT_KEY) if alts_on else pd.DataFrame()
 
     def fetch(g):
         fetched = now_utc + (dt.datetime.now(dt.timezone.utc) - started)    # run clock (tests pass now_utc)
@@ -358,7 +419,7 @@ def run(store, now_utc: dt.datetime | None = None, et_date: dt.date | None = Non
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         results = list(pool.map(fetch, todo))
-    inserts, unmapped, snaps, unchanged = [], set(), [], 0
+    inserts, unmapped, snaps, unchanged, alt_inserts = [], set(), [], 0, []
     names: dict = {}
     for g, fetched, status, js in results:
         mtt = (g["tip_utc"] - pd.Timestamp(fetched)).total_seconds() / 60
@@ -370,6 +431,11 @@ def run(store, now_utc: dt.datetime | None = None, et_date: dt.date | None = Non
             names.update({(t, ""): "" for t in (g["home"], g["away"])})
             rows, um = parse()
         keep = classify(rows, last[last["game_id"] == g["game_id"]] if len(last) else last, closing)
+        if alts_on and status == 200:
+            # change-only even in the closing window (ladders are ~4x the main lines); rows there carry is_closing
+            alt = parse_alt_odds(js or {}, g, fetched, closing, xw, names)
+            alt_inserts += classify(alt, last_alt[last_alt["game_id"] == g["game_id"]] if len(last_alt) else last_alt,
+                                    False, ALT_KEY)
         inserts += keep
         unchanged += len(rows) - len(keep)
         unmapped |= um
@@ -407,6 +473,9 @@ def run(store, now_utc: dt.datetime | None = None, et_date: dt.date | None = Non
     if len(pl) and not has_column(store, "prop_lines", "change_kind"):
         pl = pl.drop(columns="change_kind")          # before sql/005: rows stay unclassified (never pruned)
     store.insert("prop_lines", pl)
+    if alt_inserts:
+        store.insert("prop_alt_lines", pd.DataFrame(alt_inserts))
+    summary["detail"] = "; ".join(x for x in [summary["detail"], f"alt rows {len(alt_inserts)}" if alts_on else None] if x) or None
     store.upsert("prop_snapshots", pd.DataFrame(snaps))
     store.upsert("prop_api_usage", pd.DataFrame([usage]))
     store.upsert("prop_runs", pd.DataFrame([summary]))

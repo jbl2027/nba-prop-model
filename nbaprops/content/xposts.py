@@ -163,6 +163,14 @@ def question_post(n_games: int, news: str | None, day: dt.date) -> str:
     return q.format(n=n_games, news=news or "")
 
 
+def parlay_recap(legs: list[dict], day: dt.date) -> str:
+    """'Cashed' post for an alt parlay whose legs all hit (void legs left out)."""
+    stat = lambda m: STAT_FULL.get(m, m)
+    lines = "\n".join(f"✅ {x['player_name']} {int(round(float(x['line']) + 0.5))}+ {stat(x['market'])} "
+                      f"({fmt_num(float(x['actual']), 0)})" for x in legs if x.get("result") == "win")
+    return f"{choose(RECAP_OPENERS, day, 17)}\n\n{bold('Alt line parlay')}\n{lines}\n\n{choose(RECAP_TAILS, day, 19)}"
+
+
 def recap_post(row: dict, day: dt.date, salt: int) -> str:
     play = (f"{row['player_name']} {row['side'].capitalize()} {fmt_num(float(row['line']))} "
             f"{STAT_FULL.get(row['market'], row['market'])}")

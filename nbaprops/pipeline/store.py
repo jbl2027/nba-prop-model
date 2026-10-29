@@ -21,13 +21,14 @@ KEYS = {
     "projections": "run_id,game_id,player_key", "grades": "run_id,game_id,player_key",
     "baseline_preds": "game_id,player_key,method",
     "prop_lines": "game_id,book,market,propline_player_id,line,fetched_at", "prop_events": "game_id",
+    "prop_alt_lines": "game_id,book,market,propline_player_id,kind,line,fetched_at",
     "prop_players": "propline_player_id",
     "prop_api_usage": "usage_date", "prop_runs": "run_id", "prop_snapshots": "run_id,game_id",
     "prop_prunes": "week,started_utc",
 }
 # tables written only by the pipeline: a LocalStore never reads these from the fallback
 PIPELINE_TABLES = {"pipeline_runs", "rosters", "injury_reports", "espn_bios", "projections", "grades",
-                   "baseline_preds", "prop_lines", "prop_players", "prop_events", "prop_api_usage", "prop_runs", "prop_snapshots",
+                   "baseline_preds", "prop_lines", "prop_alt_lines", "prop_players", "prop_events", "prop_api_usage", "prop_runs", "prop_snapshots",
                    "prop_prunes"}
 
 

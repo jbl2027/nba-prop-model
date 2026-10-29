@@ -31,6 +31,7 @@ def why(c: dict, note: str | None) -> str:
 STAT_FULL = {"pts": "Points", "reb": "Rebounds", "ast": "Assists", "fg3m": "3-Pointers Made", "pra": "Pts + Reb + Ast",
              "pr": "Pts + Reb", "pa": "Pts + Ast", "ra": "Reb + Ast"}
 HEADER_KEYS = ("NBA Pick of the Day", "Record:", "Sport:", "Game:", "Pick:", "Odds:")
+PARLAY_KEYS = ("NBA Parlay of the Day", "Record:", "Sport:", "Book:", "Odds:", "Leg ")
 
 
 def potd_header(c: dict, record: dict, day_label: str) -> str:
@@ -96,12 +97,34 @@ def props(cs: list[dict], notes: dict, day_label: str, rec_line: str | None = No
                          f"{c['l10_hits']}/{c['l10_n']} {c['side']}" for c in cs]}
 
 
-def parlay(cs: list[dict], day_label: str) -> dict:
-    legs = "\n".join(f"✅ {c['player_name']} O {fmt_num(c['best_line'])} {c['stat_label']} (proj {fmt_num(c['projection'])})"
-                     for c in cs)
-    return {"instagram": f"Tonight's model overs, {day_label} 🏀\n\n{legs}\n\nEvery projection above the line, "
-                         f"{len(cs)} different games. Full slate free, link in bio.\n\nFor entertainment. {RG}\n\n{TAGS}",
-            "x": f"{len(cs)} model overs for tonight 🏀\n\n{legs}\n\n{RG}"}
+def leg_text(x: dict) -> str:
+    return f"{x['player_name']} {x['rung']} {STAT_FULL.get(x['market'], x['stat_label'])} ({fmt_price(x['price'])})"
+
+
+def parlay_header(p: dict, record: dict, day_label: str) -> str:
+    """Bold info block that opens the Reddit Parlay of the Day post (built from the recorded legs, never the agent);
+    two-space line ends = Reddit line breaks. Record only, no units."""
+    rows = [f"**NBA Parlay of the Day: {day_label}**",
+            f"**Record:** {record['wins']}-{record['losses']}",
+            "**Sport:** NBA",
+            f"**Book:** {BOOK.get(p['book'], p['book'])}",
+            f"**Odds:** {fmt_price(p['odds'])} ({len(p['legs'])} legs)"]
+    rows += [f"**Leg {i}:** {leg_text(x)}, {x['matchup']}" for i, x in enumerate(p["legs"], 1)]
+    return "  \n".join(rows)
+
+
+def parlay(p: dict, record: dict, day_label: str) -> dict:
+    """Template Reddit + X text for the alt-line parlay (the agent's copy.parlay replaces the Reddit write-up)."""
+    why = "\n\n".join(
+        f"{x['player_name']} {x['rung']} {STAT_FULL.get(x['market'], x['stat_label'])}: the main line is "
+        f"{fmt_num(x['main_line'])} and we project {fmt_num(x['projection'])}. He's cleared {x['rung']} in "
+        f"{x['hits']} of his last {x['n']}." for x in p["legs"])
+    reddit = (f"{parlay_header(p, record, day_label)}\n\n"
+              f"Overs our model likes tonight, each bumped down to a lower number so every leg has room to spare.\n\n{why}")
+    legs = "\n".join(f"✅ {x['player_name']} {x['rung']} {x['stat_label']}" for x in p["legs"])
+    x = (f"Alt line parlay for tonight 🎯\n\n{legs}\n\n{fmt_price(p['odds'])} at {BOOK.get(p['book'], p['book'])}. "
+         f"Model overs, bumped down to safer numbers.")
+    return {"reddit": reddit, "x": x}
 
 
 def results(day_label: str, potd_row: dict | None, rec: dict, pr: dict, site: dict | None,
@@ -205,11 +228,12 @@ def finalize(text: str | None, platform: str, name: str = "") -> str | None:
     t = re.sub(r"(?i)\s*(for entertainment\.\s*)?21\+\.?(\s*not betting advice\.?)?", "", text)
     t = re.sub(r"(?i)\s*not betting advice\.?", "", t)
     t = scrub_sources(t)
-    if platform == "reddit" and name not in ("props", "potd"):
+    if platform == "reddit" and name not in ("props", "potd", "parlay"):
         t = t.replace("**", "")
-    if platform == "reddit" and name in ("potd", "props"):
-        # bold only the POTD info block (potd) or whole-line pick headers (props); everything else plain
+    if platform == "reddit" and name in ("potd", "props", "parlay"):
+        # bold only the POTD / parlay info block or whole-line pick headers (props); everything else plain
         keep = (lambda ln: ln.lstrip("*").startswith(HEADER_KEYS)) if name == "potd" else \
+               (lambda ln: ln.lstrip("*").startswith(PARLAY_KEYS)) if name == "parlay" else \
                (lambda ln: re.fullmatch(r"\*\*[^*]+\*\*", ln.strip()) is not None)
         t = "\n".join(ln if keep(ln) else ln.replace("**", "") for ln in t.splitlines())
     # keep a trailing two-space hard break (POTD info block); drop other trailing whitespace

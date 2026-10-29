@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 from nbaprops import db
-from nbaprops.content import captions, cards, xposts
+from nbaprops.content import captions, cards, parlay as altp, xposts
 from nbaprops.content.picks import (MARKET_LABEL, build_candidates, default_selection, grade, key_absences, pick_key,
                                     units)
 
@@ -116,6 +116,29 @@ def add_game_context(cands: pd.DataFrame, day: dt.date, out_by_team: dict[str, l
         cands[c] = extra[c]
 
 
+def load_alts(game_ids) -> pd.DataFrame:
+    """Each key's latest alt-line ladder for these games (sql/025 prop_alt_lines_last); empty before 025."""
+    ids = sorted({str(g) for g in game_ids})
+    if not ids or not db.exists("prop_alt_lines_last"):
+        return pd.DataFrame()
+    return db.select("prop_alt_lines_last", "*", {"game_id": f"in.({','.join(ids)})", "kind": "eq.milestone"})
+
+
+def alt_parlay(cands: pd.DataFrame) -> dict | None:
+    try:
+        return altp.build(cands, load_alts(cands["game_id"])) if len(cands) else None
+    except Exception as e:                        # never blocks the shortlist / picks
+        print(f"alt parlay skipped: {e}")
+        return None
+
+
+def parlay_line(ap: dict | None) -> str:
+    if not ap:
+        return "none"
+    legs = ", ".join(f"{x['player_name']} {x['rung']} {x['stat_label']} ({x['price']})" for x in ap["legs"])
+    return f"{ap['odds']:+d} {ap['book']}: {legs}"
+
+
 def out_dir(day: dt.date) -> Path:
     d = ROOT / "data" / "content" / str(day)
     d.mkdir(parents=True, exist_ok=True)
@@ -136,12 +159,20 @@ def cmd_shortlist(day: dt.date, store: str = "local", force: bool = False) -> in
         with pd.option_context("display.width", 250, "display.max_colwidth", 90, "display.max_rows", 80):
             print(c[cols].head(60).to_string())
     print(f"\n{int(c['clean'].sum()) if len(c) else 0} clean of {len(c)}; written {path}")
+    ap = alt_parlay(c)
+    (out_dir(day) / "alt_parlay.json").write_text(json.dumps(ap, indent=1, default=str))
+    print("alt parlay:", parlay_line(ap))
     if store == "supabase":
         version = c["projection_version"].mode().iat[0] if len(c) else None
-        db.upsert("content_shortlists", pd.DataFrame([{"post_date": str(day), "version": version,
-                                                        "candidates": data,
-                                                        "created_at": dt.datetime.now(dt.timezone.utc).isoformat()}]),
-                  "post_date")
+        row = {"post_date": str(day), "version": version, "candidates": data, "alt_parlay": ap,
+               "created_at": dt.datetime.now(dt.timezone.utc).isoformat()}
+        try:
+            db.upsert("content_shortlists", pd.DataFrame([row]), "post_date")
+        except RuntimeError as e:                # sql/025 (alt_parlay column) not applied yet
+            if "alt_parlay" not in str(e):
+                raise
+            row.pop("alt_parlay")
+            db.upsert("content_shortlists", pd.DataFrame([row]), "post_date")
         print("stored shortlist")
     return 0
 
@@ -162,8 +193,7 @@ def reconcile(sel: dict, cands: pd.DataFrame) -> dict:
     out = {"notes": sel.get("notes") or {}}
     out["potd"] = sel.get("potd") if sel.get("potd") in have else rules["potd"]
     out["props"] = [k for k in sel.get("props", []) if k in have] or rules["props"]
-    out["parlay"] = [k for k in sel.get("parlay", []) if k in have] or rules["parlay"]
-    dropped = [k for k in [sel.get("potd"), *sel.get("props", []), *sel.get("parlay", [])] if k and k not in have]
+    dropped = [k for k in [sel.get("potd"), *sel.get("props", [])] if k and k not in have]   # parlay: built by code
     if dropped:
         print(f"agent picks no longer on the board, replaced/dropped: {dropped}; template text used")
     else:
@@ -250,7 +280,7 @@ def cmd_picks(day: dt.date, picks_file: str | None, store: str, force: bool) -> 
     by_key = {r["key"]: r for r in cands.to_dict("records")}
     potd = by_key.get(sel.get("potd")) if sel.get("potd") else None
     props = [by_key[k] for k in sel.get("props", [])]
-    parlay = [by_key[k] for k in sel.get("parlay", [])]
+    ap = alt_parlay(cands)
 
     rec_rows = (db.select("content_picks", "*", {"kind": "eq.potd"}).to_dict("records")
                 if db.exists("content_picks") else [])
@@ -276,17 +306,11 @@ def cmd_picks(day: dt.date, picks_file: str | None, store: str, force: bool) -> 
         cp = captions.props(props, notes, lab, props_line)
         posts += [{"name": "props", "platform": "reddit", "body": cp["reddit"], "image": prop_imgs[0],
                    "post_at": when["question"]}]
-    if parlay:
-        img = "parlay.png"
-        images[img] = cards.render(cards.parlay_card(parlay, "MODEL OVERS", lab), d / img)
-        cp = captions.parlay(parlay, lab)
-        posts += [{"name": "parlay", "platform": "instagram", "body": cp["instagram"], "image": img,
-                   "post_at": when["parlay"]},
-                  {"name": "parlay", "platform": "x", "body": xposts.parlay_post(cp["x"], day), "image": img,
-                   "post_at": when["parlay"]}]
     head = captions.potd_header(potd, potd_rec, lab) if potd else None
     copy = sel.get("copy") or {}
     posts = captions.apply_copy(posts, copy, potd_rec, props_line, head)
+    if ap:
+        posts += parlay_posts(day, ap, copy, images, when["parlay"])
     rec = (f"{potd_rec['wins']}-{potd_rec['losses']}" + (f"-{potd_rec['pushes']}" if potd_rec["pushes"] else "")
            if potd_rec["wins"] + potd_rec["losses"] else None)        # no units (user, 2026-10-28)
     posts += x_pick_posts(day, potd, props, prop_imgs, copy, when, cands["game_id"].nunique(), rec)
@@ -294,7 +318,7 @@ def cmd_picks(day: dt.date, picks_file: str | None, store: str, force: bool) -> 
     if store == "supabase":
         recorded = dt.datetime.now(dt.timezone.utc).isoformat()
         rows = []
-        for kind, cs in (("potd", [potd] if potd else []), ("prop", props), ("parlay", parlay)):
+        for kind, cs in (("potd", [potd] if potd else []), ("prop", props)):
             for c in cs:
                 book = c.get("sb_book") or c.get("best_book")
                 use_sb = bool(c.get("sb_book")) and kind != "parlay"
@@ -306,10 +330,43 @@ def cmd_picks(day: dt.date, picks_file: str | None, store: str, force: bool) -> 
                              "book": book if use_sb else c["best_book"], "projection": c["projection"],
                              "proj_version": c["projection_version"], "note": notes.get(c["key"]),
                              "chosen_by": chosen_by, "recorded_at": recorded})
+        for x in (ap or {}).get("legs", []):      # alt-line legs: graded as over the rung (N+ = over N - 0.5)
+            rows.append({"pick_date": str(day), "kind": "parlay", "player_key": x["player_key"],
+                         "player_name": x["player_name"], "game_id": x["game_id"], "tip_utc": x["tip_utc"],
+                         "market": x["market"], "side": "over", "line": x["alt_line"], "price": x["price"],
+                         "book": ap["book"], "projection": x["projection"], "proj_version": x["projection_version"],
+                         "note": f"alt parlay {ap['odds']:+d}", "chosen_by": "rules", "recorded_at": recorded})
         db.insert_ignore("content_picks", pd.DataFrame(rows), "pick_date,kind,player_key,market")
     store_posts(day, "picks", posts, images, store)
-    print(f"{chosen_by} picks: POTD {potd['key'] if potd else None}; {len(props)} props; {len(parlay)} overs")
+    print(f"{chosen_by} picks: POTD {potd['key'] if potd else None}; {len(props)} props; alt parlay {parlay_line(ap)}")
     return 0
+
+
+def parlay_posts(day: dt.date, ap: dict, copy: dict, images: dict, post_at: str) -> list[dict]:
+    """Reddit (r/sportsbook Parlay of the Day thread: bold info block + write-up) and X posts for the alt parlay. The
+    agent's copy.parlay.reddit is used only if the legs are the ones it saw in the shortlist (prices may move)."""
+    img = "parlay.png"
+    images[img] = cards.render(cards.alt_parlay_card(ap, label(day)), out_dir(day) / img)
+    rows = (db.select("content_picks", "pick_date,kind,result", {"kind": "eq.parlay"})
+            if db.exists("content_picks") else pd.DataFrame())
+    rec = altp.record(rows)
+    cp = captions.parlay(ap, rec, label(day))
+    reddit, seen = cp["reddit"], None
+    try:
+        s = db.select("content_shortlists", "alt_parlay", {"post_date": f"eq.{day}"})
+        seen = s.iat[0, 0] if len(s) else None
+        seen = json.loads(seen) if isinstance(seen, str) else seen
+    except Exception:                             # noqa: BLE001 - before sql/025
+        seen = None
+    text = agent_text((copy.get("parlay") or {}).get("reddit"), "reddit")
+    agent = bool(text) and altp.signature(seen if isinstance(seen, dict) else None) == altp.signature(ap)
+    if agent:
+        body = [ln for ln in text.strip().splitlines() if not ln.lstrip("*").startswith(captions.PARLAY_KEYS)]
+        reddit = captions.parlay_header(ap, rec, label(day)) + "\n\n" + "\n".join(body).strip()
+    return [{"name": "parlay", "platform": "reddit", "body": reddit, "image": img, "post_at": post_at,
+             **({"written_by": "agent"} if agent else {})},
+            {"name": "parlay", "platform": "x", "body": xposts.parlay_post(cp["x"], day), "image": img,
+             "post_at": post_at}]
 
 
 def card_name(c: dict) -> str:
@@ -463,6 +520,11 @@ def recap_posts(allp: pd.DataFrame, day: dt.date) -> list[dict]:
         path = f"{day}/picks-{'potd.png' if r['kind'] == 'potd' else card_name(r)}"
         out.append({"name": f"cashed_{i + 1}", "platform": "x", "body": xposts.recap_post(r, today_et(), i),
                     "image_path": path if path in stored else None, "post_at": at_least(dt.time(9, 30), 20 * i)})
+    legs = allp[(allp["pick_date"] == str(day)) & (allp["kind"] == "parlay")]
+    if len(legs) and dt.date.fromisoformat(str(day)[:10]) >= altp.PARLAY_START and altp.result(legs) == "win":
+        path = f"{day}/picks-parlay.png"
+        out.append({"name": "cashed_parlay", "platform": "x", "body": xposts.parlay_recap(legs.to_dict("records"), today_et()),
+                    "image_path": path if path in stored else None, "post_at": at_least(dt.time(9, 30), 20 * len(out))})
     return out
 
 

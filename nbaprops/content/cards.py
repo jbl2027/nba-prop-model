@@ -214,6 +214,33 @@ def parlay_card(legs: list[dict], tag: str, ghost: str | None = None) -> str:
     return page(body)
 
 
+def alt_parlay_card(p: dict, day_label: str) -> str:
+    """Alt-line parlay (nbaprops/content/parlay.py): each leg's lower rung vs the main line, its last-10 hit rate at
+    that rung, the leg price; total odds at the one book."""
+    rows = []
+    for x in p["legs"]:
+        rows.append(f"""
+<div class="panel" style="padding:18px 24px;display:flex;align-items:center;gap:20px">
+  {team_badge(x["team"], 76)}
+  <div style="flex:1;min-width:0"><div style="font-family:'Barlow Condensed';font-weight:800;font-size:42px;text-transform:uppercase;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{_e(x["player_name"])}</div>
+  <div class="muted" style="font-size:20px;margin-top:6px">{_e(x["matchup"])} · {_e(tip_et(x["tip_utc"]))}</div>
+  <div class="muted" style="font-size:20px;margin-top:4px">Main line <span style="text-decoration:line-through">{fmt_num(x["main_line"])}</span> · proj {fmt_num(x["projection"])} · <span class="lime">{x["hits"]}/{x["n"]} at {x["rung"]}</span> last {x["n"]}</div></div>
+  <div style="text-align:right"><div style="font-family:'Barlow Condensed';font-weight:800;font-size:52px;color:#ADE74E;line-height:1">{x["rung"]} {_e(x["stat_label"])}</div>
+  <div class="mono" style="font-size:24px;margin-top:6px">{fmt_price(x["price"])}</div></div>
+</div>""")
+    body = f"""
+{header(day_label)}
+<div style="font-family:'Barlow Condensed';font-weight:800;font-size:92px;line-height:.95;margin-top:36px;text-transform:uppercase">Alt line <span class="lime">parlay</span></div>
+<div class="muted" style="font-size:25px;margin-top:12px">{len(p["legs"])} overs we like, each bumped down to a safer number</div>
+<div style="display:flex;flex-direction:column;gap:14px;margin-top:30px">{"".join(rows)}</div>
+<div style="margin-top:22px;display:flex;align-items:center;justify-content:space-between;background:#ADE74E;color:#090E12;border-radius:18px;padding:18px 28px">
+  <div style="font-family:'Barlow Condensed';font-weight:800;font-size:54px;line-height:1">{len(p["legs"])}-LEG PARLAY</div>
+  <div style="text-align:right;font-weight:700;font-size:24px;line-height:1.2">{_e(BOOK.get(p["book"], p["book"]))}<br><span class="mono" style="font-size:40px">{fmt_price(p["odds"])}</span></div>
+</div>
+{footer()}"""
+    return page(body)
+
+
 def sheet_card(rows: list[dict], day_label: str, streak_only: bool) -> str:
     """Morning cheat sheet: props with a high last-10 hit rate (xposts.sheet_rows) that the model still projects to
     clear tonight."""

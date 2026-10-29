@@ -151,7 +151,7 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   by `scripts.check_anon`). Per-player calls, so no view scans every player.
 
 ## Marketing content (`scripts/content.py`, `nbaprops/content/`, `.github/workflows/content.yml`, `sql/021`)
-- Daily posts for Reddit / X / Instagram: POTD card, one card per highlighted prop, a model-overs card, a results card
+- Daily posts for Reddit / X / Instagram: POTD card, one card per highlighted prop, an alt-line parlay card, a results card
   (1080x1350 PNG, headless Chrome) and captions per platform. Read-only on model data; writes only `content_*` tables
   and the private Storage bucket `content` (admins read; images and posts deleted after 30 days, picks kept).
 - Flow (ET), dispatched by `ops.content_tick` (pg_cron every 15 min, Vault PAT): results 08:15 (grades content picks,
@@ -169,6 +169,12 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   `captions.finalize` runs on every stored post: no 21+ / "not betting advice" text, no ** bold on Reddit (user, 2026-10-26;
   the card images keep the 21+ footer). The daily props Reddit post always opens with "Season record: W-L. Last night: W-L, <mood>." (no units or ROI;
   user 2026-10-29), replacing any record line the agent wrote.
+- Alt-line parlay (`nbaprops/content/parlay.py`, replaced the model-overs card 2026-10-30): 3-4 over candidates, each
+  bumped down a sportsbook milestone rung (>= 1 below the main line and our projection, cleared in >= 80% of his last 10,
+  leg -150 to -600), ONE book (DK / FD / BetMGM / Fanatics), different games, total -115 to +150; built at shortlist time
+  (`content_shortlists.alt_parlay`, sql/025, shown to the agent) and rebuilt at picks; the agent's `copy.parlay.reddit`
+  is used only if the legs match. Reddit (Parlay of the Day thread, bold info block like the POTD) + X. Legs recorded as
+  kind `parlay` (over the rung); record counts from 2026-10-30 (parlay = loss if any leg loses). "Cashed" recap on a win.
 - Mondays the results task also builds the weekly recap (Mon-Sun POTD tiles, week + all-time POTD record, all flagged
   edges last 7 days); `--weekly` forces it.
 - X reboot (2026-10-28, `nbaprops/content/xposts.py`, `sql/023`): every post has a suggested ET time (`post_at`).
@@ -203,6 +209,9 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   every line (`is_closing`; `prop_closing_lines` = last one, `prop_closing_gap` = how close to tip). Players:
   PropLine `nba:<id>` -> crosswalk; else live ESPN roster name match -> `e:<espn id>`; else player_key null
   (`prop_players` + `prop_runs.unmapped`).
+- Alt lines (`prop_alt_lines`, sql/025, from 2026-10-30): sportsbook milestones ("10+ Assists" stored as over 9.5) and
+  alternate over/under lines (Novig; PrizePicks goblin/demon in `variant`), same request, change-only even at closing
+  (`is_closing` marks rows fetched then), not pruned, not read by dashboard views. Used by the alt parlay; later M8.
 - `change_kind` per row (sql/005): opening | line | suspension | price | unchanged. Weekly prune (lines.yml
   `prune` job, Mondays 12:17 UTC): for ISO weeks whose games are all > 90 days old (14 before Supabase Pro, 2026-10-29), price-only ticks
   (`change_kind = price`, not closing) -> zstd Parquet `archive/prop_lines_archive/<week>.parquet` in Supabase
