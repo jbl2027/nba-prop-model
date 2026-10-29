@@ -197,7 +197,8 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   slots (hourly since sql/024, 2026-10-28, to save Actions minutes; was :07/:37) and 8-13 min before each tip (ESPN scoreboard via pg_net), 7 AM - 11 PM ET (10 AM before 2026-10-24). GitHub cron skipped most runs on
   2026-10-19/20. lines.yml cron is a safety net only: 3 runs a day (15/19/23 UTC, Oct-Jun). Games come from ESPN (free); PropLine NBA events carry no ESPN id, so they are matched
   on NBA team ids + tip within 3 h (`prop_events`; events list at most every 2 h, only if a game is unmapped).
-- Stored: main lines only (Underdog: payout_multiplier 1.0 on every side); a (game, book, market, player) row
+- Stored: main lines only (Underdog: payout_multiplier 1.0 on every side; `lines.real_main`: no side beyond +/-2000 for any
+  book, +/-500 for Novig, whose "main" can be a lopsided leftover order like +733/-99900, found 2026-10-29); a (game, book, market, player) row
   only when line/prices/suspension changed since its last stored row; a game's final-30-min snapshot stores
   every line (`is_closing`; `prop_closing_lines` = last one, `prop_closing_gap` = how close to tip). Players:
   PropLine `nba:<id>` -> crosswalk; else live ESPN roster name match -> `e:<espn id>`; else player_key null

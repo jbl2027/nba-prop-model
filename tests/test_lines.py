@@ -31,7 +31,9 @@ def odds(over=-110, line=26.5, ud_mult=1.0):
             {"key": "player_assists", "line_type": "main", "outcomes": [
                 outcome("Over", 5.5, -112, mult=ud_mult), outcome("Under", 5.5, -112, mult=ud_mult)]}]},
         {"key": "novig", "markets": [{"key": "player_assists", "line_type": "main", "outcomes": [   # never moves
-            outcome("Over", 5.5, -112), outcome("Under", 5.5, -112)]}]},
+            outcome("Over", 5.5, -112), outcome("Under", 5.5, -112)]},
+            {"key": "player_points", "line_type": "main", "outcomes": [        # lopsided leftover order: dropped
+                outcome("Over", 24.5, 733), outcome("Under", 24.5, -99900)]}]},
         {"key": "bovada", "markets": [{"key": "player_points", "line_type": "main", "outcomes": pts()}]}]}
 
 
@@ -219,3 +221,9 @@ def test_refresh_dashboard_reports_and_never_raises(monkeypatch):
         raise requests.HTTPError(response=r)
     monkeypatch.setattr(db, "rpc", boom)
     assert "failed (HTTPError 500)" in lines.refresh_dashboard(dt.date(2026, 10, 21))
+
+
+def test_real_main_drops_placeholders_and_lopsided_exchange_lines():
+    assert lines.real_main("novig", [-112, -108]) and lines.real_main("novig", [None, -150])
+    assert not lines.real_main("novig", [733, -99900]) and not lines.real_main("novig", [239, -809])
+    assert lines.real_main("draftkings", [-800, 500]) and not lines.real_main("fanduel", [-99900, 2500])

@@ -172,6 +172,8 @@ def parse_odds(js: dict, game: dict, fetched_at: dt.datetime, is_closing: bool, 
                 if b["key"] == "underdog" and any(o.get("payout_multiplier") not in (None, 1.0) for o in outs):
                     continue
                 side = {(o.get("name") or "").lower(): o for o in outs}
+                if not real_main(b["key"], [(side.get(s) or {}).get("price") for s in ("over", "under")]):
+                    continue
                 name = outs[0].get("description")
                 key = map_player(pid, name, (game["home"], game["away"]), xw, names)
                 if key is None:
@@ -185,6 +187,16 @@ def parse_odds(js: dict, game: dict, fetched_at: dt.datetime, is_closing: bool, 
                     "suspended_at": _ts(m.get("suspended_at")), "book_changed_at": _ts(max(changed)) if changed else None,
                     "is_closing": is_closing, "fetched_at": fetched_at.isoformat()}
     return list(rows.values()), unmapped
+
+
+MAX_PRICE = 2000          # any book: beyond this a price is a placeholder, not an offer
+EXCHANGES = {"novig": 500}  # exchange "main" lines are sometimes lopsided leftover orders (+733 / -99900, 2026-10-29)
+
+
+def real_main(book: str, prices: list) -> bool:
+    """False for a row that isn't a real main line: a placeholder price, or an exchange's lopsided side."""
+    cap = EXCHANGES.get(book, MAX_PRICE)
+    return all(p is None or abs(float(p)) <= cap for p in prices)
 
 
 def _clean(v):
