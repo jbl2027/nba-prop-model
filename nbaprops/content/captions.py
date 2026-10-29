@@ -65,19 +65,21 @@ def potd(c: dict, record: dict, day_label: str, note: str | None) -> dict:
             "reddit": reddit, "x": x}
 
 
-def props_record_line(overall: dict, last: dict | None) -> str | None:
-    """Opening line of the daily props post: overall record, then how the last slate went."""
+RECORD_OPENERS = ("Season record:", "Overall record:")
+
+
+def props_record_line(overall: dict, last: dict | None, last_label: str = "Last night") -> str | None:
+    """Opening line of the daily props post: season record, then how the last slate went. Record only, no units or
+    ROI (user, 2026-10-29)."""
     n = overall["wins"] + overall["losses"] + overall["pushes"]
     if not n:
         return None
     wl = lambda r: f"{r['wins']}-{r['losses']}" + (f"-{r['pushes']}" if r["pushes"] else "")
-    u = overall["units"]
-    line = f"Overall record: {wl(overall)} ({'+' if u >= 0 else ''}{u:.1f}u)."
+    line = f"Season record: {wl(overall)}."
     if last and last["wins"] + last["losses"] + last["pushes"]:
         w, l = last["wins"], last["losses"]
-        mood = ("Clean sweep yesterday" if l == 0 and w >= 2 else "Solid day yesterday" if w > l
-                else "Split yesterday" if w == l else "Rough one yesterday")
-        line += f" {mood}, went {wl(last)}."
+        mood = ("clean sweep" if l == 0 and w >= 2 else "solid day" if w > l else "a split" if w == l else "rough one")
+        line += f" {last_label}: {wl(last)}, {mood}."
     return line
 
 
@@ -242,8 +244,10 @@ def apply_copy(posts: list[dict], copy: dict | None, potd_record: dict | None = 
             text = f"{potd_head}\n\n{text.strip()}"
         elif name == "potd" and platform == "reddit" and rec_line and "Record:" not in text:
             text = f"{rec_line}\n\n{text.strip()}"
-        if name == "props" and platform == "reddit" and props_line and "record" not in text.lower():
-            text = f"{props_line}\n\n{text.strip()}"
+        if name == "props" and platform == "reddit" and props_line:
+            # always our record line first (2026-10-29: "records" in the write-up used to suppress it)
+            body = [ln for ln in text.strip().splitlines() if not ln.lstrip("*").startswith(RECORD_OPENERS)]
+            text = f"{props_line}\n\n" + "\n".join(body).strip()
         text = scrub_sources(text)
         why = check_copy(text, platform)
         if why:

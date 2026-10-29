@@ -355,15 +355,17 @@ def x_pick_posts(day: dt.date, potd: dict | None, props: list[dict], prop_imgs: 
 
 
 def props_record_line(day: dt.date) -> str | None:
-    """'Overall record: 12-8 (+3.1u). Solid day yesterday, went 3-1.' for the daily props post (graded props
-    before `day`)."""
+    """'Season record: 12-8. Last night: 3-1, solid day.' for the daily props post (graded props before `day`)."""
     if not db.exists("content_picks"):
         return None
     rows = db.select("content_picks", "*", {"kind": "eq.prop", "result": "not.is.null", "pick_date": f"lt.{day}"})
     if rows.empty:
         return None
-    last = rows[rows["pick_date"] == rows["pick_date"].max()]
-    return captions.props_record_line(record(rows.to_dict("records")), record(last.to_dict("records")))
+    last_date = rows["pick_date"].max()
+    last = rows[rows["pick_date"] == last_date]
+    d = dt.date.fromisoformat(str(last_date)[:10])
+    lab = "Last night" if d == day - dt.timedelta(days=1) else f"Last slate ({label(d)})"
+    return captions.props_record_line(record(rows.to_dict("records")), record(last.to_dict("records")), lab)
 
 
 def grade_open(store: str, through: dt.date) -> None:

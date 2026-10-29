@@ -167,7 +167,8 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   `offers`, today's news). `captions.apply_copy` uses it only if it passes `check_copy` (X <= 280, no links on Reddit,
   no "lock" / "guarantee" style words) and adds the POTD and props record lines; anything else keeps the template.
   `captions.finalize` runs on every stored post: no 21+ / "not betting advice" text, no ** bold on Reddit (user, 2026-10-26;
-  the card images keep the 21+ footer). The daily props Reddit post opens with "Overall record: W-L (u). <how yesterday went>".
+  the card images keep the 21+ footer). The daily props Reddit post always opens with "Season record: W-L. Last night: W-L, <mood>." (no units or ROI;
+  user 2026-10-29), replacing any record line the agent wrote.
 - Mondays the results task also builds the weekly recap (Mon-Sun POTD tiles, week + all-time POTD record, all flagged
   edges last 7 days); `--weekly` forces it.
 - X reboot (2026-10-28, `nbaprops/content/xposts.py`, `sql/023`): every post has a suggested ET time (`post_at`).
