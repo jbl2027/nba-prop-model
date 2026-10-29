@@ -269,12 +269,15 @@ def test_pick_schedule_before_first_tip():
 
 def test_sheet_rows_streaks_then_relaxed():
     from nbaprops.content import xposts
-    rows = [dict(player_key=str(i), clean=True, season_games=4, season_hits=4, edge_ratio=1.5 + i) for i in range(6)]
+    rows = [dict(player_key=str(i), clean=True, p_play=0.97, injury_status=None, book_count=4, season_games=4, season_hits=4, edge_ratio=1.5 + i) for i in range(6)]
     rows += [dict(player_key="0", clean=True, season_games=4, season_hits=4, edge_ratio=9.0),        # same player
-             dict(player_key="x", clean=False, season_games=5, season_hits=5, edge_ratio=9.0),       # red flag
+             dict(player_key="x", clean=True, book_count=1, season_games=5, season_hits=5, edge_ratio=9.0),  # 1 book
              dict(player_key="y", clean=True, season_games=2, season_hits=2, edge_ratio=9.0),        # too few games
              dict(player_key="z", clean=True, season_games=5, season_hits=4, edge_ratio=9.0)]        # 80%
-    r, streak = xposts.sheet_rows(pd.DataFrame(rows))
+    df = pd.DataFrame(rows)
+    df[["p_play", "book_count"]] = df[["p_play", "book_count"]].fillna({"p_play": 0.97, "book_count": 4})
+    df.loc[df["player_key"] == "x", "book_count"] = 1
+    r, streak = xposts.sheet_rows(df)
     assert streak and [x["player_key"] for x in r] == ["0", "5", "4", "3", "2", "1"]
-    r, streak = xposts.sheet_rows(pd.DataFrame(rows[3:]))
+    r, streak = xposts.sheet_rows(df[df.index >= 3])
     assert not streak and "z" in [x["player_key"] for x in r] and "y" not in [x["player_key"] for x in r]

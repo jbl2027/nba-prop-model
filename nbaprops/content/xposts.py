@@ -122,7 +122,9 @@ def sheet_rows(cands, n: int = 10, min_rows: int = 5) -> tuple[list[dict], bool]
     `min_rows` -> also >= 80% hit rates. Returns (rows, streak_only)."""
     if cands is None or len(cands) == 0:
         return [], True
-    x = cands[cands["clean"] & (cands["season_games"] >= 3)].copy()
+    # lighter screen than the POTD's `clean` (2026-10-29: a 3-game slate left 2 clean streaks): only real risks out
+    ok = ((cands["p_play"].fillna(1) >= 0.85) & cands["injury_status"].isna() & (cands["book_count"].fillna(0) >= 2))
+    x = cands[ok & (cands["season_games"] >= 3)].copy()
     x["rate"] = x["season_hits"] / x["season_games"]
     perfect = x[x["rate"] == 1]
     streak_only = len(perfect.drop_duplicates("player_key")) >= min_rows
