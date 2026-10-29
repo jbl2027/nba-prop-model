@@ -188,7 +188,8 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
 - Collection only (no edges, not used by the model). Separate workflow: never touches daily.yml or its tables.
 - PropLine API (`X-API-Key` header, key `PROPLINE_API_KEY`; never print it). Free tier 1,000 requests/UTC day,
   every request counts (events list too). Our hard cap: 700 per UTC day in `prop_api_usage` (PropLine's own
-  `x-daily-used` header is respected as well). One request per open game per run (8 markets x 6 books).
+  `x-daily-used` header is respected as well). One request per open game per run (8 markets x 7 books: DraftKings, FanDuel, BetMGM, Pinnacle, Fanatics,
+  Novig, PrizePicks; Fanatics + Novig added and Underdog dropped 2026-10-29, user; extra books cost no quota, only DB space).
 - Dispatched by Supabase (`sql/011_lines_scheduler.sql`, docs/LINES_SCHEDULER.md): pg_cron every 5 min runs
   `ops.lines_tick()`, which calls GitHub's workflow-dispatch API via pg_net (PAT in Vault `github_lines_pat`) at the :07
   slots (hourly since sql/024, 2026-10-28, to save Actions minutes; was :07/:37) and 8-13 min before each tip (ESPN scoreboard via pg_net), 7 AM - 11 PM ET (10 AM before 2026-10-24). GitHub cron skipped most runs on

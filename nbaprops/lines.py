@@ -36,7 +36,8 @@ SPORT = "basketball_nba"
 MARKETS = {"player_points": "pts", "player_rebounds": "reb", "player_assists": "ast", "player_threes": "fg3m",
            "player_points_rebounds_assists": "pra", "player_points_rebounds": "pr", "player_points_assists": "pa",
            "player_rebounds_assists": "ra"}
-BOOKS = ["draftkings", "fanduel", "betmgm", "pinnacle", "prizepicks", "underdog"]
+# fanatics + novig (exchange) added, underdog dropped 2026-10-29 (user); older underdog rows stay in prop_lines
+BOOKS = ["draftkings", "fanduel", "betmgm", "pinnacle", "fanatics", "novig", "prizepicks"]
 DAILY_CAP = 700
 CLOSING_MIN = 30.0           # snapshots in a game's final 30 min store every line (is_closing)
 WINDOW_START = dt.time(7, 0)   # early projections from ~3-6 AM ET (scripts/daily.py); sql/011 matches

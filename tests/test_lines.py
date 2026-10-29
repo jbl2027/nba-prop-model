@@ -30,6 +30,8 @@ def odds(over=-110, line=26.5, ud_mult=1.0):
                 outcome("Over", 8.5, 107, mult=1.07), outcome("Under", 8.5, -132, mult=0.89)]},
             {"key": "player_assists", "line_type": "main", "outcomes": [
                 outcome("Over", 5.5, -112, mult=ud_mult), outcome("Under", 5.5, -112, mult=ud_mult)]}]},
+        {"key": "novig", "markets": [{"key": "player_assists", "line_type": "main", "outcomes": [   # never moves
+            outcome("Over", 5.5, -112), outcome("Under", 5.5, -112)]}]},
         {"key": "bovada", "markets": [{"key": "player_points", "line_type": "main", "outcomes": pts()}]}]}
 
 
@@ -65,11 +67,17 @@ def at(h, m=0):
     return dt.datetime(2026, 10, 20, h, m, tzinfo=UTC)
 
 
-def test_parse_keeps_main_lines_of_our_books_and_underdog_at_1x():
+def test_parse_keeps_main_lines_of_our_books(monkeypatch):
     rows, unmapped = lines.parse_odds(odds(), {"game_id": "g1", "home": "NYK", "away": "PHI"}, at(15), False,
                                       {"nba:1628369": "1628369"}, {})
     got = {(r["book"], r["market"]): r for r in rows}
-    assert set(got) == {("draftkings", "pts"), ("underdog", "ast")}         # no milestone/q1/blocks/bovada/UD 1.07x
+    assert set(got) == {("draftkings", "pts"), ("novig", "ast")}         # no milestone/q1/blocks/bovada/underdog
+    # underdog (dropped 2026-10-29) keeps its 1.0x-payout guard if it's ever added back
+    monkeypatch.setattr(lines, "BOOKS", [*lines.BOOKS, "underdog"])
+    rows, _ = lines.parse_odds(odds(), {"game_id": "g1", "home": "NYK", "away": "PHI"}, at(15), False,
+                               {"nba:1628369": "1628369"}, {})
+    assert ("underdog", "ast") in {(r["book"], r["market"]) for r in rows}
+    assert ("underdog", "reb") not in {(r["book"], r["market"]) for r in rows}     # UD 1.07x
     assert got[("draftkings", "pts")]["over_price"] == -110 and got[("draftkings", "pts")]["under_price"] == -110
     assert got[("draftkings", "pts")]["player_key"] == "1628369" and not unmapped
 
