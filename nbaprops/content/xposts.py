@@ -125,6 +125,7 @@ def sheet_rows(cands, n: int = 10, min_rows: int = 5) -> tuple[list[dict], bool]
         return [], True
     # lighter screen than the POTD's `clean` (2026-10-29: a 3-game slate left 2 clean streaks): only real risks out
     ok = ((cands["p_play"].fillna(1) >= 0.85) & cands["injury_status"].isna() & (cands["book_count"].fillna(0) >= 2))
+    ok &= cands["line"] > 0.5                    # 0.5 lines hit almost by default (user, 2026-10-29)
     x = cands[ok & (cands["l10_n"].fillna(0) >= 5)].copy()
     x["rate"] = x["l10_hits"] / x["l10_n"]
     strict = x.loc[x["rate"] >= 0.8, "player_key"].nunique() >= min_rows

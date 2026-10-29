@@ -269,13 +269,14 @@ def test_pick_schedule_before_first_tip():
 
 def test_sheet_rows_last10_then_relaxed():
     from nbaprops.content import xposts
-    base = dict(p_play=0.97, injury_status=None, book_count=4)
+    base = dict(p_play=0.97, injury_status=None, book_count=4, line=5.5)
     rows = [dict(base, player_key=str(i), l10_n=10, l10_hits=9, edge_ratio=1.5 + i) for i in range(5)]
     rows += [dict(base, player_key="0", l10_n=10, l10_hits=8, edge_ratio=9.0),                 # same player, lower rate
              dict(base, player_key="p", l10_n=10, l10_hits=10, edge_ratio=1.0),                # 10/10 first
              dict(base, player_key="x", l10_n=10, l10_hits=10, edge_ratio=9.0, book_count=1),  # 1 book
              dict(base, player_key="q", l10_n=10, l10_hits=10, edge_ratio=9.0, p_play=0.6),    # may not play
              dict(base, player_key="y", l10_n=4, l10_hits=4, edge_ratio=9.0),                  # too few games
+             dict(base, player_key="h", l10_n=10, l10_hits=10, edge_ratio=9.0, line=0.5),      # 0.5 line
              dict(base, player_key="z", l10_n=10, l10_hits=7, edge_ratio=9.0)]                 # 70%
     df = pd.DataFrame(rows)
     r, strict = xposts.sheet_rows(df)
