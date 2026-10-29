@@ -135,20 +135,12 @@ def sheet_rows(cands, n: int = 10, min_rows: int = 5) -> tuple[list[dict], bool]
 
 
 def sheet_post(rows: list[dict], day: dt.date, streak_only: bool = True) -> dict:
-    lines = []
-    for r in rows:
-        book, line, _ = offer_of(r)
-        line = line if line is not None else r["line"]
-        lines.append(f"{r['player_name']} {'O' if r['side'] == 'over' else 'U'} {fmt_num(line)} {r['stat_label']} "
-                     f"({r['l10_hits']}/{r['l10_n']} L{r['l10_n']})")
+    """X caption for the cheat sheet card (the picks are on the image)."""
     title = choose(SHEET_TITLES, day, 3)
     intro = choose(SHEET_INTROS if streak_only else SHEET_INTROS_80, day, 5)
     tags = " ".join(choose(TAG_SETS, day, 9))
     x = f"{title}\n\n{intro}\n\n🔖 Bookmark for tonight\n\n{tags}"
-    ig = (f"{title}\n\n{intro}\n\n" + "\n".join(f"✅ {ln}" for ln in lines) +
-          "\n\nSave this for tonight. Full board free, link in bio.\n\n#NBA #NBAProps #PlayerProps #PrizePicks "
-          "#Underdog #NBABets")
-    return {"x": x, "instagram": ig}
+    return {"x": x}
 
 
 def parlay_post(text: str, day: dt.date) -> str:

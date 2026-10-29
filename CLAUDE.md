@@ -151,7 +151,8 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   by `scripts.check_anon`). Per-player calls, so no view scans every player.
 
 ## Marketing content (`scripts/content.py`, `nbaprops/content/`, `.github/workflows/content.yml`, `sql/021`)
-- Daily posts for Reddit / X / Instagram: POTD card, one card per highlighted prop, an alt-line parlay card, a results card
+- Daily posts for Reddit / X (no Instagram since 2026-10-30, user): POTD card, one card per highlighted prop, an alt-line
+  parlay card, the morning cheat sheet, a weekly recap on Mondays (no daily results card since 2026-10-30), "cashed" recaps
   (1080x1350 PNG, headless Chrome) and captions per platform. Read-only on model data; writes only `content_*` tables
   and the private Storage bucket `content` (admins read; images and posts deleted after 30 days, picks kept).
 - Flow (ET), dispatched by `ops.content_tick` (pg_cron every 15 min, Vault PAT): results 08:15 (grades content picks,
@@ -175,6 +176,10 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   (`content_shortlists.alt_parlay`, sql/025, shown to the agent) and rebuilt at picks; the agent's `copy.parlay.reddit`
   is used only if the legs match. Reddit (Parlay of the Day thread, bold info block like the POTD) + X. Legs recorded as
   kind `parlay` (over the rung); record counts from 2026-10-30 (parlay = loss if any leg loses). "Cashed" recap on a win.
+- Results task (08:15, `ops.content_tick`, sql/026: one dispatch a day + one retry if it stored nothing): grading,
+  cheat sheet, cashed X recaps of the slate's winners, Mondays the weekly recap (Reddit + X).
+- Content page "posted" checkboxes: `content_posts.posted_at`, set by `content_mark_posted` (admins, sql/026);
+  `store_posts` carries it over when a slot is rebuilt.
 - Mondays the results task also builds the weekly recap (Mon-Sun POTD tiles, week + all-time POTD record, all flagged
   edges last 7 days); `--weekly` forces it.
 - X reboot (2026-10-28, `nbaprops/content/xposts.py`, `sql/023`): every post has a suggested ET time (`post_at`).
