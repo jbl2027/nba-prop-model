@@ -3,7 +3,7 @@
 -- if asked about the ops objects (ops is private); the public tables below enable RLS themselves.
 --
 -- Morning flow (ET), dispatched by pg_cron (GitHub cron is often hours late):
---   08:15  results    grade yesterday's content picks, results card + captions, delete content older than 3 days
+--   08:15  results    grade yesterday's content picks, results card + captions, delete content older than 30 days (3 before 2026-10-29)
 --   10:30  shortlist  flagged props with red flags (injury, minutes, teammate out, thin market, form) -> content_shortlists
 --   10:40  agent      the Claude morning agent reads the shortlist (content_agent_shortlist), researches the news and
 --                     submits a selection (content_agent_submit). Token in Vault `content_agent_token`; it never gets

@@ -416,7 +416,7 @@ def refresh_dashboard(et_date: dt.date) -> str:
 
 
 # ------------------------------------------------------------------ weekly prune (archive first)
-KEEP_DAYS = 14
+KEEP_DAYS = 90                          # was 14 until Supabase Pro (2026-10-29)
 BUCKET = "archive"
 ARCHIVE_DIR = "prop_lines_archive"
 PK = KEY + ["line", "fetched_at"]

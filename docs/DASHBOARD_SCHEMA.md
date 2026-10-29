@@ -246,7 +246,7 @@ How to read them:
   right now.
 - **Closing line:** the line in the game's last snapshot inside 30 minutes of tip. A line missing from that
   snapshot was pulled.
-- **Price history:** price-only changes older than 14 days are moved to the archive each week; line moves, opening
+- **Price history:** price-only changes older than 90 days are moved to the archive each week; line moves, opening
   lines and closing lines are kept. For edges more than 2 weeks old, `flag_price` can be the earlier stored price of
   the same line, and `n_price_moves` counts only what is still stored.
 

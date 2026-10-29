@@ -33,7 +33,7 @@ from nbaprops.content.picks import (MARKET_LABEL, build_candidates, default_sele
 ET = ZoneInfo("America/New_York")
 ROOT = Path(__file__).resolve().parents[1]
 BUCKET = "content"
-KEEP_DAYS = 3
+KEEP_DAYS = 30                          # was 3 until Supabase Pro (2026-10-29)
 LATEST_SHORTLIST_ET = dt.time(10, 50)  # after this, shortlist from whatever version is in (morning not required)
 AGENT_DEADLINE_ET = dt.time(11, 55)    # picks wait for the agent (runs 10:40 and 11:40 ET) until then, then use rules
 SHORTLIST_COLS = ["key", "player_key", "player_name", "team", "matchup", "tip_utc", "market", "stat_label", "side",

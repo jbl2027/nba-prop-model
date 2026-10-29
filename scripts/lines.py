@@ -2,7 +2,7 @@
 
     python -m scripts.lines                          # cron: exits at once outside game-day windows
     python -m scripts.lines --store local            # test run: writes data/lines/*.parquet only
-    python -m scripts.lines --prune                  # weekly: archive + delete price-only ticks > 14 days
+    python -m scripts.lines --prune                  # weekly: archive + delete price-only ticks > 90 days
 
 Needs PROPLINE_API_KEY (and SUPABASE_URL / SUPABASE_SERVICE_KEY for --store supabase). The key is
 never printed. A Markdown summary goes to $GITHUB_STEP_SUMMARY.
@@ -44,7 +44,7 @@ def summary_md(r: dict) -> str:
 def prune_md(logs: list[dict]) -> str:
     out = ["## Prop lines · weekly prune", ""]
     if not logs:
-        return "\n".join(out + ["_No week older than 14 days has price-only ticks left to prune._"]) + "\n"
+        return "\n".join(out + ["_No week older than 90 days has price-only ticks left to prune._"]) + "\n"
     out += ["| week | games | archived | in file | deleted | status | file |", "|---|---|---|---|---|---|---|"]
     for l in logs:
         out.append(f"| {l['week']} | {l['games']} | {l['rows_archived']} | {l['rows_in_file']} | {l['rows_deleted']} "

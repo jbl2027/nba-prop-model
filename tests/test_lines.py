@@ -180,8 +180,9 @@ def test_prune_archives_verifies_then_deletes_only_price_ticks(env):
     kinds = pl["change_kind"].value_counts().to_dict()
     assert kinds == {"opening": 2, "price": 3, "line": 1, "unchanged": 1}    # 1 price row is a closing row: kept
     bucket = lines.LocalBucket(store.root)
-    assert lines.prune(store, bucket, now_utc=dt.datetime(2026, 11, 2, 12, tzinfo=UTC)) == []   # week not old enough
-    logs = lines.prune(store, bucket, now_utc=dt.datetime(2026, 11, 9, 12, tzinfo=UTC))
+    assert lines.prune(store, bucket, now_utc=dt.datetime(2026, 11, 9, 12, tzinfo=UTC)) == []   # default: 90 days
+    assert lines.prune(store, bucket, now_utc=dt.datetime(2026, 11, 2, 12, tzinfo=UTC), keep_days=14) == []
+    logs = lines.prune(store, bucket, now_utc=dt.datetime(2026, 11, 9, 12, tzinfo=UTC), keep_days=14)
     assert len(logs) == 1 and logs[0]["status"] == "ok" and logs[0]["week"] == "2026-W43"
     assert logs[0]["rows_archived"] == logs[0]["rows_in_file"] == logs[0]["rows_deleted"] == 2
     left = pd.read_parquet(store.root / "prop_lines.parquet")

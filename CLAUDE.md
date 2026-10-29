@@ -153,7 +153,7 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
 ## Marketing content (`scripts/content.py`, `nbaprops/content/`, `.github/workflows/content.yml`, `sql/021`)
 - Daily posts for Reddit / X / Instagram: POTD card, one card per highlighted prop, a model-overs card, a results card
   (1080x1350 PNG, headless Chrome) and captions per platform. Read-only on model data; writes only `content_*` tables
-  and the private Storage bucket `content` (admins read; images and posts deleted after 3 days, picks kept).
+  and the private Storage bucket `content` (admins read; images and posts deleted after 30 days, picks kept).
 - Flow (ET), dispatched by `ops.content_tick` (pg_cron every 15 min, Vault PAT): results 08:15 (grades content picks,
   + cleanup), shortlist 10:30 (needs the morning run until 10:50), morning agent (routine at 10:40 / 11:40 / 12:40 ET) reads it via
   `content_agent_shortlist` and submits via `content_agent_submit` (Vault token `content_agent_token`, never the service
@@ -203,7 +203,7 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   PropLine `nba:<id>` -> crosswalk; else live ESPN roster name match -> `e:<espn id>`; else player_key null
   (`prop_players` + `prop_runs.unmapped`).
 - `change_kind` per row (sql/005): opening | line | suspension | price | unchanged. Weekly prune (lines.yml
-  `prune` job, Mondays 12:17 UTC): for ISO weeks whose games are all > 14 days old, price-only ticks
+  `prune` job, Mondays 12:17 UTC): for ISO weeks whose games are all > 90 days old (14 before Supabase Pro, 2026-10-29), price-only ticks
   (`change_kind = price`, not closing) -> zstd Parquet `archive/prop_lines_archive/<week>.parquet` in Supabase
   Storage (merged with an existing file), re-downloaded and verified, THEN deleted; logged in `prop_prunes`.
   Never deletes opening rows, line moves, suspension flips, closing rows or unclassified (null) rows.
