@@ -201,21 +201,22 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
 - Collection only (no edges, not used by the model). Separate workflow: never touches daily.yml or its tables.
 - PropLine API (`X-API-Key` header, key `PROPLINE_API_KEY`; never print it). Free tier 1,000 requests/UTC day,
   every request counts (events list too). Our hard cap: 700 per UTC day in `prop_api_usage` (PropLine's own
-  `x-daily-used` header is respected as well). One request per open game per run (8 markets x 7 books: DraftKings, FanDuel, BetMGM, Pinnacle, Fanatics,
-  Novig, PrizePicks; Fanatics + Novig added and Underdog dropped 2026-10-29, user; extra books cost no quota, only DB space).
+  `x-daily-used` header is respected as well). One request per open game per run (8 markets x 6 books: DraftKings, FanDuel, BetMGM, Pinnacle, Fanatics,
+  PrizePicks; Fanatics added and Underdog dropped 2026-10-29; Novig tried 10-29/30, dropped and its rows deleted (user:
+  jumpy exchange prices); extra books cost no quota, only DB space).
 - Dispatched by Supabase (`sql/011_lines_scheduler.sql`, docs/LINES_SCHEDULER.md): pg_cron every 5 min runs
   `ops.lines_tick()`, which calls GitHub's workflow-dispatch API via pg_net (PAT in Vault `github_lines_pat`) at the :07
   slots (hourly since sql/024, 2026-10-28, to save Actions minutes; was :07/:37) and 8-13 min before each tip (ESPN scoreboard via pg_net), 7 AM - 11 PM ET (10 AM before 2026-10-24). GitHub cron skipped most runs on
   2026-10-19/20. lines.yml cron is a safety net only: 3 runs a day (15/19/23 UTC, Oct-Jun). Games come from ESPN (free); PropLine NBA events carry no ESPN id, so they are matched
   on NBA team ids + tip within 3 h (`prop_events`; events list at most every 2 h, only if a game is unmapped).
 - Stored: main lines only (Underdog: payout_multiplier 1.0 on every side; `lines.real_main`: no side beyond +/-2000 for any
-  book, +/-500 for Novig, whose "main" can be a lopsided leftover order like +733/-99900, found 2026-10-29); a (game, book, market, player) row
+  book); a (game, book, market, player) row
   only when line/prices/suspension changed since its last stored row; a game's final-30-min snapshot stores
   every line (`is_closing`; `prop_closing_lines` = last one, `prop_closing_gap` = how close to tip). Players:
   PropLine `nba:<id>` -> crosswalk; else live ESPN roster name match -> `e:<espn id>`; else player_key null
   (`prop_players` + `prop_runs.unmapped`).
 - Alt lines (`prop_alt_lines`, sql/025, from 2026-10-30): sportsbook milestones ("10+ Assists" stored as over 9.5) and
-  alternate over/under lines (Novig; PrizePicks goblin/demon in `variant`), same request, change-only even at closing
+  alternate over/under lines (PrizePicks goblin/demon in `variant`), same request, change-only even at closing
   (`is_closing` marks rows fetched then), not pruned, not read by dashboard views. Used by the alt parlay; later M8.
 - `change_kind` per row (sql/005): opening | line | suspension | price | unchanged. Weekly prune (lines.yml
   `prune` job, Mondays 12:17 UTC): for ISO weeks whose games are all > 90 days old (14 before Supabase Pro, 2026-10-29), price-only ticks

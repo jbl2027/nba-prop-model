@@ -30,7 +30,7 @@ def odds(over=-110, line=26.5, ud_mult=1.0):
                 outcome("Over", 8.5, 107, mult=1.07), outcome("Under", 8.5, -132, mult=0.89)]},
             {"key": "player_assists", "line_type": "main", "outcomes": [
                 outcome("Over", 5.5, -112, mult=ud_mult), outcome("Under", 5.5, -112, mult=ud_mult)]}]},
-        {"key": "novig", "markets": [{"key": "player_assists", "line_type": "main", "outcomes": [   # never moves
+        {"key": "fanatics", "markets": [{"key": "player_assists", "line_type": "main", "outcomes": [   # never moves
             outcome("Over", 5.5, -112), outcome("Under", 5.5, -112)]},
             {"key": "player_points", "line_type": "main", "outcomes": [        # lopsided leftover order: dropped
                 outcome("Over", 24.5, 733), outcome("Under", 24.5, -99900)]}]},
@@ -73,7 +73,7 @@ def test_parse_keeps_main_lines_of_our_books(monkeypatch):
     rows, unmapped = lines.parse_odds(odds(), {"game_id": "g1", "home": "NYK", "away": "PHI"}, at(15), False,
                                       {"nba:1628369": "1628369"}, {})
     got = {(r["book"], r["market"]): r for r in rows}
-    assert set(got) == {("draftkings", "pts"), ("novig", "ast")}         # no milestone/q1/blocks/bovada/underdog
+    assert set(got) == {("draftkings", "pts"), ("fanatics", "ast")}   # no milestone/q1/blocks/bovada/underdog, no -99900
     # underdog (dropped 2026-10-29) keeps its 1.0x-payout guard if it's ever added back
     monkeypatch.setattr(lines, "BOOKS", [*lines.BOOKS, "underdog"])
     rows, _ = lines.parse_odds(odds(), {"game_id": "g1", "home": "NYK", "away": "PHI"}, at(15), False,
@@ -223,7 +223,6 @@ def test_refresh_dashboard_reports_and_never_raises(monkeypatch):
     assert "failed (HTTPError 500)" in lines.refresh_dashboard(dt.date(2026, 10, 21))
 
 
-def test_real_main_drops_placeholders_and_lopsided_exchange_lines():
-    assert lines.real_main("novig", [-112, -108]) and lines.real_main("novig", [None, -150])
-    assert not lines.real_main("novig", [733, -99900]) and not lines.real_main("novig", [239, -809])
+def test_real_main_drops_placeholders():
+    assert lines.real_main("draftkings", [-112, -108]) and lines.real_main("draftkings", [None, -150])
     assert lines.real_main("draftkings", [-800, 500]) and not lines.real_main("fanduel", [-99900, 2500])

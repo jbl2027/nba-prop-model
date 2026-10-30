@@ -1,5 +1,5 @@
 -- Alt lines (2026-10-30, Supabase Pro): sportsbook milestones ("10+ Assists" = over 9.5) and alternate over/under lines
--- (Novig; PrizePicks goblin/demon), from the same PropLine request as the main lines (no extra quota). Collection
+-- (PrizePicks goblin/demon; Novig 10-29/30 only, deleted), from the same PropLine request as the main lines (no extra quota). Collection
 -- only, change-only like prop_lines (nbaprops/lines.py parse_alt_odds). Used by the alt-line parlay content
 -- (nbaprops/content/parlay.py); later, M8 calibration. Not read by any dashboard view.
 -- Also: the content shortlist carries the proposed alt parlay for the morning agent. Run once; re-runnable.

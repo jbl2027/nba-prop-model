@@ -37,8 +37,9 @@ SPORT = "basketball_nba"
 MARKETS = {"player_points": "pts", "player_rebounds": "reb", "player_assists": "ast", "player_threes": "fg3m",
            "player_points_rebounds_assists": "pra", "player_points_rebounds": "pr", "player_points_assists": "pa",
            "player_rebounds_assists": "ra"}
-# fanatics + novig (exchange) added, underdog dropped 2026-10-29 (user); older underdog rows stay in prop_lines
-BOOKS = ["draftkings", "fanduel", "betmgm", "pinnacle", "fanatics", "novig", "prizepicks"]
+# fanatics added and underdog dropped 2026-10-29; novig (exchange) collected 10-29/30 only, then dropped and its rows
+# deleted (user: odd, jumpy prices). Older underdog rows stay in prop_lines.
+BOOKS = ["draftkings", "fanduel", "betmgm", "pinnacle", "fanatics", "prizepicks"]
 DAILY_CAP = 700
 CLOSING_MIN = 30.0           # snapshots in a game's final 30 min store every line (is_closing)
 WINDOW_START = dt.time(7, 0)   # early projections from ~3-6 AM ET (scripts/daily.py); sql/011 matches
@@ -197,7 +198,7 @@ _RUNG = re.compile(r"^\s*(\d+)\+")
 def parse_alt_odds(js: dict, game: dict, fetched_at: dt.datetime, is_closing: bool, xw: dict,
                    names: dict) -> list[dict]:
     """Alt-line rows (prop_alt_lines, sql/025): sportsbook milestones ("10+ Assists" -> kind milestone, line 9.5,
-    over_price only) and alternate over/under lines (Novig; PrizePicks goblin/demon in `variant`). Same request as
+    over_price only) and alternate over/under lines (PrizePicks goblin/demon in `variant`). Same request as
     the main lines; players mapped the same way (unmapped ones are already logged by parse_odds)."""
     rows = {}
     for b in js.get("bookmakers") or []:
@@ -239,7 +240,7 @@ def parse_alt_odds(js: dict, game: dict, fetched_at: dt.datetime, is_closing: bo
 
 
 MAX_PRICE = 2000          # any book: beyond this a price is a placeholder, not an offer
-EXCHANGES = {"novig": 500}  # exchange "main" lines are sometimes lopsided leftover orders (+733 / -99900, 2026-10-29)
+EXCHANGES: dict[str, int] = {}  # per-book tighter cap (novig had 500: lopsided leftover orders like +733 / -99900)
 
 
 def real_main(book: str, prices: list) -> bool:
