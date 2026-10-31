@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import re
 
+from . import slop
 from .cards import BOOK, fmt_num, fmt_price, tip_et
 
 RG = ""          # no 21+ line in post text (user, 2026-10-26); the cards keep it in their footer
@@ -69,18 +70,28 @@ def potd(c: dict, record: dict, day_label: str, note: str | None) -> dict:
 RECORD_OPENERS = ("Season record:", "Overall record:")
 
 
-def props_record_line(overall: dict, last: dict | None, last_label: str = "Last night") -> str | None:
-    """Opening line of the daily props post: season record, then how the last slate went. Record only, no units or
-    ROI (user, 2026-10-29)."""
+def props_record_line(overall: dict, last: dict | None, last_label: str = "Last night", salt: int = 0) -> str | None:
+    """Opening line of the daily props post: season record, then how the last slate went, in plain sentences (no
+    "2-2, a split" style labels: a reader flagged those as AI-isms, 2026-10-31). Record only, no units or ROI. `salt`
+    (the date) rotates the wording."""
     n = overall["wins"] + overall["losses"] + overall["pushes"]
     if not n:
         return None
     wl = lambda r: f"{r['wins']}-{r['losses']}" + (f"-{r['pushes']}" if r["pushes"] else "")
     line = f"Season record: {wl(overall)}."
     if last and last["wins"] + last["losses"] + last["pushes"]:
-        w, l = last["wins"], last["losses"]
-        mood = ("clean sweep" if l == 0 and w >= 2 else "solid day" if w > l else "a split" if w == l else "rough one")
-        line += f" {last_label}: {wl(last)}, {mood}."
+        w, l, r = last["wins"], last["losses"], wl(last)
+        when = "last night" if last_label == "Last night" else last_label.replace("Last slate (", "on ").rstrip(")")
+        yday = "yesterday" if when == "last night" else when
+        if l == 0 and w >= 2:
+            opts = [f"Swept {when}, {w} for {w}.", f"Went {r} {when}."]
+        elif w > l:
+            opts = [f"Solid day {yday}, went {r}.", f"Went {r} {when}.", f"Good night {yday} at {r}."]
+        elif w == l:
+            opts = [f"Went {r} {when}.", f"Broke even {when} at {r}."]
+        else:
+            opts = [f"Rough one {yday}, went {r}.", f"Went {r} {when}. Not our night."]
+        line += " " + opts[salt % len(opts)]
     return line
 
 
@@ -88,8 +99,8 @@ def props(cs: list[dict], notes: dict, day_label: str, rec_line: str | None = No
     lines = [f"**{pick_line(c)}**\n\n{why(c, notes.get(c['key']))}" for c in cs]      # bold play, then the why
     body = "\n\n".join(lines)
     reddit = ((f"{rec_line}\n\n" if rec_line else "")
-              + f"Model props for {day_label}. Projection vs line, minutes and recent form checked; "
-              f"anything with injury or role-change risk left out.\n\n{body}\n\n{RG}")
+              + f"Props for {day_label}. I left out anything with an injury or minutes question hanging over it."
+              f"\n\n{body}\n\n{RG}")
     x_lines = "\n".join(f"• {pick_line(c)}" for c in cs)
     return {"reddit": reddit,
             "x": f"Model props {day_label} 📊\n\n{x_lines}\n\nEvery pick graded publicly. {RG}",
@@ -116,14 +127,14 @@ def parlay_header(p: dict, record: dict, day_label: str) -> str:
 def parlay(p: dict, record: dict, day_label: str) -> dict:
     """Template Reddit + X text for the alt-line parlay (the agent's copy.parlay replaces the Reddit write-up)."""
     why = "\n\n".join(
-        f"{x['player_name']} {x['rung']} {STAT_FULL.get(x['market'], x['stat_label'])}: the main line is "
-        f"{fmt_num(x['main_line'])} and we project {fmt_num(x['projection'])}. He's cleared {x['rung']} in "
+        f"{x['player_name']} {x['rung']} {STAT_FULL.get(x['market'], x['stat_label']).lower()}. Main line is "
+        f"{fmt_num(x['main_line'])}, we have him at {fmt_num(x['projection'])}, and he's hit {x['rung']} in "
         f"{x['hits']} of his last {x['n']}." for x in p["legs"])
     reddit = (f"{parlay_header(p, record, day_label)}\n\n"
-              f"Overs our model likes tonight, each bumped down to a lower number so every leg has room to spare.\n\n{why}")
+              f"Took overs the model likes and dropped each one to a lower number.\n\n{why}")
     legs = "\n".join(f"✅ {x['player_name']} {x['rung']} {x['stat_label']}" for x in p["legs"])
     x = (f"Alt line parlay for tonight 🎯\n\n{legs}\n\n{fmt_price(p['odds'])} at {BOOK.get(p['book'], p['book'])}. "
-         f"Model overs, bumped down to safer numbers.")
+         f"Overs the model likes, taken at lower numbers.")
     return {"reddit": reddit, "x": x}
 
 
@@ -227,7 +238,7 @@ def finalize(text: str | None, platform: str, name: str = "") -> str | None:
         return None
     t = re.sub(r"(?i)\s*(for entertainment\.\s*)?21\+\.?(\s*not betting advice\.?)?", "", text)
     t = re.sub(r"(?i)\s*not betting advice\.?", "", t)
-    t = scrub_sources(t)
+    t = slop.fix(scrub_sources(t))            # no em dashes (an AI tell, 2026-10-31)
     if platform == "reddit" and name not in ("props", "potd", "parlay"):
         t = t.replace("**", "")
     if platform == "reddit" and name in ("potd", "props", "parlay"):
@@ -273,6 +284,8 @@ def apply_copy(posts: list[dict], copy: dict | None, potd_record: dict | None = 
             body = [ln for ln in text.strip().splitlines() if not ln.lstrip("*").startswith(RECORD_OPENERS)]
             text = f"{props_line}\n\n" + "\n".join(body).strip()
         text = scrub_sources(text)
+        for m, w in slop.hits(text):
+            print(f"AI-ism in agent copy {name}/{platform}: \"{m}\" ({w})")
         why = check_copy(text, platform)
         if why:
             print(f"agent copy for {name}/{platform} not used: {why}")

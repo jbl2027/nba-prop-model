@@ -430,7 +430,8 @@ def props_record_line(day: dt.date) -> str | None:
     last = rows[rows["pick_date"] == last_date]
     d = dt.date.fromisoformat(str(last_date)[:10])
     lab = "Last night" if d == day - dt.timedelta(days=1) else f"Last slate ({label(d)})"
-    return captions.props_record_line(record(rows.to_dict("records")), record(last.to_dict("records")), lab)
+    return captions.props_record_line(record(rows.to_dict("records")), record(last.to_dict("records")), lab,
+                                      day.toordinal())
 
 
 def grade_open(store: str, through: dt.date) -> None:

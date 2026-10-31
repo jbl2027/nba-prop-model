@@ -25,19 +25,19 @@ CTAS = ["Drop a 🟢 if you're on it", "🟢 if you're tailing, 🔴 if you're f
 TAG_SETS = [["#NBAProps", "#PlayerProps", "#GamblingX"], ["#NBA", "#NBABets", "#PrizePicks"],
             ["#PlayerProps", "#NBAPicks", "#Underdog"], ["#NBAProps", "#GamblingX", "#NBABets"],
             ["#NBAPicks", "#PlayerProps", "#PrizePicks"]]
-SHEET_INTROS = ["Every prop on here hit in at least 8 of the last 10, and our model projects it again tonight.",
-                "Hot streaks are cheap. Hot streaks the model agrees with are not. Tonight's list:",
-                "8/10 or better lately AND over the line in our projections tonight.",
-                "Cashing in 80%+ of their last 10, and the model still likes them tonight 👇",
-                "Last-10 hit rates of 80%+ that our numbers back up tonight:"]
-SHEET_INTROS_80 = ["Props that cashed in 7+ of the last 10, and our model projects them again tonight.",
-                   "High hit rates lately, and the model agrees tonight 👇",
-                   "These keep hitting, and our projections clear the line again tonight:"]
+SHEET_INTROS = ["Every prop on here hit in at least 8 of the last 10, and the model has it again tonight.",
+                "Guys who keep clearing these numbers, and the model still has them over (or under) tonight:",
+                "8 of 10 or better lately and our projection agrees tonight.",
+                "These have been cashing all week. Model likes them again tonight 👇",
+                "Hit 8+ of the last 10 and we project it again:"]
+SHEET_INTROS_80 = ["Props that hit in 7+ of the last 10, and the model has them again tonight.",
+                   "These keep hitting and the model still likes them 👇",
+                   "Hit 7 or more of the last 10. Our numbers clear the line again tonight:"]
 SHEET_TITLES = ["📋 NBA Model Cheat Sheet", "🧾 Tonight's Model Cheat Sheet", "📋 Model x Streak Sheet",
                 "🏀 NBA Cheat Sheet"]
 RECAP_OPENERS = ["✅ CASHED", "✅ That's a winner", "✅ Cash it", "✅ Another one", "✅ In the bank"]
-RECAP_TAILS = ["On to tonight.", "Tonight's card drops this morning.", "Graded, like every pick.",
-               "Every pick is graded, wins and losses.", "Next one's on the way."]
+RECAP_TAILS = ["On to tonight.", "Tonight's card drops this morning.", "Next one's on the way.",
+               "We post the losses too.", "Back at it tonight."]
 QUESTIONS = ["{n} games tonight. Which one are you watching first? 👀",
              "Biggest injury news of the day: {news}. Who benefits most? 👇",
              "{n}-game slate tonight. Overs or unders kind of night? 👇",

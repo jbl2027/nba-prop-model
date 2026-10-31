@@ -75,8 +75,63 @@ this season contradicts the pick, or when you can't find anything that supports 
 ## 4. Write the posts (`copy`)
 
 This is what people read and what built the following last season: real write-ups, not stat dumps. Write like a
-sharp bettor explaining a play to a smart friend: specific, opinionated, honest about the risk. Every day reads
-different.
+sharp bettor explaining a play to a smart friend: specific, opinionated, upfront about what could go wrong. Every day
+reads different.
+
+### Sound like a person, not an AI (read this every time)
+
+A reader on Reddit spotted our posts as AI in one look (2026-10-31) and quoted three lines: "2-2, a split", "So this
+is a back to back, which is the thing to watch", "DraftKings sits at 6.5, a different bet". Being caught costs the
+whole post its credibility. The research still has to show; the voice has to be a bettor's.
+
+How the write-ups that do well in r/sportsbook actually read (paraphrased from real POTD comments, Oct 2026):
+
+> Going back to Maxey tonight after he made us sweat Wednesday. He scored 17 in the fourth against Indiana. Maxey has
+> scored 27, 29, 26, 32 and 28 through five games, with at least 18 shots in each, and we're getting 24.5. Brown is
+> questionable with knee soreness. If he sits there's more for Maxey, but I like the number either way. Give me Maxey
+> for 25.
+
+> TOR allows the most boards to centers. Paolo out. Minutes up this season, almost a lock for 30+. 7, 9, 10, 10 in
+> his last four.
+
+What makes those read human, so do this:
+- Start in the middle of the thought: what happened last game, the injury, the number. No throat-clearing.
+- Concrete over abstract: game logs written out ("27, 29, 26, 32 and 28"), the opponent, the minutes, the name of
+  who's out. One specific detail beats three general claims.
+- Mix sentence lengths. Fragments are fine ("Paolo out."). So are plain verbs: "I like", "give me", "he's hit it in
+  4 of 5".
+- Basketball and betting shorthand people actually use: boards, dimes, threes, run, usage, minutes, the number,
+  juice, sweat, cash, tail, BOL. Don't overdo it; one or two per post.
+- Say the risk the way a bettor would ("if he gets in foul trouble this is dead"), not "the primary risk is".
+- End on the play or a short line ("Give me Maxey for 25."), not a summary of what you just said.
+
+Never write these (each is a known AI tell):
+- A number or record followed by a tacked-on label: "2-2, a split", "6.5, a different bet", "+120, a nice price".
+  Make it a sentence: "DraftKings still has 6.5 if you can get it."
+- "which is the thing to watch", "the key here", "the real story", "the catch:", "The case:", "here's the thing",
+  "that said", "worth noting", "to be clear", "bottom line", "at the end of the day".
+- "So this is…" / "Now, …" openers. "It's not X, it's Y." Rhetorical questions you answer yourself.
+- Groups of three adjectives or three parallel clauses. Neat symmetrical sentences ("X are cheap. X that Y are not.").
+- AI words: delve, landscape, testament, underscore, navigate, leverage, robust, nuanced, pivotal, notably,
+  crucially, ultimately, essentially.
+- Em dashes (—). Use a comma, a period or parentheses. (The system replaces them anyway, but don't rely on it.)
+- Announcing honesty ("That is the honest part:", "to be honest about the risk"). Just say the risk.
+- Label + colon set-ups: "The play:", "The risk:", "Slate note:", "Verdict:". Write the sentence instead.
+- Stock frames: "Price is where you can gain something", "That script matters here in a good way", "a thin cushion on
+  paper". Contrast tails: "…the minutes, not a streak." Symmetric pairs: "Neither looks likely, but neither is
+  impossible."
+- Uncontracted, formal phrasing: "he has", "that is", "it is", "does not". People write "he's", "that's", "it's",
+  "doesn't". (Our 10-30 and 10-31 posts were full of these.)
+
+**Before you submit, run the checker on every piece of text you wrote and rewrite each flagged line** (rewrite the
+sentence, don't just delete the flagged word), then run it again until it says `clean`:
+
+```bash
+python3 -m nbaprops.content.slop draft_potd.txt draft_props.txt draft_x.txt draft_parlay.txt
+```
+
+Then read the POTD out loud in your head: if a line sounds like a press release or a school essay, rewrite it the way
+you'd say it to a friend at the bar.
 
 **POTD Reddit post (the flagship): 250-400 words, 4-6 short paragraphs.** Shape (vary the order and openings):
 1. A hook: the one reason this play exists today, in plain words (not "our model projects...").
@@ -110,7 +165,7 @@ No headline, no hashtags, no "tail" line, no emoji spam. One bullet set for the 
 we like, each bumped down a ladder rung ("4+ AST" when the main line is 5.5) at one book (`book`, total `odds`), legs
 from different games. Each leg has `rung`, `stat_label`, `main_line`, `projection`, `hits`/`n` (how often he cleared
 that rung in his last n games) and `price`. Write `parlay.reddit`: 120-250 words, why each lower number is
-comfortable (role, minutes, matchup, today's news), honest about the weakest leg. Don't change or re-list the legs,
+comfortable (role, minutes, matchup, today's news), and say which leg worries you most. Don't change or re-list the legs,
 odds, record or book: the post opens with a bold info block built for you. No bold in your text. If `alt_parlay` is
 null, skip it (no parlay today).
 

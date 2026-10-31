@@ -169,10 +169,15 @@ def test_finalize_and_props_record_line():
     assert "**" in cap.finalize("**x**", "x")                       # bold only stripped on Reddit
     rec = lambda w, l, p=0, u=0.0: {"wins": w, "losses": l, "pushes": p, "units": u, "streak": ""}
     assert cap.props_record_line(rec(0, 0), None) is None
-    assert cap.props_record_line(rec(12, 8, u=3.14), rec(3, 1)) == "Season record: 12-8. Last night: 3-1, solid day."
-    assert "Last night: 1-3, rough one." in cap.props_record_line(rec(5, 5), rec(1, 3))
-    assert "Last slate (10/27): 4-0, clean sweep." in cap.props_record_line(rec(5, 5), rec(4, 0), "Last slate (10/27)")
-    assert "u" not in cap.props_record_line(rec(12, 8, u=3.14), rec(3, 1)).replace("Season", "")    # no units
+    assert cap.props_record_line(rec(12, 8, u=3.14), rec(3, 1)) == "Season record: 12-8. Solid day yesterday, went 3-1."
+    assert cap.props_record_line(rec(5, 5), rec(1, 3), salt=1) == "Season record: 5-5. Went 1-3 last night. Not our night."
+    assert "Swept on 10/27, 4 for 4." in cap.props_record_line(rec(5, 5), rec(4, 0), "Last slate (10/27)")
+    assert "Went 2-2 last night." in cap.props_record_line(rec(5, 5), rec(2, 2))
+    assert "(+" not in cap.props_record_line(rec(12, 8, u=3.14), rec(3, 1))                       # no units
+    from nbaprops.content import slop
+    for s_ in range(6):                                  # every wording passes our own AI-ism check
+        for last in (rec(4, 0), rec(3, 1), rec(2, 2), rec(1, 3)):
+            assert not slop.hits(cap.props_record_line(rec(12, 8), last, salt=s_))
     # the agent's props post always gets our record line on top, even when its text says "records"
     posts = [{"name": "props", "platform": "reddit", "body": "template", "image": "p.png"}]
     line = "Season record: 1-0. Last night: 1-0, clean sweep."
@@ -349,3 +354,18 @@ def test_alt_parlay_record_and_reddit_block():
     assert lines[0] == "**NBA Parlay of the Day: 10/30**  " and "**Record:** 1-1  " in lines
     assert any(ln.startswith("**Leg 1:** Player") for ln in lines)
     assert "**" not in "\n".join(ln for ln in lines if not ln.startswith("**"))      # bold only in the block
+
+
+def test_slop_flags_ai_isms_not_human_writing():
+    from nbaprops.content import slop
+    for t in ("Last night: 2-2, a split.", "So this is a back to back, which is the thing to watch.",
+              "DraftKings sits at 6.5, a different bet.", "The catch: his minutes.", "That said, I like it.",
+              "It's worth noting he sat.", "Volume — not efficiency.", "Went 2-2 last night, a split."):
+        assert slop.hits(t), t
+    for t in ("Going back to Maxey tonight after he made us sweat Wednesday.",
+              "Maxey has scored 27, 29, 26, 32 and 28 through five games, with at least 18 shots in each.",
+              "Jaylen Brown is questionable with knee soreness. If he sits, more shots go to Maxey.",
+              "Give me Maxey for 25.", "TOR allows the most RPG. Paolo out. Almost a lock for 30+ minutes.",
+              "Season record is 12-8 after going 3-1 last night.", "So close yet so far."):
+        assert not slop.hits(t), (t, slop.hits(t))
+    assert slop.fix("Volume — not efficiency. Out 3–5 games.") == "Volume, not efficiency. Out 3-5 games."
