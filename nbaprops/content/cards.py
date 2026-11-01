@@ -338,8 +338,10 @@ def results_card(day_label: str, potd: dict | None, potd_record: dict, props: di
     return page(body)
 
 
-def weekly_card(week_label: str, days: list[dict], wk: dict, props: dict, site7: dict | None, alltime: dict) -> str:
-    """Monday recap: one tile per day (POTD result), the week's POTD and highlighted-pick records, all flagged edges."""
+def weekly_card(week_label: str, days: list[dict], wk: dict, props: dict, site7: dict | None, alltime: dict,
+                show_potd: bool = True) -> str:
+    """Monday recap: one tile per day (POTD result), the week's POTD and highlighted-pick records, all flagged edges.
+    show_potd=False (POTD stopped 2026-11-01) leaves the POTD row and records out."""
     def stat(label, value, color="#ECEFF2", size=46):
         return (f'<div class="panel" style="padding:20px 24px"><div class="label">{label}</div>'
                 f'<div class="mono" style="font-size:{size}px;color:{color}">{value}</div></div>')
@@ -377,14 +379,14 @@ def weekly_card(week_label: str, days: list[dict], wk: dict, props: dict, site7:
                      f'<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-top:12px">'
                      f'{stat("Record", rec7)}{stat("Hit rate", hit7, "#ADE74E" if site7["hit_rate"] >= BREAK_EVEN else "#FC4F4E")}{stat("Units", u(site7["units"]), sc)}</div>')
     wc = "#ADE74E" if wk["units"] >= 0 else "#FC4F4E"
+    potd_html = (f'<div class="label" style="margin-top:30px">Pick of the day · every day</div>'
+                 f'<div style="display:flex;gap:12px;margin-top:12px">{"".join(tiles)}</div>'
+                 f'<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-top:22px">'
+                 f'{stat("Week", wl(wk))}{stat("Week units", u(wk["units"]), wc)}{stat("All-time", wl(alltime))}</div>')
     body = f"""
 {header("WEEKLY", week_label)}
 <div style="font-family:'Barlow Condensed';font-weight:800;font-size:96px;line-height:.95;margin-top:40px;text-transform:uppercase">This week's<br><span class="lime">receipts</span></div>
-<div class="label" style="margin-top:30px">Pick of the day · every day</div>
-<div style="display:flex;gap:12px;margin-top:12px">{"".join(tiles)}</div>
-<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-top:22px">
- {stat("Week", wl(wk))}{stat("Week units", u(wk["units"]), wc)}{stat("All-time", wl(alltime))}
-</div>
+{potd_html if show_potd else ""}
 {props_html}
 {site_html}
 {footer()}"""

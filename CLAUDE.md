@@ -151,6 +151,9 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   by `scripts.check_anon`). Per-player calls, so no view scans every player.
 
 ## Marketing content (`scripts/content.py`, `nbaprops/content/`, `.github/workflows/content.yml`, `sql/021`)
+- **POTD and the morning agent's write-ups are OFF since 2026-11-01** (user, after a 1-5 POTD start: "for the foreseeable
+  future"): `scripts/content.py` POTD_ON / AGENT_ON = False; the content.yml agent step and the claude.ai routine
+  trig_0157vKACiri9UZbnKz8riNyR are disabled. Picks use the rules selection + templates; the weekly card drops POTD.
 - Daily posts for Reddit / X (no Instagram since 2026-10-30, user): POTD card, one card per highlighted prop, an alt-line
   parlay card, the morning cheat sheet, a weekly recap on Mondays (no daily results card since 2026-10-30), "cashed" recaps
   (1080x1350 PNG, headless Chrome) and captions per platform. Read-only on model data; writes only `content_*` tables

@@ -159,7 +159,8 @@ def results(day_label: str, potd_row: dict | None, rec: dict, pr: dict, site: di
             "reddit": f"**Results {day_label}**\n\n" + text.replace("\n", "\n\n") + f"\n\n{RG}"}
 
 
-def weekly(week_label: str, days: list[dict], wk: dict, props: dict, site7: dict | None, alltime: dict) -> dict:
+def weekly(week_label: str, days: list[dict], wk: dict, props: dict, site7: dict | None, alltime: dict,
+           show_potd: bool = True) -> dict:
     def u(x):
         return f"{'+' if x >= 0 else ''}{x:.1f}u"
 
@@ -179,6 +180,11 @@ def weekly(week_label: str, days: list[dict], wk: dict, props: dict, site7: dict
     title = f"Weekly results {week_label}: POTD {wl(wk)} ({u(wk['units'])})"
     if site7 and site7.get("picks"):
         title += f", every flagged edge {site7['hit_rate'] * 100:.1f}%"
+    if not show_potd:                             # POTD stopped 2026-11-01: edges and highlighted picks only
+        lines = []
+        head = extras.pop() if site7 and site7.get("picks") else (extras.pop(0) if extras else f"Week {week_label}")
+        title = f"Weekly results {week_label}" + (f": every morning edge {site7['wins']}-{site7['losses']} "
+                                                  f"({site7['hit_rate'] * 100:.1f}%)" if site7 and site7.get("picks") else "")
     reddit = (f"**{head}**\n\n" + "\n\n".join(lines) + "".join(f"\n\n{x}" for x in extras)
               + f"\n\nEvery pick was posted before tip and graded automatically, losses included. {RG}")
     x = f"Week {week_label} 🧾\n\n{head}\n" + "".join(f"{e}\n" for e in extras) + f"\nAll graded, losses included. {RG}"

@@ -76,6 +76,9 @@ jobs:
           import datetime as dt, os
           from zoneinfo import ZoneInfo
           from nbaprops import db
+          from scripts.content import AGENT_ON
+          if not AGENT_ON:                      # POTD + write-ups stopped 2026-11-01 (scripts/content.py)
+              print("run=false"); raise SystemExit
           d = os.environ.get("DATE") or dt.datetime.now(ZoneInfo("America/New_York")).date().isoformat()
           ready = db.count("content_shortlists", post_date=d) > 0
           done = db.count("content_picks", pick_date=d) > 0 or db.count("content_selections", post_date=d) > 0

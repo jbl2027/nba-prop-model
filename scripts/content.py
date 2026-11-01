@@ -35,6 +35,10 @@ ROOT = Path(__file__).resolve().parents[1]
 BUCKET = "content"
 KEEP_DAYS = 30                          # was 3 until Supabase Pro (2026-10-29)
 LATEST_SHORTLIST_ET = dt.time(10, 50)  # after this, shortlist from whatever version is in (morning not required)
+# POTD and the morning agent's write-ups stopped 2026-11-01 (user: "no more POTD or write up... for the foreseeable
+# future", after a 1-5 POTD start). Picks use the rules selection and template text; flip these to bring them back.
+POTD_ON = False
+AGENT_ON = False
 AGENT_DEADLINE_ET = dt.time(11, 55)    # picks wait for the agent (runs 10:40 and 11:40 ET) until then, then use rules
 SHORTLIST_COLS = ["key", "player_key", "player_name", "team", "matchup", "tip_utc", "market", "stat_label", "side",
                   "line", "projection", "edge_ratio", "proj_min", "l5_min", "season_avg", "season_avg_label",
@@ -273,7 +277,7 @@ def cmd_picks(day: dt.date, picks_file: str | None, store: str, force: bool) -> 
         if db.count("content_picks", pick_date=str(day)) > 0:
             print(f"picks for {day} already recorded; nothing to do (use --force to rebuild posts)")
             return 0
-    if sel is None and store == "supabase":
+    if sel is None and store == "supabase" and AGENT_ON:
         sel = agent_selection(day)
         if sel is None and not force and now_et.time() < AGENT_DEADLINE_ET:
             print(f"no agent selection for {day} yet; waiting until {AGENT_DEADLINE_ET:%H:%M} ET, then rules")
@@ -286,7 +290,7 @@ def cmd_picks(day: dt.date, picks_file: str | None, store: str, force: bool) -> 
     sel = reconcile(sel, cands) if sel else default_selection(cands)
     notes = sel.get("notes") or {}
     by_key = {r["key"]: r for r in cands.to_dict("records")}
-    potd = by_key.get(sel.get("potd")) if sel.get("potd") else None
+    potd = by_key.get(sel.get("potd")) if sel.get("potd") and POTD_ON else None
     props = [by_key[k] for k in sel.get("props", [])]
     ap = alt_parlay(cands)
 
@@ -556,8 +560,8 @@ def cmd_results(day: dt.date, store: str, weekly: bool | None = None) -> int:
         w = weekly_parts(allp, day, db.select("v_public_summary", "*"))
         if w:
             img = "weekly.png"
-            images[img] = cards.render(cards.weekly_card(**w), d / img)
-            cw = captions.weekly(**w)
+            images[img] = cards.render(cards.weekly_card(**w, show_potd=POTD_ON), d / img)
+            cw = captions.weekly(**w, show_potd=POTD_ON)
             t = at_least(dt.time(9, 0))
             posts += [{"name": "weekly", "platform": "reddit", "title": cw["reddit_title"], "body": cw["reddit"],
                        "image": img, "post_at": t},
