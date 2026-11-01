@@ -374,7 +374,8 @@ def parlay_posts(day: dt.date, ap: dict, copy: dict, images: dict, post_at: str)
     text = agent_text((copy.get("parlay") or {}).get("reddit"), "reddit")
     agent = bool(text) and altp.signature(seen if isinstance(seen, dict) else None) == altp.signature(ap)
     if agent:
-        body = [ln for ln in text.strip().splitlines() if not ln.lstrip("*").startswith(captions.PARLAY_KEYS)]
+        keys = captions.PARLAY_KEYS + tuple(captions.bold(k) for k in captions.PARLAY_KEYS)
+        body = [ln for ln in text.strip().splitlines() if not ln.lstrip("*").startswith(keys)]
         reddit = captions.parlay_header(ap, rec, label(day)) + "\n\n" + "\n".join(body).strip()
     return [{"name": "parlay", "platform": "reddit", "body": reddit, "image": img, "post_at": post_at,
              **({"written_by": "agent"} if agent else {})},

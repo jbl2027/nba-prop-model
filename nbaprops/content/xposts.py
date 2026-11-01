@@ -10,11 +10,7 @@ import datetime as dt
 import random
 
 from .cards import BOOK, fmt_num, fmt_price
-from .captions import STAT_FULL, check_copy
-
-_BOLD = {**{chr(ord("A") + i): chr(0x1D400 + i) for i in range(26)},
-         **{chr(ord("a") + i): chr(0x1D41A + i) for i in range(26)},
-         **{chr(ord("0") + i): chr(0x1D7CE + i) for i in range(10)}}
+from .captions import STAT_FULL, bold, check_copy
 
 POTD_LABELS = ["🏀 NBA Pick of the Day", "🎯 POTD", "🔒 Today's POTD", "📌 Pick of the Day", "🏀 POTD drop"]
 PICK_LABELS = ["📊 Model play", "🎯 Prop to watch", "🏀 Model pick", "📈 Value spot", "🔎 Model lean",
@@ -45,10 +41,6 @@ QUESTIONS = ["{n} games tonight. Which one are you watching first? 👀",
              "Which line looks the most off to you tonight? 👇",
              "Who's the best under on tonight's {n}-game slate? 👇",
              "One player prop you're confident in tonight. Go 👇"]
-
-
-def bold(s: str) -> str:
-    return "".join(_BOLD.get(ch, ch) for ch in s)
 
 
 def _rng(day: dt.date, salt: int) -> random.Random:

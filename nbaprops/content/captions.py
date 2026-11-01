@@ -33,6 +33,7 @@ STAT_FULL = {"pts": "Points", "reb": "Rebounds", "ast": "Assists", "fg3m": "3-Po
              "pr": "Pts + Reb", "pa": "Pts + Ast", "ra": "Reb + Ast"}
 HEADER_KEYS = ("NBA Pick of the Day", "Record:", "Sport:", "Game:", "Pick:", "Odds:")
 PARLAY_KEYS = ("NBA Parlay of the Day", "Record:", "Sport:", "Book:", "Odds:", "Leg ")
+# the parlay block is Unicode bold (parlay_header); the agent's text never re-lists it, in either spelling
 
 
 def potd_header(c: dict, record: dict, day_label: str) -> str:
@@ -112,15 +113,26 @@ def leg_text(x: dict) -> str:
     return f"{x['player_name']} {x['rung']} {STAT_FULL.get(x['market'], x['stat_label'])} ({fmt_price(x['price'])})"
 
 
+_BOLD = {**{chr(ord("A") + i): chr(0x1D400 + i) for i in range(26)},
+         **{chr(ord("a") + i): chr(0x1D41A + i) for i in range(26)},
+         **{chr(ord("0") + i): chr(0x1D7CE + i) for i in range(10)}}
+
+
+def bold(s: str) -> str:
+    """Unicode mathematical bold: shows as bold wherever it's pasted (X, a Reddit comment box in any mode)."""
+    return "".join(_BOLD.get(ch, ch) for ch in s)
+
+
 def parlay_header(p: dict, record: dict, day_label: str) -> str:
-    """Bold info block that opens the Reddit Parlay of the Day post (built from the recorded legs, never the agent);
-    two-space line ends = Reddit line breaks. Record only, no units."""
-    rows = [f"**NBA Parlay of the Day: {day_label}**",
-            f"**Record:** {record['wins']}-{record['losses']}",
-            "**Sport:** NBA",
-            f"**Book:** {BOOK.get(p['book'], p['book'])}",
-            f"**Odds:** {fmt_price(p['odds'])} ({len(p['legs'])} legs)"]
-    rows += [f"**Leg {i}:** {leg_text(x)}, {x['matchup']}" for i, x in enumerate(p["legs"], 1)]
+    """Bold info block that opens the Reddit Parlay of the Day post (built from the recorded legs, never the agent).
+    Unicode bold, not **: pasted into a Reddit comment box the ** showed up literally (user, 2026-11-01). Two-space
+    line ends = Reddit line breaks in Markdown mode. Record only, no units."""
+    rows = [bold(f"NBA Parlay of the Day: {day_label}"),
+            f"{bold('Record:')} {record['wins']}-{record['losses']}",
+            f"{bold('Sport:')} NBA",
+            f"{bold('Book:')} {BOOK.get(p['book'], p['book'])}",
+            f"{bold('Odds:')} {fmt_price(p['odds'])} ({len(p['legs'])} legs)"]
+    rows += [f"{bold(f'Leg {i}:')} {leg_text(x)}, {x['matchup']}" for i, x in enumerate(p["legs"], 1)]
     return "  \n".join(rows)
 
 
@@ -245,12 +257,11 @@ def finalize(text: str | None, platform: str, name: str = "") -> str | None:
     t = re.sub(r"(?i)\s*(for entertainment\.\s*)?21\+\.?(\s*not betting advice\.?)?", "", text)
     t = re.sub(r"(?i)\s*not betting advice\.?", "", t)
     t = slop.fix(scrub_sources(t))            # no em dashes (an AI tell, 2026-10-31)
-    if platform == "reddit" and name not in ("props", "potd", "parlay"):
-        t = t.replace("**", "")
-    if platform == "reddit" and name in ("potd", "props", "parlay"):
-        # bold only the POTD / parlay info block or whole-line pick headers (props); everything else plain
+    if platform == "reddit" and name not in ("props", "potd"):
+        t = t.replace("**", "")                   # parlay: its bold block is Unicode bold, so no ** anywhere
+    if platform == "reddit" and name in ("potd", "props"):
+        # bold only the POTD info block or whole-line pick headers (props); everything else plain
         keep = (lambda ln: ln.lstrip("*").startswith(HEADER_KEYS)) if name == "potd" else \
-               (lambda ln: ln.lstrip("*").startswith(PARLAY_KEYS)) if name == "parlay" else \
                (lambda ln: re.fullmatch(r"\*\*[^*]+\*\*", ln.strip()) is not None)
         t = "\n".join(ln if keep(ln) else ln.replace("**", "") for ln in t.splitlines())
     # keep a trailing two-space hard break (POTD info block); drop other trailing whitespace

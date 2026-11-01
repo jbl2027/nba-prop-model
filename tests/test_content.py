@@ -351,9 +351,11 @@ def test_alt_parlay_record_and_reddit_block():
     p = altp.build(cands, alts, now)
     body = cap.finalize(cap.parlay(p, {"wins": 1, "losses": 1}, "10/30")["reddit"], "reddit", "parlay")
     lines = body.splitlines()
-    assert lines[0] == "**NBA Parlay of the Day: 10/30**  " and "**Record:** 1-1  " in lines
-    assert any(ln.startswith("**Leg 1:** Player") for ln in lines)
-    assert "**" not in "\n".join(ln for ln in lines if not ln.startswith("**"))      # bold only in the block
+    assert "**" not in body                       # Unicode bold, so nothing shows as literal ** (user 2026-11-01)
+    assert lines[0] == cap.bold("NBA Parlay of the Day: 10/30") + "  " and cap.bold("Record:") + " 1-1  " in lines
+    assert any(ln.startswith(cap.bold("Leg 1:") + " Player") for ln in lines)
+    # an agent write-up's stray ** is stripped too
+    assert "**" not in cap.finalize("Header\n\nTatum is **money** from three.", "reddit", "parlay")
 
 
 def test_slop_flags_ai_isms_not_human_writing():

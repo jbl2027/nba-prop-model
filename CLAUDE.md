@@ -179,7 +179,8 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   bumped down a sportsbook milestone rung (>= 1 below the main line and our projection, cleared in >= 80% of his last 10,
   leg -150 to -600), ONE book (DK / FD / BetMGM / Fanatics), different games, total -115 to +150; built at shortlist time
   (`content_shortlists.alt_parlay`, sql/025, shown to the agent) and rebuilt at picks; the agent's `copy.parlay.reddit`
-  is used only if the legs match. Reddit (Parlay of the Day thread, bold info block like the POTD) + X. Legs recorded as
+  is used only if the legs match. Reddit (Parlay of the Day thread, info block in Unicode bold: ** showed literally when pasted, 2026-11-01;
+  no ** anywhere in that post) + X. Legs recorded as
   kind `parlay` (over the rung); record counts from 2026-10-30 (parlay = loss if any leg loses). "Cashed" recap on a win.
 - Results task (08:15, `ops.content_tick`, sql/026: one dispatch a day + one retry if it stored nothing): grading,
   cheat sheet, cashed X recaps of the slate's winners, Mondays the weekly recap (Reddit + X).
