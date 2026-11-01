@@ -63,11 +63,12 @@ Good sources (open in a browser fetch; prefer pages dated today):
 Drop a finalist when the research explains the line (role change, a teammate back or out, a minutes cap), when
 this season contradicts the pick, or when you can't find anything that supports it beyond our number.
 - Never pick `clean = false`. Unders that rely on fewer minutes than he has been playing are the classic trap.
-- Prefer real sportsbook prices for the POTD (`sb_book` not null, price >= -150) and PTS / REB / AST / 3PM / PRA.
+- Prefer real sportsbook prices for the props (`sb_book` not null, price >= -150) and PTS / REB / AST / 3PM / PRA.
 
 ## 3. Choose
 
-- `potd`: 1 key, the play you'd defend publicly (this builds the public record).
+- **No POTD: it's paused since 2026-11-01** (the user's call). Don't choose a `potd` and don't write `copy.potd`;
+  the system ignores both. Put that effort into the props post and the parlay write-up.
 - `props`: 4-5 keys, one per player, mixed games and markets.
 - No `parlay` keys: the alt-line parlay is built by code (see `alt_parlay` in the shortlist) and you only write it up.
 - `notes`: one plain sentence per key, the real reason (goes on the card image under "Why:").
@@ -127,13 +128,13 @@ Never write these (each is a known AI tell):
 sentence, don't just delete the flagged word), then run it again until it says `clean`:
 
 ```bash
-python3 -m nbaprops.content.slop draft_potd.txt draft_props.txt draft_x.txt draft_parlay.txt
+python3 -m nbaprops.content.slop draft_props.txt draft_x.txt draft_parlay.txt
 ```
 
-Then read the POTD out loud in your head: if a line sounds like a press release or a school essay, rewrite it the way
+Then read each write-up out loud in your head: if a line sounds like a press release or a school essay, rewrite it the way
 you'd say it to a friend at the bar.
 
-**POTD Reddit post (the flagship): 250-400 words, 4-6 short paragraphs.** Shape (vary the order and openings):
+**POTD Reddit post: PAUSED since 2026-11-01, skip it** (kept for when it comes back). 250-400 words, 4-6 short paragraphs. Shape (vary the order and openings):
 1. A hook: the one reason this play exists today, in plain words (not "our model projects...").
 2. Context the numbers don't show: role, who's in or out, how this matchup played last time, the game script from the
    spread and total, rest. Cite what you found ("the Celtics listed X as out", "per the team"; never RotoWire).
@@ -157,7 +158,7 @@ a big injury, a matchup to target). The overall-record line is added above it fo
 **X** (one post per pick, spread through the day): the system builds each post's bold headline (player, pick, odds,
 book), call to action and hashtags. You write ONLY the 2-3 short bullet lines under the headline, each starting with
 "- ", together <= 150 characters: the reason to like it (the news, the matchup, the price vs other books, the role).
-No headline, no hashtags, no "tail" line, no emoji spam. One bullet set for the POTD (`potd.x`) and one per prop
+No headline, no hashtags, no "tail" line, no emoji spam. One bullet set per prop
 (`props.x_thread`, same order as props). Also write one engagement question about tonight's slate (`question.x`,
 <= 200 characters, a real question people can answer in a reply, e.g. about a big injury or a game).
 
@@ -182,7 +183,6 @@ Rules for all of it:
 
 ```json
 "copy": {
-  "potd":     {"reddit": "250-400 words", "x": "- bullet\n- bullet (<= 150 chars)"},
   "props":    {"reddit": "slate line + one paragraph per pick",
                "x_thread": ["- bullet\n- bullet, one entry per prop, same order as props"]},
   "parlay":   {"reddit": "120-250 words on the alt parlay's legs (no info block)"},
@@ -199,7 +199,7 @@ only, so a partial `copy` is fine. The POTD Reddit title always stays the struct
 curl -s "$U/rest/v1/rpc/content_agent_submit" -H "apikey: $K" \
   -H "Authorization: Bearer $K" -H "Content-Type: application/json" \
   -d @- <<EOF
-{"p_token":"$T","p_date":"$D","p_selection":{"potd":"...","props":["..."],"notes":{"...":"..."},"copy":{...}}}
+{"p_token":"$T","p_date":"$D","p_selection":{"props":["..."],"notes":{"...":"..."},"copy":{...}}}
 EOF
 ```
 

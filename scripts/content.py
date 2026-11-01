@@ -35,10 +35,10 @@ ROOT = Path(__file__).resolve().parents[1]
 BUCKET = "content"
 KEEP_DAYS = 30                          # was 3 until Supabase Pro (2026-10-29)
 LATEST_SHORTLIST_ET = dt.time(10, 50)  # after this, shortlist from whatever version is in (morning not required)
-# POTD and the morning agent's write-ups stopped 2026-11-01 (user: "no more POTD or write up... for the foreseeable
-# future", after a 1-5 POTD start). Picks use the rules selection and template text; flip these to bring them back.
+# POTD stopped 2026-11-01 (user, after a 1-5 start: "I just want the POTD gone"). The agent still writes the props,
+# parlay and X write-ups; it picks no POTD and anything it sends for one is ignored. Flip POTD_ON to bring it back.
 POTD_ON = False
-AGENT_ON = False
+AGENT_ON = True
 AGENT_DEADLINE_ET = dt.time(11, 55)    # picks wait for the agent (runs 10:40 and 11:40 ET) until then, then use rules
 SHORTLIST_COLS = ["key", "player_key", "player_name", "team", "matchup", "tip_utc", "market", "stat_label", "side",
                   "line", "projection", "edge_ratio", "proj_min", "l5_min", "season_avg", "season_avg_label",
@@ -197,7 +197,8 @@ def reconcile(sel: dict, cands: pd.DataFrame) -> dict:
     out = {"notes": sel.get("notes") or {}}
     out["potd"] = sel.get("potd") if sel.get("potd") in have else rules["potd"]
     out["props"] = [k for k in sel.get("props", []) if k in have] or rules["props"]
-    dropped = [k for k in [sel.get("potd"), *sel.get("props", [])] if k and k not in have]   # parlay: built by code
+    dropped = [k for k in [sel.get("potd") if POTD_ON else None, *sel.get("props", [])]   # parlay: built by code
+               if k and k not in have]
     if dropped:
         print(f"agent picks no longer on the board, replaced/dropped: {dropped}; template text used")
     else:
