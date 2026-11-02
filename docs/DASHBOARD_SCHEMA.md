@@ -417,7 +417,8 @@ Edge Results reads: `scope=eq.best&is_final=is.true` (default), `scope=eq.<book>
 ## Public pages (sql/016; readable signed out)
 
 Signed-out visitors (anon) can read `v_public_summary`, `v_public_edge_results` and the CLV aggregates `v_clv_daily`,
-`v_clv_by_market`, `v_clv_by_book`, and nothing else.
+`v_clv_by_market`, `v_clv_by_book`, the daily props page views `v_public_daily_props` / `v_public_prop_days`
+(sql/027), and nothing else.
 
 `v_public_edge_results`: the columns of `v_edge_results_props` without `pending` rows. A pick shows up once its game is
 graded (overnight run), so today's picks are never readable signed out. Same filters as Edge Results (`scope`, `is_final`,
@@ -549,3 +550,23 @@ optional `p_since` date, default 450 days back = this season and last). Anon can
 Sample (`player_game_log('1628983')`, first row): `{"game_date": "2026-10-22", "season": "2026-27", "opponent": "DEN",
 "home_away": "home", "result": "W", "played": true, "min": 35, "pts": 17, "reb": 2, "ast": 3, "pra": 22,
 "proj_version": "pre-tip", "proj_pts": 28.0, "line_pts": 30.5, "line_reb": 3.5, "line_pra": 41.5}`
+
+## Daily public props pages (sql/027; readable signed out)
+
+`v_public_daily_props`: one row per pick, the 10 strongest morning edges of each game date (rules in sql/027). Today's
+rows are readable signed out from the morning run on (about 10 AM ET); the result columns fill in after grading.
+
+| column | meaning |
+|---|---|
+| game_date, rank | ET date; 1-10 by edge strength |
+| game_id, tip_utc, matchup | the game |
+| player_name, market, stat | e.g. `pts` / `PTS` |
+| side | `over` or `under` (the model's side) |
+| book, line, price | the best real-sportsbook offer at the morning call (what the pick is graded at) |
+| projection, edge_ratio | our projection; strength (1 = the flag threshold) |
+| flagged_at | when the morning call was made |
+| result | `pending`, `win`, `loss`, `push` or `void` |
+| actual, closing_line, line_clv, profit | after the game: final stat, last line before tip, line movement toward us, flat 1-unit profit |
+
+`v_public_prop_days`: one row per date (`picks`, `wins`, `losses`, `pushes`, `pending`, `first_tip`, `published_at`)
+for the /props archive and the sitemap. Filter both by `game_date`.

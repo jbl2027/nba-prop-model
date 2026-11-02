@@ -17,7 +17,8 @@ import time
 
 import requests
 
-VIEWS = ["v_public_summary", "v_public_edge_results", "v_clv_daily", "v_clv_by_market", "v_clv_by_book"]
+VIEWS = ["v_public_summary", "v_public_edge_results", "v_clv_daily", "v_clv_by_market", "v_clv_by_book",
+         "v_public_daily_props", "v_public_prop_days"]   # sql/027: the daily public props pages
 BLOCKED = ["v_projections_latest", "v_projection_versions", "v_results", "v_daily_accuracy", "v_games", "v_pipeline_health",
            "v_edges", "v_line_movement", "v_edge_flags", "v_clv", "v_edge_results", "v_edge_summary", "v_edge_thresholds",
            "prop_edges_grouped", "v_clv_offers", "v_clv_props", "v_edge_results_props",
@@ -25,7 +26,7 @@ BLOCKED = ["v_projections_latest", "v_projection_versions", "v_results", "v_dail
            "projections", "grades", "prop_lines", "prop_closing_lines", "projection_dists", "v_prop_probs", "v_projection_dists",
            "edge_pairs", "edge_calc", "clv_closing_main", "edges_live", "edges_grouped_live", "edge_flags_live",
            "line_movement_live", "edge_summary_live", "clv_offers_live", "clv_props_live", "clv_daily_live",
-           "store_edges", "store_edge_flags", "store_clv_props", "store_refresh_runs",
+           "store_edges", "store_edge_flags", "store_clv_props", "store_refresh_runs", "indexnow_pings",
            "content_shortlists", "content_selections", "content_picks", "content_posts"]
 BLOCKED_RPC = {"player_info": {"p_player_key": "1628983"}, "player_game_log": {"p_player_key": "1628983"},   # sql/020
                # sql/021: callable by anon, but only with the agent token (a wrong one must fail)

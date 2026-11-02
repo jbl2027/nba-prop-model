@@ -137,12 +137,18 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   and the five v_clv_* views select from `store_*` tables (same names/columns; the computing views are `*_live`).
   `refresh_dashboard_store()` recomputes per game (game_id filter): lines.py calls it for today after every run; pg_cron
   `nbaprops-dashboard-tick` (5 min: after a pipeline/lines run or a tip) and `nbaprops-dashboard-overnight` (08:15 UTC).
-  Dates refreshed > 1 h after their last tip are final. Re-run order after a view change: 007, 010, 012, 013, 014, 015, 016.
+  Dates refreshed > 1 h after their last tip are final. Re-run order after a view change: 007, 010, 012, 013, 014, 015, 016, 027.
 - Edge Results once per prop (`sql/015`, `v_edge_results_props`, authenticated only): scope `best` (best flag-time offer per
   prop and version) or a book; `is_final` = morning only (user 2026-10-28: the record is graded at the morning line and price, the number bettors can
   take when we post it; pre-tip-only props don't count; was pre-tip when present). 007 drops it.
   `scripts.check_anon` checks anon = public pages only, and fails a public view slower than 1.5 s.
 
+- Public daily props pages (`sql/027`, 2026-11-02): `v_public_daily_props` (materialized, pg_cron every 15 min) = each
+  date's 10 strongest MORNING edges (scope best + is_final, one per player, real sportsbooks, strength 1-4x, P(play)
+  >= 0.9, not low confidence, no preseason), anon-readable incl. today's (the user approved showing 10 a day); results
+  fill in after grading. `v_public_prop_days` = per-date record (archive + sitemap). `ops.indexnow_tick` pings IndexNow
+  once per ET day from 10:30 (key e6ec6dfe85067d7449f869b6d258a2a8, served by the site at /<key>.txt). Frontend pages
+  /props and /props/<date> (Lovable). Re-run 027 after 015 or 016 (they drop v_edge_results_props).
 - Accounts (`sql/018`): `profiles` (display_name, referral_source, referral_other; filled by a trigger on auth.users from
   signUp options.data; users read their own row and may update only display_name, admins read all), `v_referral_counts`
   (security_invoker), `v_last_updated` (per date: projections_at, lines_checked_at, edges_refreshed_at). Authenticated only.
