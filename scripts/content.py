@@ -489,8 +489,9 @@ def weekly_parts(allp: pd.DataFrame, day: dt.date, s: pd.DataFrame) -> dict | No
     if not wk_rows and site7 is None:
         return None
     alltime = record(picks[picks["kind"] == "potd"].to_dict("records"))
+    season = next(iter(s[s["period"] == "season"].to_dict("records")), None) if len(s) else None
     return {"week_label": f"{label(start)}-{label(day)}", "days": days, "wk": record(wk_rows),
-            "props": record(pr_rows), "site7": site7, "alltime": alltime}
+            "props": record(pr_rows), "site7": site7, "alltime": alltime, "season": season}
 
 
 def at_least(t: dt.time, later_min: int = 0) -> str:

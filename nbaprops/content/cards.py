@@ -339,7 +339,7 @@ def results_card(day_label: str, potd: dict | None, potd_record: dict, props: di
 
 
 def weekly_card(week_label: str, days: list[dict], wk: dict, props: dict, site7: dict | None, alltime: dict,
-                show_potd: bool = True) -> str:
+                show_potd: bool = True, season: dict | None = None) -> str:
     """Monday recap: one tile per day (POTD result), the week's POTD and highlighted-pick records, all flagged edges.
     show_potd=False (POTD stopped 2026-11-01) leaves the POTD row and records out."""
     def stat(label, value, color="#ECEFF2", size=46):
@@ -378,6 +378,23 @@ def weekly_card(week_label: str, days: list[dict], wk: dict, props: dict, site7:
         site_html = (f'<div class="label" style="margin-top:28px">Every morning edge · last 7 days · {site7["picks"]:,} picks</div>'
                      f'<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-top:12px">'
                      f'{stat("Record", rec7)}{stat("Hit rate", hit7, "#ADE74E" if site7["hit_rate"] >= BREAK_EVEN else "#FC4F4E")}{stat("Units", u(site7["units"]), sc)}</div>')
+    # without the POTD (2026-11-02, user): no highlighted-picks block; closing line value and the season instead
+    if not show_potd and site7 and site7.get("clv_props"):
+        beat = site7["clv_beat"]
+        site_html += (f'<div class="label" style="margin-top:28px">Beat the closing line · last 7 days · '
+                      f'{site7["clv_props"]:,} props</div>'
+                      f'<div class="panel" style="margin-top:12px;padding:22px 26px;display:flex;align-items:center;gap:26px">'
+                      f'<div class="mono" style="font-size:72px;color:{"#ADE74E" if beat >= 0.5 else "#FC4F4E"}">'
+                      f'{beat * 100:.1f}%</div><div class="muted" style="font-size:23px;line-height:1.35">of our '
+                      f'edges got a better number than the line at tip.<br>The best long-run sign of a real edge.</div></div>')
+    if not show_potd and season and season.get("picks"):
+        sc2 = "#ADE74E" if season["units"] >= 0 else "#FC4F4E"
+        hc2 = "#ADE74E" if season["hit_rate"] >= BREAK_EVEN else "#FC4F4E"
+        rec_s = str(season["wins"]) + "-" + str(season["losses"])
+        hit_s = "{:.1f}%".format(season["hit_rate"] * 100)
+        site_html += (f'<div class="label" style="margin-top:28px">Season · every morning edge · {season["picks"]:,} picks</div>'
+                      f'<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-top:12px">'
+                      f'{stat("Record", rec_s)}{stat("Hit rate", hit_s, hc2)}{stat("Units", u(season["units"]), sc2)}</div>')
     wc = "#ADE74E" if wk["units"] >= 0 else "#FC4F4E"
     potd_html = (f'<div class="label" style="margin-top:30px">Pick of the day · every day</div>'
                  f'<div style="display:flex;gap:12px;margin-top:12px">{"".join(tiles)}</div>'
@@ -387,7 +404,7 @@ def weekly_card(week_label: str, days: list[dict], wk: dict, props: dict, site7:
 {header("WEEKLY", week_label)}
 <div style="font-family:'Barlow Condensed';font-weight:800;font-size:96px;line-height:.95;margin-top:40px;text-transform:uppercase">This week's<br><span class="lime">receipts</span></div>
 {potd_html if show_potd else ""}
-{props_html}
+{props_html if show_potd else ""}
 {site_html}
 {footer()}"""
     return page(body)

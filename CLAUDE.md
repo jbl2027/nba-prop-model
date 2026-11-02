@@ -184,6 +184,8 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   kind `parlay` (over the rung); record counts from 2026-10-30 (parlay = loss if any leg loses). "Cashed" recap on a win.
 - Results task (08:15, `ops.content_tick`, sql/026: one dispatch a day + one retry if it stored nothing): grading,
   cheat sheet, cashed X recaps of the slate's winners, Mondays the weekly recap (Reddit + X).
+  Weekly card without the POTD (2026-11-02, user): every morning edge last 7 days, beat-the-close % (v_public_summary
+  clv_beat), season record; no highlighted-picks block.
 - Content page "posted" checkboxes: `content_posts.posted_at`, set by `content_mark_posted` (admins, sql/026);
   `store_posts` carries it over when a slot is rebuilt.
 - Mondays the results task also builds the weekly recap (Mon-Sun POTD tiles, week + all-time POTD record, all flagged

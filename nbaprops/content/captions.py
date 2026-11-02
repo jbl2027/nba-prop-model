@@ -172,7 +172,7 @@ def results(day_label: str, potd_row: dict | None, rec: dict, pr: dict, site: di
 
 
 def weekly(week_label: str, days: list[dict], wk: dict, props: dict, site7: dict | None, alltime: dict,
-           show_potd: bool = True) -> dict:
+           show_potd: bool = True, season: dict | None = None) -> dict:
     def u(x):
         return f"{'+' if x >= 0 else ''}{x:.1f}u"
 
@@ -183,7 +183,7 @@ def weekly(week_label: str, days: list[dict], wk: dict, props: dict, site7: dict
     lines = [f"{d['dow']}: {mark.get(d.get('result'), '·')} {d['pick']}" if d.get("pick") else f"{d['dow']}: no pick"
              for d in days]
     extras = []
-    if props["wins"] + props["losses"] + props["pushes"]:
+    if props["wins"] + props["losses"] + props["pushes"] and show_potd:
         extras.append(f"Highlighted picks: {wl(props)} ({u(props['units'])})")
     if site7 and site7.get("picks"):
         extras.append(f"Morning edges, last 7 days: {site7['wins']}-{site7['losses']} "
@@ -192,7 +192,12 @@ def weekly(week_label: str, days: list[dict], wk: dict, props: dict, site7: dict
     title = f"Weekly results {week_label}: POTD {wl(wk)} ({u(wk['units'])})"
     if site7 and site7.get("picks"):
         title += f", every flagged edge {site7['hit_rate'] * 100:.1f}%"
-    if not show_potd:                             # POTD stopped 2026-11-01: edges and highlighted picks only
+    if not show_potd and site7 and site7.get("clv_props"):
+        extras.insert(0, f"Beat the closing line on {site7['clv_beat'] * 100:.1f}% of {site7['clv_props']:,} props")
+    if not show_potd and season and season.get("picks"):
+        extras.insert(0, f"Season: {season['wins']}-{season['losses']} ({season['hit_rate'] * 100:.1f}%, "
+                         f"{u(season['units'])})")
+    if not show_potd:                             # POTD stopped 2026-11-01: edges, CLV and the season
         lines = []
         head = extras.pop() if site7 and site7.get("picks") else (extras.pop(0) if extras else f"Week {week_label}")
         title = f"Weekly results {week_label}" + (f": every morning edge {site7['wins']}-{site7['losses']} "
