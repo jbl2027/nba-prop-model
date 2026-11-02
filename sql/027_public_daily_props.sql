@@ -70,6 +70,7 @@ create table if not exists ops.indexnow_pings (
   urls        text[] not null,
   request_id  bigint
 );
+alter table ops.indexnow_pings enable row level security;   -- no policies: only the owner (pg_cron job) uses it
 revoke all on ops.indexnow_pings from public, anon, authenticated;
 
 create or replace function ops.indexnow_tick(p_now timestamptz default now(), p_dry_run boolean default false)
