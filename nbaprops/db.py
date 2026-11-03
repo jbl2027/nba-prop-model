@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import time
 
 import pandas as pd
 import requests
@@ -145,7 +146,13 @@ def select(table: str, columns: str = "*", filters: dict[str, str] | None = None
     def get(start: int) -> list[dict]:
         hh = {**h, "Range-Unit": "items", "Range": f"{start}-{start + page - 1}"}
         for attempt in range(4):
-            r = requests.get(f"{url}/rest/v1/{table}", headers=hh, params=params, timeout=120)
+            try:
+                r = requests.get(f"{url}/rest/v1/{table}", headers=hh, params=params, timeout=120)
+            except requests.RequestException:      # dropped connection / SSL EOF under load (seen 2026-11-03)
+                if attempt == 3:
+                    raise
+                time.sleep(2 ** attempt)
+                continue
             if r.status_code < 300:
                 return r.json()
             if attempt == 3:
