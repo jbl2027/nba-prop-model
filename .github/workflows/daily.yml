@@ -50,6 +50,11 @@ jobs:
       PYTHONIOENCODING: utf-8
       # player_games history kept between runs (projector.read_player_games): re-read only the last 14 days, not ~50 MB
       NBAPROPS_HISTORY_CACHE: ${{ github.workspace }}/history_cache
+      # Phase 2 promotion (user go 2026-11-03; live from the 2026-11-04 runs). Backtest 2023-26 + live-season replay
+      # 10/20-11/2 (reports/season_replay_2026.md): every stat better overall, minutes -5.5%. Rollback = delete these.
+      NBAPROPS_TUNED_KH: "on"          # M4 tuned padding / half-lives
+      NBAPROPS_PPLAY: m5               # M5 hours-aware P(play) for report-listed players
+      NBAPROPS_MINUTES_MODEL: lgbm     # M6 minutes (champion in Storage models/minutes)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

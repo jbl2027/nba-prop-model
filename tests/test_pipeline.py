@@ -168,3 +168,25 @@ def test_history_cache_rereads_recent_games_and_falls_back_on_mismatch(tmp_path,
     server.loc[0, "dq_flag"] = True                                            # an old game changed (DQ) -> full read
     pj.read_player_games(Remote(), games)
     assert reads[2:] == [{"game_id": "in.(g2,g3)"}, None]
+
+
+def test_history_cache_missing_a_column_forces_full_read(tmp_path, monkeypatch):
+    """A cache written before a column was added (starter, for M6) must not be reused: blanks would leak into features."""
+    from nbaprops import db
+    from nbaprops.pipeline import projector as pj
+    monkeypatch.setattr(pj, "HISTORY_CACHE", str(tmp_path))
+    monkeypatch.setattr(db, "count", lambda *a, **k: 1)
+    cols = pj.PG_COLS.split(",")
+    pd.DataFrame([{c: 1 for c in cols if c != "starter"} | {"game_id": "g0", "espn_player_id": "x", "dq_flag": False}]) \
+        .to_parquet(tmp_path / "player_games.parquet")
+    calls = []
+
+    class S:
+        name = "supabase"
+
+        def read(self, table, columns, filters=None):
+            calls.append(filters)
+            return pd.DataFrame([{c: 0 for c in cols} | {"game_id": "g1", "espn_player_id": "y", "dq_flag": False}])
+
+    out = pj.read_player_games(S(), pd.DataFrame({"game_id": ["g1"], "game_date": ["2026-11-03"]}))
+    assert calls[-1] is None and "starter" in out.columns and out["starter"].notna().all()

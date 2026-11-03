@@ -76,6 +76,8 @@ def read_player_games(store, games: pd.DataFrame) -> pd.DataFrame:
         if len(pg) != db.count("player_games") or int(pg["dq_flag"].astype(bool).sum()) != db.count(
                 "player_games", _raw={"dq_flag": "is.true"}):
             pg = None
+        elif set(new.columns) - set(old.columns):
+            pg = None       # a cache written before a column was added (starter, for M6): one full read
     if pg is None:
         pg = store.read("player_games", PG_COLS)
     pg = pg.sort_values(["game_id", "espn_player_id"], key=lambda s: s.astype(str), ignore_index=True)

@@ -78,6 +78,13 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   games 6-15; else normal.
 
 ## Daily pipeline (`scripts/daily.py`, `.github/workflows/daily.yml`, `nbaprops/pipeline/`)
+- **Phase 2 merged into main and promoted 2026-11-03 (user go):** daily.yml sets NBAPROPS_TUNED_KH=on (M4),
+  NBAPROPS_PPLAY=m5 (M5), NBAPROPS_MINUTES_MODEL=lgbm (M6 champion `models/minutes/20261019T224526Z`, trained 2021-26).
+  Gate: parity (all flags off == main, 5 dates incl. 2026-10-28 / 11-01) + live-season replay 10/20-11/2
+  (`scripts/season_replay.py`, `reports/season_replay_2026.md`: minutes MAE -5.5%, every stat better overall, low
+  confidence PTS -4.6%; projected 24+ about flat; bets statistically tied). First live run: 2026-11-03 pre-tip.
+  Rollback = remove those env lines. Still off: M7 rates shadow, M8 sim, M9 monitor, venue (need sql/008, 009).
+  The history cache is re-read in full when the server returns a column the cache lacks (starter, added for M6).
 - overnight (~5 AM ET): ingest box scores (target date + 2-day catch-up + open DQ retries) through the
   quality gate, recompute team context, grade every stored projection version -> `grades`.
 - early (from 3 AM ET, right after overnight succeeds; `sql/019`): the morning run, earlier, so the slate has projections
