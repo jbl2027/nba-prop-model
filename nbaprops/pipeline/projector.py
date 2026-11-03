@@ -46,10 +46,43 @@ def load_history(store, asof_utc: dt.datetime) -> tuple[pd.DataFrame, pd.DataFra
     games = store.read("games", GAME_COLS)
     games["tip_utc"] = pd.to_datetime(games["tip_utc"], utc=True)
     games = games[(games["tip_utc"] < pd.Timestamp(asof_utc)) & games["home_score"].notna()]  # final games only
-    pg = store.read("player_games", PG_COLS)
+    pg = read_player_games(store, games)
     pg = pg[pg["game_id"].isin(games["game_id"])]
     pg["nba_player_id"] = pd.to_numeric(pg["nba_player_id"], errors="coerce").astype("Int64")
     return games, pg
+
+
+# player_games is ~174k rows (~50 MB of REST egress per full read, 3 runs a day). With NBAPROPS_HISTORY_CACHE (a
+# directory daily.yml keeps between runs with actions/cache) only games of the last RECENT_DAYS are re-read; older rows
+# come from the cache, which is used only if it matches the server's row count and dq_flag count (a DQ fix or any other
+# change outside the window -> one full read).
+HISTORY_CACHE = os.environ.get("NBAPROPS_HISTORY_CACHE", "")
+RECENT_DAYS = 14
+
+
+def read_player_games(store, games: pd.DataFrame) -> pd.DataFrame:
+    if not HISTORY_CACHE or getattr(store, "name", "") != "supabase" or not len(games):
+        return store.read("player_games", PG_COLS)
+    from nbaprops import db
+    path = Path(HISTORY_CACHE) / "player_games.parquet"
+    d = pd.to_datetime(games["game_date"])
+    recent = sorted(games.loc[d >= d.max() - pd.Timedelta(days=RECENT_DAYS), "game_id"].astype(str))
+    pg = None
+    if path.exists():
+        old = pd.read_parquet(path)
+        old = old[~old["game_id"].astype(str).isin(recent)]
+        new = store.read("player_games", PG_COLS, {"game_id": f"in.({','.join(recent)})"}) if recent else pd.DataFrame()
+        pg = pd.concat([old, new], ignore_index=True) if len(new) else old
+        if len(pg) != db.count("player_games") or int(pg["dq_flag"].astype(bool).sum()) != db.count(
+                "player_games", _raw={"dq_flag": "is.true"}):
+            pg = None
+    if pg is None:
+        pg = store.read("player_games", PG_COLS)
+    pg = pg.sort_values(["game_id", "espn_player_id"], key=lambda s: s.astype(str), ignore_index=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pg.to_parquet(path.with_suffix(".tmp"), index=False)
+    path.with_suffix(".tmp").replace(path)
+    return pg
 
 
 def load_bios(store, e2n: dict[str, int]) -> pd.DataFrame:

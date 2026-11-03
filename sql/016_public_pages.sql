@@ -1,0 +1,72 @@
+-- Public pages: what signed-out visitors may read (the landing-page results box, Edge Results and CLV).
+-- Run in the Supabase SQL editor after 015, and again after re-running 007, 013 or 015 (they drop these views) or
+-- the frontend's supabase/auth-setup.sql. Re-runnable.
+--
+-- v_public_edge_results  v_edge_results_props without 'pending' rows: graded picks only. A pick appears after its
+--                        game is graded (overnight run), so today's picks are never visible signed out.
+-- v_public_summary       one row per period for the landing page: 'last_night' (the latest graded date),
+--                        'last_7_days' (the 7 dates ending there) and 'season' (since Aug 1 of the season).
+--                        Picks = once per prop (scope 'best', is_final), as on Edge Results. hit_rate excludes pushes;
+--                        units = flat 1-unit profit; roi = units / priced picks. clv_beat = props whose line or price
+--                        moved toward the model by close / props with a closing line (v_clv_daily, as on the CLV page).
+--                        Every period is shown whatever its sign. Materialized (a full season takes seconds, too slow
+--                        per landing-page visit), refreshed every 30 min by pg_cron job 'nbaprops-public-summary'.
+drop materialized view if exists v_public_summary;
+drop view if exists v_public_edge_results;
+
+create view v_public_edge_results as
+select * from v_edge_results_props where result <> 'pending';
+
+create materialized view v_public_summary as
+with e as (
+  select game_date, result, profit from v_edge_results_props
+  where scope = 'best' and is_final and result in ('win', 'loss', 'push')
+),
+d as (
+  select max(game_date) as last_date from e
+),
+p as (
+  select 'last_night' as period, 1 as sort, last_date as from_date, last_date as to_date from d
+  union all
+  select 'last_7_days', 2, last_date - 6, last_date from d
+  union all
+  select 'season', 3, make_date(cast(extract(year from last_date) as int) - case when extract(month from last_date) < 8
+                                then 1 else 0 end, 8, 1), last_date from d
+),
+r as (
+  select p.period,
+         count(e.result) filter (where e.result = 'win')  as wins,
+         count(e.result) filter (where e.result = 'loss') as losses,
+         count(e.result) filter (where e.result = 'push') as pushes,
+         count(e.profit)                                  as priced,
+         sum(e.profit)                                    as units
+  from p left join e on e.game_date between p.from_date and p.to_date
+  group by p.period
+),
+c as (
+  select p.period, sum(v.toward_model) as clv_toward, sum(v.with_closing) as clv_props
+  from p left join v_clv_daily v on v.game_date between p.from_date and p.to_date
+  group by p.period
+)
+select p.period, p.sort, p.from_date, p.to_date,
+       (select min(game_date) from e where game_date between p.from_date and p.to_date) as first_graded_date,
+       r.wins + r.losses + r.pushes                                       as picks,
+       r.wins, r.losses, r.pushes,
+       round(r.wins * 1.0 / nullif(r.wins + r.losses, 0), 4)               as hit_rate,
+       round(coalesce(r.units, 0), 2)                                      as units,
+       round(r.units / nullif(r.priced, 0), 4)                             as roi,
+       c.clv_props,
+       round(c.clv_toward * 1.0 / nullif(c.clv_props, 0), 4)               as clv_beat
+from p join r on r.period = p.period join c on c.period = p.period;
+create unique index v_public_summary_period on v_public_summary (period);   -- lets the refresh run concurrently
+
+select cron.schedule('nbaprops-public-summary', '*/30 * * * *', 'refresh materialized view concurrently v_public_summary');
+
+-- Signed-out (anon) access: only the public pages. Everything else the dashboard reads is signed-in only.
+revoke select on v_projections_latest, v_projection_versions, v_results, v_daily_accuracy, v_games, v_pipeline_health,
+  v_edges, v_line_movement, v_edge_flags, v_clv, v_edge_results, v_edge_summary, v_edge_thresholds, prop_edges_grouped,
+  v_clv_offers, v_clv_props, v_edge_results_props from anon;
+revoke all on v_public_edge_results, v_public_summary from anon, authenticated;
+grant select on v_public_edge_results, v_public_summary, v_clv_daily, v_clv_by_market, v_clv_by_book to anon, authenticated;
+-- Signed-in only, not covered by auth-setup.sql (Today's player search and the player profile read it; sql/020).
+grant select on v_projections_latest to authenticated;

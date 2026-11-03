@@ -1,0 +1,166 @@
+name: content
+
+# Daily marketing content (scripts/content.py, sql/021). Independent of daily.yml and lines.yml: it only reads model
+# data and writes content_* tables and the private `content` Storage bucket.
+#
+# Dispatched by Supabase (ops.content_tick, every 15 min): results from 08:15 ET, shortlist from 10:30 ET, picks
+# from 10:45 ET (waits for the agent's selection until 11:55 ET, then rules). No GitHub cron: it is often hours late.
+# The shortlist job runs the morning agent right after it stores the shortlist (Claude Code on the user's subscription,
+# secret CLAUDE_CODE_OAUTH_TOKEN from `claude setup-token`; docs/CONTENT_AGENT.md), then builds the picks: no
+# timing gap and no routine scheduler (2026-10-27: the routine fired 15 min late, then not at all).
+# Run it by hand from the Actions tab (task + optional date).
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "results (+ cleanup), shortlist, picks, agent-test (login + shortlist read) or agent-dry (full agent run, prints, no submit)"
+        type: choice
+        options: [results, shortlist, picks, agent-test, agent-dry]
+        default: picks
+      date:
+        description: "ET date (YYYY-MM-DD); blank = today (results: yesterday)"
+        default: ""
+      force:
+        description: "rebuild even if already done / not ready"
+        type: boolean
+        default: false
+
+concurrency:
+  group: content-${{ inputs.task }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write          # claude-code-action
+
+jobs:
+  content:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Run
+        if: inputs.task != 'agent-test' && inputs.task != 'agent-dry'
+        env:
+          TASK: ${{ inputs.task }}
+          DATE: ${{ inputs.date }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          args=(--store supabase)
+          [ -n "$DATE" ] && args+=(--date "$DATE")
+          [ "$FORCE" = "true" ] && args+=(--force)
+          python -m scripts.content "$TASK" "${args[@]}"
+          if [ "$TASK" = "results" ]; then python -m scripts.content cleanup; fi
+      - name: Agent due?
+        id: agent
+        if: inputs.task == 'shortlist'
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          CONTENT_AGENT_TOKEN: ${{ secrets.CONTENT_AGENT_TOKEN }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          DATE: ${{ inputs.date }}
+        run: |
+          if [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ] || [ -z "$CONTENT_AGENT_TOKEN" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "agent secrets not set; the routine / rules fallback handles today"; echo "run=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import datetime as dt, os
+          from zoneinfo import ZoneInfo
+          from nbaprops import db
+          from scripts.content import AGENT_ON
+          if not AGENT_ON:                      # scripts/content.py switch
+              print("run=false"); raise SystemExit
+          d = os.environ.get("DATE") or dt.datetime.now(ZoneInfo("America/New_York")).date().isoformat()
+          ready = db.count("content_shortlists", post_date=d) > 0
+          done = db.count("content_picks", pick_date=d) > 0 or db.count("content_selections", post_date=d) > 0
+          print(f"run={'true' if ready and not done else 'false'}")
+          PY
+      - name: Morning agent
+        if: steps.agent.outputs.run == 'true'
+        continue-on-error: true          # never blocks the picks: no selection -> rules at the deadline
+        timeout-minutes: 30
+        uses: anthropics/claude-code-action@v1
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          CONTENT_AGENT_TOKEN: ${{ secrets.CONTENT_AGENT_TOKEN }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          claude_args: --model claude-sonnet-5-5 --allowedTools "Bash,Read,Glob,Grep,WebSearch,WebFetch" --max-turns 150
+          prompt: |
+            You are PropPredictor's morning content agent. Read docs/CONTENT_AGENT.md in this repo and follow it, with
+            one change: this run is in GitHub Actions right after today's shortlist was stored, so the shortlist exists;
+            skip the doc's waiting / timing rules. Read today's (America/New_York date) shortlist through the
+            content_agent_shortlist RPC, research the finalists properly on the web (section 2: today's injury and lineup
+            news, matchup, game script, form with context), choose 4-5 props (no POTD: it's paused), write real, human
+            write-ups (`copy`, section 4: a paragraph per prop, the alt-parlay write-up, the X bullets and question,
+            different every day, run the AI-ism checker until clean), and submit everything through content_agent_submit.
+            Rules: credentials are in SUPABASE_URL, SUPABASE_ANON_KEY and CONTENT_AGENT_TOKEN (trim them as the doc
+            shows); never print, echo or log their values. Only call those two RPCs. Do not commit, push or edit files in the repo. Never pick a candidate
+            with clean = false. Never invent news, quotes or stats. End with a short summary of what you submitted.
+      - name: Agent test (no submit)
+        if: inputs.task == 'agent-test'
+        timeout-minutes: 10
+        uses: anthropics/claude-code-action@v1
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          CONTENT_AGENT_TOKEN: ${{ secrets.CONTENT_AGENT_TOKEN }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          claude_args: --model claude-sonnet-5-5 --allowedTools "Bash" --max-turns 8
+          show_full_output: true             # test only: GitHub masks secret values in the log
+          prompt: |
+            Connectivity test only. Never print the values of SUPABASE_URL, SUPABASE_ANON_KEY or CONTENT_AGENT_TOKEN,
+            do not call content_agent_submit, do not edit files. First run (names only):
+            for v in SUPABASE_URL SUPABASE_ANON_KEY CONTENT_AGENT_TOKEN; do [ -n "${!v}" ] && echo "$v set" || echo "$v MISSING"; done
+            Then run once (values trimmed of stray whitespace/newlines; prints only the HTTP code and a summary):
+            U=$(printf %s "$SUPABASE_URL" | tr -d '[:space:]'); K=$(printf %s "$SUPABASE_ANON_KEY" | tr -d '[:space:]'); T=$(printf %s "$CONTENT_AGENT_TOKEN" | tr -d '[:space:]'); D=$(TZ=America/New_York date +%F); code=$(curl -s -o /tmp/r.json -w '%{http_code}' "$U/rest/v1/rpc/content_agent_shortlist" -H "apikey: $K" -H "Authorization: Bearer $K" -H "Content-Type: application/json" -d "{\"p_token\":\"$T\",\"p_date\":\"$D\"}"); echo "HTTP $code"; python3 -c "import json; d=json.load(open('/tmp/r.json')); print('null' if d is None else (('candidates', len(d['candidates']), 'picks_recorded', d.get('picks_recorded')) if 'candidates' in d else d))"
+            Also report: was the raw SUPABASE_URL different from its trimmed version (yes/no), same for the other two.
+            Report the printed line and stop.
+      - name: Agent dry run (no submit)
+        if: inputs.task == 'agent-dry'
+        timeout-minutes: 30
+        uses: anthropics/claude-code-action@v1
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          CONTENT_AGENT_TOKEN: ${{ secrets.CONTENT_AGENT_TOKEN }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          show_full_output: true
+          claude_args: --model claude-sonnet-5-5 --allowedTools "Bash,Read,Glob,Grep,WebSearch,WebFetch" --max-turns 150
+          prompt: |
+            DRY RUN of PropPredictor's morning content agent. Follow docs/CONTENT_AGENT.md fully (read today's shortlist,
+            research the finalists on the web, choose, write the copy) EXCEPT: do NOT call content_agent_submit and
+            ignore the timing rules and picks_recorded (the shortlist exists). Credentials: SUPABASE_URL,
+            SUPABASE_ANON_KEY, CONTENT_AGENT_TOKEN (trim them as the doc shows; never print their values).
+            End your final message with exactly these sections, in full: "POTD REDDIT POST", "PROPS REDDIT POST",
+            "POTD TWEET", then a short list of the sources you used.
+      - name: Picks
+        if: steps.agent.outputs.run == 'true'
+        env:
+          DATE: ${{ inputs.date }}
+        run: |
+          args=(--store supabase)
+          [ -n "$DATE" ] && args+=(--date "$DATE")
+          python -m scripts.content picks "${args[@]}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: content-${{ inputs.task }}
+          path: data/content/
+          retention-days: 3
+          if-no-files-found: ignore

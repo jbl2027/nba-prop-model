@@ -1,0 +1,609 @@
+"""Daily marketing content (sql/021, .github/workflows/content.yml).
+
+    python -m scripts.content shortlist [--date D]                      candidates + red flags (for the morning agent)
+    python -m scripts.content picks [--date D] [--picks-file F] [--store local|supabase] [--force]
+    python -m scripts.content results [--date D] [--store ...]          D = the slate being graded (default yesterday ET)
+    python -m scripts.content cleanup                                   delete posts + images older than KEEP_DAYS
+
+picks: POTD card, one card per highlighted prop, the alt-line parlay, captions per platform (no Instagram); on X one post
+per pick (bold headline, bullets, call to action, hashtags) plus a question post, each with a suggested ET time.
+results: also the morning model cheat sheet (slot `sheet`) and "cashed" X recaps for yesterday's winning picks. The picks file
+(written by the morning agent) chooses {"potd": key, "props": [keys], "parlay": [keys], "notes": {key: why}} with
+key = "<player_key>|<market>|<side>"; without one the rules-only default_selection is used. Picks are recorded in
+content_picks (before tip, never overwritten) and graded by `results`, so the posted record can't be cherry-picked.
+Images: Supabase Storage bucket `content` (private, admins read), deleted after KEEP_DAYS. Local: data/content/<date>/.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import pandas as pd
+
+from nbaprops import db
+from nbaprops.content import captions, cards, parlay as altp, xposts
+from nbaprops.content.picks import (MARKET_LABEL, build_candidates, default_selection, grade, key_absences, pick_key,
+                                    units)
+
+ET = ZoneInfo("America/New_York")
+ROOT = Path(__file__).resolve().parents[1]
+BUCKET = "content"
+KEEP_DAYS = 30                          # was 3 until Supabase Pro (2026-10-29)
+LATEST_SHORTLIST_ET = dt.time(10, 50)  # after this, shortlist from whatever version is in (morning not required)
+# POTD stopped 2026-11-01 (user, after a 1-5 start: "I just want the POTD gone"). The agent still writes the props,
+# parlay and X write-ups; it picks no POTD and anything it sends for one is ignored. Flip POTD_ON to bring it back.
+POTD_ON = False
+AGENT_ON = True
+AGENT_DEADLINE_ET = dt.time(11, 55)    # picks wait for the agent (runs 10:40 and 11:40 ET) until then, then use rules
+SHORTLIST_COLS = ["key", "player_key", "player_name", "team", "matchup", "tip_utc", "market", "stat_label", "side",
+                  "line", "projection", "edge_ratio", "proj_min", "l5_min", "season_avg", "season_avg_label",
+                  "season_games", "season_hits", "l10_avg", "l10_hits", "l10_n", "book_count", "sb_book", "sb_line",
+                  "sb_price", "best_book", "best_line", "best_price", "p_play", "injury_status", "confidence",
+                  "teammates_out", "projection_version", "offers", "opponent", "home", "spread", "total", "game_line",
+                  "rest_days", "opp_rest_days", "opponent_out", "recent", "clean", "flags"]
+
+
+def today_et() -> dt.date:
+    return dt.datetime.now(ET).date()
+
+
+def label(day: dt.date) -> str:
+    return f"{day.month}/{day.day}"
+
+
+def morning_ready(day: dt.date) -> bool:
+    return db.count("pipeline_runs", target_date=str(day), mode="morning", run_kind="live", status="ok") > 0
+
+
+def load_candidates(day: dt.date) -> pd.DataFrame:
+    edges = db.select("prop_edges_grouped", "*", {"game_date": f"eq.{day}"})
+    if edges.empty:
+        return pd.DataFrame()
+    now = dt.datetime.now(dt.timezone.utc).isoformat()
+    edges = edges[edges["tip_utc"] > now]                       # games not started
+    proj = db.select("v_projections_latest", "player_key,player_name,team,min,p_play", {"game_date": f"eq.{day}"})
+    keys = sorted(edges.loc[edges["flagged"], "player_key"].dropna().unique())
+    absent = proj[(proj["min"].fillna(0) >= 24) & (proj["p_play"].fillna(1) <= 0.25)]["player_key"].tolist()
+    with ThreadPoolExecutor(8) as ex:
+        logs = dict(zip(keys, ex.map(lambda k: db.rpc("player_game_log", p_player_key=k), keys)))
+        info = dict(zip(absent, ex.map(lambda k: db.rpc("player_info", p_player_key=k), absent)))
+    last_game = {k: (v[0]["last_game_date"] if v else None) for k, v in info.items()}
+    out_by_team = key_absences(proj, last_game, day)
+    cands = build_candidates(day, edges, proj, logs, out_by_team)
+    if len(cands):
+        cands["stat_label"] = cands["market"].map(MARKET_LABEL)
+        cands["key"] = cands.apply(pick_key, axis=1)
+        add_game_context(cands, day, out_by_team)
+    return cands
+
+
+def add_game_context(cands: pd.DataFrame, day: dt.date, out_by_team: dict[str, list[str]]) -> None:
+    """Spread / total (last pre-game snapshot), rest days, back-to-backs and who's out on the other side, for the
+    agent's write-ups. Best effort: missing context leaves the columns empty."""
+    ids = ",".join(sorted(cands["game_id"].astype(str).unique()))
+    lines = db.select("game_lines", "game_id,spread_home,total,details,fetched_at_utc", {"game_id": f"in.({ids})"})
+    games = db.select("games", "game_id,game_date,home,away,home_score", {"game_date": f"gte.{day - dt.timedelta(days=5)}"})
+    today = games[games["game_id"].astype(str).isin(ids.split(","))].set_index("game_id") if len(games) else pd.DataFrame()
+    last = {}
+    if len(games):
+        past = games[(pd.to_datetime(games["game_date"]).dt.date < day) & games["home_score"].notna()]
+        for t in set(past["home"]) | set(past["away"]):
+            d = past.loc[(past["home"] == t) | (past["away"] == t), "game_date"].max()
+            last[t] = dt.date.fromisoformat(str(d)[:10])
+    ln = lines.sort_values("fetched_at_utc").drop_duplicates("game_id", keep="last").set_index("game_id") if len(lines) else None
+
+    def ctx(r):
+        out = {"opponent_out": [n for n in out_by_team.get(r["opponent"], [])], "spread": None, "total": None,
+               "game_line": None, "home": None, "rest_days": None, "opp_rest_days": None}
+        gid = str(r["game_id"])
+        if ln is not None and gid in ln.index:
+            g = ln.loc[gid]
+            if pd.notna(g["spread_home"]) and len(today) and gid in today.index:
+                home = today.at[gid, "home"]
+                out["spread"] = float(g["spread_home"]) * (1 if r["team"] == home else -1)
+            out["total"] = float(g["total"]) if pd.notna(g["total"]) else None
+            out["game_line"] = g["details"]
+        if len(today) and gid in today.index:
+            out["home"] = bool(today.at[gid, "home"] == r["team"])
+        for k, t in (("rest_days", r["team"]), ("opp_rest_days", r["opponent"])):
+            if t in last:
+                out[k] = (day - last[t]).days - 1          # 0 = back-to-back
+        return pd.Series(out)
+
+    extra = cands.apply(ctx, axis=1)
+    for c in extra.columns:
+        cands[c] = extra[c]
+
+
+def load_alts(game_ids) -> pd.DataFrame:
+    """Each key's latest alt-line ladder for these games (sql/025 prop_alt_lines_last); empty before 025."""
+    ids = sorted({str(g) for g in game_ids})
+    if not ids or not db.exists("prop_alt_lines_last"):
+        return pd.DataFrame()
+    return db.select("prop_alt_lines_last", "*", {"game_id": f"in.({','.join(ids)})", "kind": "eq.milestone"})
+
+
+def alt_parlay(cands: pd.DataFrame) -> dict | None:
+    try:
+        return altp.build(cands, load_alts(cands["game_id"])) if len(cands) else None
+    except Exception as e:                        # never blocks the shortlist / picks
+        print(f"alt parlay skipped: {e}")
+        return None
+
+
+def parlay_line(ap: dict | None) -> str:
+    if not ap:
+        return "none"
+    legs = ", ".join(f"{x['player_name']} {x['rung']} {x['stat_label']} ({x['price']})" for x in ap["legs"])
+    return f"{ap['odds']:+d} {ap['book']}: {legs}"
+
+
+def out_dir(day: dt.date) -> Path:
+    d = ROOT / "data" / "content" / str(day)
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def cmd_shortlist(day: dt.date, store: str = "local", force: bool = False) -> int:
+    if store == "supabase" and not force and not morning_ready(day) and dt.datetime.now(ET).time() < LATEST_SHORTLIST_ET:
+        print(f"morning run for {day} not ok yet; retry later")
+        return 0
+    c = load_candidates(day)
+    cols = ["key", "player_name", "matchup", "stat_label", "side", "line", "projection", "edge_ratio", "proj_min",
+            "l5_min", "l10_avg", "l10_hits", "l10_n", "book_count", "p_play", "clean", "flags"]
+    data = json.loads(c[SHORTLIST_COLS].to_json(orient="records")) if len(c) else []
+    path = out_dir(day) / "shortlist.json"
+    path.write_text(json.dumps(data, indent=1))
+    if len(c):
+        with pd.option_context("display.width", 250, "display.max_colwidth", 90, "display.max_rows", 80):
+            print(c[cols].head(60).to_string())
+    print(f"\n{int(c['clean'].sum()) if len(c) else 0} clean of {len(c)}; written {path}")
+    ap = alt_parlay(c)
+    (out_dir(day) / "alt_parlay.json").write_text(json.dumps(ap, indent=1, default=str))
+    print("alt parlay:", parlay_line(ap))
+    if store == "supabase":
+        version = c["projection_version"].mode().iat[0] if len(c) else None
+        row = {"post_date": str(day), "version": version, "candidates": data, "alt_parlay": ap,
+               "created_at": dt.datetime.now(dt.timezone.utc).isoformat()}
+        try:
+            db.upsert("content_shortlists", pd.DataFrame([row]), "post_date")
+        except RuntimeError as e:                # sql/025 (alt_parlay column) not applied yet
+            if "alt_parlay" not in str(e):
+                raise
+            row.pop("alt_parlay")
+            db.upsert("content_shortlists", pd.DataFrame([row]), "post_date")
+        print("stored shortlist")
+    return 0
+
+
+def agent_selection(day: dt.date) -> dict | None:
+    rows = db.select("content_selections", "selection", {"post_date": f"eq.{day}"}) if db.exists("content_selections")         else pd.DataFrame()
+    if rows.empty:
+        return None
+    sel = rows.iat[0, 0]
+    return json.loads(sel) if isinstance(sel, str) else sel
+
+
+def reconcile(sel: dict, cands: pd.DataFrame) -> dict:
+    """Keep the agent's keys still on the board (a line can move or a game can start after the shortlist); fill gaps
+    from the rules-only selection."""
+    have = set(cands["key"])
+    rules = default_selection(cands)
+    out = {"notes": sel.get("notes") or {}}
+    out["potd"] = sel.get("potd") if sel.get("potd") in have else rules["potd"]
+    out["props"] = [k for k in sel.get("props", []) if k in have] or rules["props"]
+    dropped = [k for k in [sel.get("potd") if POTD_ON else None, *sel.get("props", [])]   # parlay: built by code
+               if k and k not in have]
+    if dropped:
+        print(f"agent picks no longer on the board, replaced/dropped: {dropped}; template text used")
+    else:
+        out["copy"] = sel.get("copy")          # the agent's post text only fits its own picks
+    return out
+
+
+def record(rec: list[dict]) -> dict:
+    df = pd.DataFrame(rec)
+    if df.empty:
+        return {"wins": 0, "losses": 0, "pushes": 0, "units": 0.0, "streak": ""}
+    g = df[df["result"].isin(["win", "loss", "push"])].sort_values(["pick_date", "tip_utc"])
+    streak, last = 0, None
+    for r in reversed(g["result"].tolist()):
+        if r == "push":
+            continue
+        if last is None or r == last:
+            streak, last = streak + 1, r
+        else:
+            break
+    return {"wins": int((g["result"] == "win").sum()), "losses": int((g["result"] == "loss").sum()),
+            "pushes": int((g["result"] == "push").sum()), "units": float(g["units"].fillna(0).sum()),
+            "streak": f"{'W' if last == 'win' else 'L'}{streak}" if last else ""}
+
+
+def store_posts(day: dt.date, slot: str, posts: list[dict], images: dict[str, Path], store: str) -> None:
+    posts = [{**p, "title": captions.finalize(p.get("title"), p["platform"], p["name"]),
+              "body": captions.finalize(p["body"], p["platform"], p["name"])} for p in posts]
+    d = out_dir(day)
+    (d / f"posts_{slot}.json").write_text(json.dumps(posts, indent=1, ensure_ascii=False), encoding="utf-8")
+    md = [f"# {slot} {day}\n"]
+    for p in posts:
+        md.append(f"\n## {p['name']} · {p['platform']}" + (f" · post {p['post_at']}" if p.get("post_at") else "") + "\n")
+        if p.get("image"):
+            md.append(f"![{p['image']}]({p['image']})\n")
+        if p.get("title"):
+            md.append(f"**Title:** {p['title']}\n")
+        md.append(f"\n```\n{p['body']}\n```\n")
+    (d / f"posts_{slot}.md").write_text("".join(md), encoding="utf-8")
+    if store != "supabase":
+        print(f"local only: {d}")
+        return
+    rows = []
+    for i, p in enumerate(posts):
+        path = p.get("image_path")              # recaps reuse an earlier day's stored card
+        if p.get("image"):
+            path = f"{day}/{slot}-{p['image']}"
+            if p["image"] in images:
+                db.storage_put(BUCKET, path, images[p["image"]].read_bytes(), "image/png")
+                images.pop(p["image"])            # upload each image once
+        rows.append({"post_date": str(day), "slot": slot, "name": p["name"], "platform": p["platform"],
+                     "title": p.get("title"), "body": p["body"], "image_path": path, "sort": i,
+                     "post_at": p.get("post_at")})
+    try:                                         # keep the Content page's "posted" checkboxes across a rebuild (sql/026)
+        old = db.select("content_posts", "name,platform,posted_at", {"post_date": f"eq.{day}", "slot": f"eq.{slot}"})
+        done = {(r["name"], r["platform"]): r["posted_at"] for r in old.to_dict("records") if r.get("posted_at")}
+        for r in rows:
+            if (r["name"], r["platform"]) in done:
+                r["posted_at"] = done[(r["name"], r["platform"])]
+    except Exception:                            # noqa: BLE001 - before sql/026
+        pass
+    db.delete("content_posts", {"post_date": f"eq.{day}", "slot": f"eq.{slot}"})
+    try:
+        db.upsert("content_posts", pd.DataFrame(rows), "post_date,slot,name,platform")
+    except RuntimeError as e:                    # sql/023 (post_at column) not applied yet
+        if "post_at" not in str(e):
+            raise
+        print("content_posts.post_at missing (run sql/023); stored without posting times")
+        db.upsert("content_posts", pd.DataFrame(rows).drop(columns="post_at"), "post_date,slot,name,platform")
+    print(f"stored {len(rows)} posts for {day} {slot}")
+
+
+def cmd_picks(day: dt.date, picks_file: str | None, store: str, force: bool) -> int:
+    now_et = dt.datetime.now(ET)
+    sel = json.loads(Path(picks_file).read_text()) if picks_file else None
+    if store == "supabase" and not force:
+        if db.count("content_picks", pick_date=str(day)) > 0:
+            print(f"picks for {day} already recorded; nothing to do (use --force to rebuild posts)")
+            return 0
+    if sel is None and store == "supabase" and AGENT_ON:
+        sel = agent_selection(day)
+        if sel is None and not force and now_et.time() < AGENT_DEADLINE_ET:
+            print(f"no agent selection for {day} yet; waiting until {AGENT_DEADLINE_ET:%H:%M} ET, then rules")
+            return 0
+    cands = load_candidates(day)
+    if cands.empty:
+        print("no candidates (no slate, or every game started)")
+        return 0
+    chosen_by = "agent" if sel else "rules"
+    sel = reconcile(sel, cands) if sel else default_selection(cands)
+    notes = sel.get("notes") or {}
+    by_key = {r["key"]: r for r in cands.to_dict("records")}
+    potd = by_key.get(sel.get("potd")) if sel.get("potd") and POTD_ON else None
+    props = [by_key[k] for k in sel.get("props", [])]
+    ap = alt_parlay(cands)
+
+    rec_rows = (db.select("content_picks", "*", {"kind": "eq.potd"}).to_dict("records")
+                if db.exists("content_picks") else [])
+    potd_rec = record(rec_rows)
+    props_line = props_record_line(day)
+    d, lab = out_dir(day), label(day)
+    tips = pd.to_datetime(cands["tip_utc"], utc=True)
+    when = xposts.pick_schedule(day, now_et, tips.min().tz_convert(ET).to_pydatetime(), len(props))
+    images, posts = {}, []
+    if potd:
+        img = "potd.png"
+        # no chips on the POTD card (user: no record or "POTD" label in the corner)
+        images[img] = cards.render(cards.player_card(potd, None, None, notes.get(potd["key"])), d / img)
+        cp = captions.potd(potd, potd_rec, lab, notes.get(potd["key"]))
+        posts += [{"name": "potd", "platform": "reddit", "title": cp["reddit_title"], "body": cp["reddit"], "image": img,
+                   "post_at": when["potd"]}]
+    prop_imgs = []
+    if props:
+        for c in props:
+            img = card_name(c)
+            prop_imgs.append(img)
+            images[img] = cards.render(cards.player_card(c, "MODEL PICK", lab, notes.get(c["key"])), d / img)
+        cp = captions.props(props, notes, lab, props_line)
+        posts += [{"name": "props", "platform": "reddit", "body": cp["reddit"], "image": prop_imgs[0],
+                   "post_at": when["question"]}]
+    head = captions.potd_header(potd, potd_rec, lab) if potd else None
+    copy = sel.get("copy") or {}
+    posts = captions.apply_copy(posts, copy, potd_rec, props_line, head)
+    if ap:
+        posts += parlay_posts(day, ap, copy, images, when["parlay"])
+    rec = (f"{potd_rec['wins']}-{potd_rec['losses']}" + (f"-{potd_rec['pushes']}" if potd_rec["pushes"] else "")
+           if potd_rec["wins"] + potd_rec["losses"] else None)        # no units (user, 2026-10-28)
+    posts += x_pick_posts(day, potd, props, prop_imgs, copy, when, cands["game_id"].nunique(), rec)
+    posts.sort(key=lambda p: clock_key(p.get("post_at")))
+    if store == "supabase":
+        recorded = dt.datetime.now(dt.timezone.utc).isoformat()
+        rows = []
+        for kind, cs in (("potd", [potd] if potd else []), ("prop", props)):
+            for c in cs:
+                book = c.get("sb_book") or c.get("best_book")
+                use_sb = bool(c.get("sb_book")) and kind != "parlay"
+                rows.append({"pick_date": str(day), "kind": kind, "player_key": c["player_key"],
+                             "player_name": c["player_name"], "game_id": c["game_id"], "tip_utc": c["tip_utc"],
+                             "market": c["market"], "side": c["side"],
+                             "line": c["sb_line"] if use_sb else c["best_line"],
+                             "price": c["sb_price"] if use_sb else c["best_price"],
+                             "book": book if use_sb else c["best_book"], "projection": c["projection"],
+                             "proj_version": c["projection_version"], "note": notes.get(c["key"]),
+                             "chosen_by": chosen_by, "recorded_at": recorded})
+        for x in (ap or {}).get("legs", []):      # alt-line legs: graded as over the rung (N+ = over N - 0.5)
+            rows.append({"pick_date": str(day), "kind": "parlay", "player_key": x["player_key"],
+                         "player_name": x["player_name"], "game_id": x["game_id"], "tip_utc": x["tip_utc"],
+                         "market": x["market"], "side": "over", "line": x["alt_line"], "price": x["price"],
+                         "book": ap["book"], "projection": x["projection"], "proj_version": x["projection_version"],
+                         "note": f"alt parlay {ap['odds']:+d}", "chosen_by": "rules", "recorded_at": recorded})
+        db.insert_ignore("content_picks", pd.DataFrame(rows), "pick_date,kind,player_key,market")
+    store_posts(day, "picks", posts, images, store)
+    print(f"{chosen_by} picks: POTD {potd['key'] if potd else None}; {len(props)} props; alt parlay {parlay_line(ap)}")
+    return 0
+
+
+def parlay_posts(day: dt.date, ap: dict, copy: dict, images: dict, post_at: str) -> list[dict]:
+    """Reddit (r/sportsbook Parlay of the Day thread: bold info block + write-up) and X posts for the alt parlay. The
+    agent's copy.parlay.reddit is used only if the legs are the ones it saw in the shortlist (prices may move)."""
+    img = "parlay.png"
+    images[img] = cards.render(cards.alt_parlay_card(ap, label(day)), out_dir(day) / img)
+    rows = (db.select("content_picks", "pick_date,kind,result", {"kind": "eq.parlay"})
+            if db.exists("content_picks") else pd.DataFrame())
+    rec = altp.record(rows)
+    cp = captions.parlay(ap, rec, label(day))
+    reddit, seen = cp["reddit"], None
+    try:
+        s = db.select("content_shortlists", "alt_parlay", {"post_date": f"eq.{day}"})
+        seen = s.iat[0, 0] if len(s) else None
+        seen = json.loads(seen) if isinstance(seen, str) else seen
+    except Exception:                             # noqa: BLE001 - before sql/025
+        seen = None
+    text = agent_text((copy.get("parlay") or {}).get("reddit"), "reddit")
+    agent = bool(text) and altp.signature(seen if isinstance(seen, dict) else None) == altp.signature(ap)
+    if agent:
+        keys = captions.PARLAY_KEYS + tuple(captions.bold(k) for k in captions.PARLAY_KEYS)
+        body = [ln for ln in text.strip().splitlines() if not ln.lstrip("*").startswith(keys)]
+        reddit = captions.parlay_header(ap, rec, label(day)) + "\n\n" + "\n".join(body).strip()
+    return [{"name": "parlay", "platform": "reddit", "body": reddit, "image": img, "post_at": post_at,
+             **({"written_by": "agent"} if agent else {})},
+            {"name": "parlay", "platform": "x", "body": xposts.parlay_post(cp["x"], day), "image": img,
+             "post_at": post_at}]
+
+
+def card_name(c: dict) -> str:
+    """Card file per pick; the key in the name lets the next morning's "cashed" recap find it."""
+    return f"prop-{c['player_key']}-{c['market']}.png".replace(":", "_")
+
+
+def clock_key(t: str | None) -> int:
+    """'11:45 AM' -> minutes after midnight (no time sorts last)."""
+    if not t:
+        return 24 * 60
+    hm, ap = t.split()
+    h, m = map(int, hm.split(":"))
+    return (h % 12 + (12 if ap == "PM" else 0)) * 60 + m
+
+
+def agent_text(text, platform: str = "x") -> str | None:
+    if not isinstance(text, str) or not text.strip():
+        return None
+    text = captions.scrub_sources(text)
+    return text if captions.check_copy(text, platform) is None else None
+
+
+def x_pick_posts(day: dt.date, potd: dict | None, props: list[dict], prop_imgs: list[str], copy: dict,
+                 when: dict[str, str], n_games: int, potd_record: str | None = None) -> list[dict]:
+    """X after the 2026-10-28 reboot: one post per pick (the agent's bullets in copy.potd.x / copy.props.x_thread,
+    else template bullets) and a question post, spread through the day."""
+    out = []
+    agent = {"written_by": "agent"}
+    if potd:
+        b = agent_text((copy.get("potd") or {}).get("x"))
+        out.append({"name": "x_potd", "platform": "x", "body": xposts.pick_post(potd, b, day, 0, True, potd_record),
+                    "image": "potd.png", "post_at": when["potd"], **(agent if b else {})})
+    thread = (copy.get("props") or {}).get("x_thread") or []
+    for i, (c, img) in enumerate(zip(props, prop_imgs), 1):
+        b = agent_text(thread[i - 1]) if i <= len(thread) else None
+        out.append({"name": f"x_prop_{i}", "platform": "x", "body": xposts.pick_post(c, b, day, i),
+                    "image": img, "post_at": when[f"x_prop_{i}"], **(agent if b else {})})
+    q = agent_text((copy.get("question") or {}).get("x"))
+    out.append({"name": "x_question", "platform": "x", "body": q or xposts.question_post(n_games, None, day),
+                "post_at": when["question"], **(agent if q else {})})
+    return out
+
+
+def props_record_line(day: dt.date) -> str | None:
+    """'Season record: 12-8. Last night: 3-1, solid day.' for the daily props post (graded props before `day`)."""
+    if not db.exists("content_picks"):
+        return None
+    rows = db.select("content_picks", "*", {"kind": "eq.prop", "result": "not.is.null", "pick_date": f"lt.{day}"})
+    if rows.empty:
+        return None
+    last_date = rows["pick_date"].max()
+    last = rows[rows["pick_date"] == last_date]
+    d = dt.date.fromisoformat(str(last_date)[:10])
+    lab = "Last night" if d == day - dt.timedelta(days=1) else f"Last slate ({label(d)})"
+    return captions.props_record_line(record(rows.to_dict("records")), record(last.to_dict("records")), lab,
+                                      day.toordinal())
+
+
+def grade_open(store: str, through: dt.date) -> None:
+    """Grade every recorded pick for slates <= `through` that has no result yet."""
+    if not db.exists("content_picks"):
+        return
+    open_ = db.select("content_picks", "*", {"result": "is.null", "pick_date": f"lte.{through}"})
+    if open_.empty:
+        return
+    out = []
+    for key, grp in open_.groupby("player_key"):
+        log = {g["game_id"]: g for g in db.rpc("player_game_log", p_player_key=key)}
+        for r in grp.to_dict("records"):
+            g = log.get(r["game_id"])
+            if g is None and dt.date.fromisoformat(r["pick_date"]) >= through:
+                continue                                    # box score not in yet (or game postponed): next run
+            played = bool(g and g["played"])
+            actual = float(g[r["market"]]) if played and g.get(r["market"]) is not None else None
+            res = grade(r["side"], float(r["line"]), actual, played)
+            out.append({**r, "result": res,          # full row: an upsert insert-checks NOT NULL columns
+                        "actual": actual, "units": units(res, r["price"]),
+                        "graded_at": dt.datetime.now(dt.timezone.utc).isoformat()})
+    if out and store == "supabase":
+        db.upsert("content_picks", pd.DataFrame(out), "pick_date,kind,player_key,market")
+    print(f"graded {len(out)} picks")
+
+
+def weekly_parts(allp: pd.DataFrame, day: dt.date, s: pd.DataFrame) -> dict | None:
+    """Monday recap for the 7 slates ending `day` (Sunday): POTD per day, week records, all flagged edges (7 days)."""
+    start = day - dt.timedelta(days=6)
+    days, wk_rows, pr_rows = [], [], []
+    picks = allp if len(allp) else pd.DataFrame(columns=["pick_date", "kind", "result"])
+    for i in range(7):
+        d = start + dt.timedelta(days=i)
+        rows = picks[picks["pick_date"] == str(d)]
+        potd = rows[rows["kind"] == "potd"].to_dict("records")
+        p = potd[0] if potd else None
+        days.append({"date": str(d), "dow": d.strftime("%a").upper(), "result": p.get("result") if p else None,
+                     "player_name": p["player_name"] if p else None,
+                     "pick": (f"{p['player_name']} {p['side'].capitalize()} {cards.fmt_num(float(p['line']))} {p['stat_label']}"
+                              if p else None)})
+        wk_rows += potd
+        pr_rows += rows[rows["kind"] == "prop"].to_dict("records")
+    site7 = None
+    if len(s):
+        w = s[s["period"] == "last_7_days"].to_dict("records")
+        if w and w[0]["to_date"] == str(day):
+            site7 = w[0]
+    if not wk_rows and site7 is None:
+        return None
+    alltime = record(picks[picks["kind"] == "potd"].to_dict("records"))
+    season = next(iter(s[s["period"] == "season"].to_dict("records")), None) if len(s) else None
+    return {"week_label": f"{label(start)}-{label(day)}", "days": days, "wk": record(wk_rows),
+            "props": record(pr_rows), "site7": site7, "alltime": alltime, "season": season}
+
+
+def at_least(t: dt.time, later_min: int = 0) -> str:
+    """Suggested posting time: t today (or 10 minutes from now if the run is late), plus later_min."""
+    now = dt.datetime.now(ET)
+    when = max(dt.datetime.combine(now.date(), t, ET), now + dt.timedelta(minutes=10))
+    when += dt.timedelta(minutes=later_min)
+    return xposts.clock(when.replace(minute=(when.minute // 5) * 5))
+
+
+def cmd_sheet(today: dt.date, store: str) -> None:
+    """Morning model cheat sheet (X, ~8:30 AM ET) from the early projections and the first lines."""
+    if store == "supabase" and db.count("content_posts", post_date=str(today), slot="sheet") > 0:
+        return
+    try:
+        cands = load_candidates(today)
+    except Exception as e:                        # never blocks the results posts
+        print(f"cheat sheet skipped: {e}")
+        return
+    rows, streak_only = xposts.sheet_rows(cands)
+    if len(rows) < 3:
+        print(f"cheat sheet skipped: {len(rows)} rows")
+        return
+    img = "sheet.png"
+    images = {img: cards.render(cards.sheet_card(rows, label(today), streak_only), out_dir(today) / img)}
+    cp = xposts.sheet_post(rows, today, streak_only)
+    t = at_least(dt.time(8, 30))
+    store_posts(today, "sheet", [{"name": "sheet", "platform": "x", "body": cp["x"], "image": img, "post_at": t}],
+                images, store)
+
+
+def recap_posts(allp: pd.DataFrame, day: dt.date) -> list[dict]:
+    """'Cashed' X posts for the slate's winning POTD and props, with that day's card (quote the original tweet)."""
+    if allp.empty:
+        return []
+    wins = allp[(allp["pick_date"] == str(day)) & (allp["result"] == "win") & allp["kind"].isin(["potd", "prop"])]
+    wins = wins.sort_values("kind", key=lambda k: k != "potd").drop_duplicates(["player_key", "market"]).head(4)
+    start = 30 if day.weekday() == 6 else 0        # Mondays: after the weekly recap
+    stored = db.select("content_posts", "image_path", {"post_date": f"eq.{day}", "slot": "eq.picks"})
+    stored = set(stored["image_path"].dropna()) if len(stored) else set()
+    out = []
+    for i, r in enumerate(wins.to_dict("records")):
+        path = f"{day}/picks-{'potd.png' if r['kind'] == 'potd' else card_name(r)}"
+        out.append({"name": f"cashed_{i + 1}", "platform": "x", "body": xposts.recap_post(r, today_et(), i),
+                    "image_path": path if path in stored else None, "post_at": at_least(dt.time(9, 0), 20 * i + start)})
+    legs = allp[(allp["pick_date"] == str(day)) & (allp["kind"] == "parlay")]
+    if len(legs) and dt.date.fromisoformat(str(day)[:10]) >= altp.PARLAY_START and altp.result(legs) == "win":
+        path = f"{day}/picks-parlay.png"
+        out.append({"name": "cashed_parlay", "platform": "x", "body": xposts.parlay_recap(legs.to_dict("records"), today_et()),
+                    "image_path": path if path in stored else None, "post_at": at_least(dt.time(9, 0), 20 * len(out) + start)})
+    return out
+
+
+def cmd_results(day: dt.date, store: str, weekly: bool | None = None) -> int:
+    """Grade the slate, build today's cheat sheet, the "cashed" X recaps of the slate's winners and, on Mondays, the
+    weekly recap (Reddit + X). No daily results card since 2026-10-30 (user: weekly only); no Instagram."""
+    grade_open(store, day)
+    try:
+        cmd_sheet(today_et(), store)
+    except Exception as e:                        # e.g. sql/023 not applied (slot 'sheet'): never blocks the results
+        print(f"cheat sheet failed: {e}")
+    allp = db.select("content_picks", "*") if db.exists("content_picks") else pd.DataFrame()
+    if len(allp):
+        allp["stat_label"] = allp["market"].map(MARKET_LABEL)
+    d = out_dir(today_et())
+    images, posts = {}, []
+    # Monday morning (the slate being graded is Sunday's): the weekly recap
+    if weekly or (weekly is None and day.weekday() == 6):
+        w = weekly_parts(allp, day, db.select("v_public_summary", "*"))
+        if w:
+            img = "weekly.png"
+            images[img] = cards.render(cards.weekly_card(**w, show_potd=POTD_ON), d / img)
+            cw = captions.weekly(**w, show_potd=POTD_ON)
+            t = at_least(dt.time(9, 0))
+            posts += [{"name": "weekly", "platform": "reddit", "title": cw["reddit_title"], "body": cw["reddit"],
+                       "image": img, "post_at": t},
+                      {"name": "weekly", "platform": "x", "body": cw["x"], "image": img, "post_at": t}]
+    posts += recap_posts(allp, day)
+    if not posts:
+        print(f"no results posts for {day} (no winners to recap, not a Monday)")
+        return 0
+    store_posts(today_et(), "results", posts, images, store)
+    return 0
+
+
+def cmd_cleanup() -> int:
+    cutoff = today_et() - dt.timedelta(days=KEEP_DAYS)
+    old = db.select("content_posts", "image_path", {"post_date": f"lt.{cutoff}", "image_path": "not.is.null"})
+    for p in sorted(set(old["image_path"])) if len(old) else []:
+        db.storage_delete(BUCKET, p)
+    n = db.delete("content_posts", {"post_date": f"lt.{cutoff}"})
+    print(f"deleted {n} posts and {0 if old.empty else old['image_path'].nunique()} images before {cutoff}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("task", choices=["shortlist", "picks", "results", "cleanup"])
+    ap.add_argument("--date", type=dt.date.fromisoformat)
+    ap.add_argument("--picks-file")
+    ap.add_argument("--store", choices=["local", "supabase"], default="local")
+    ap.add_argument("--force", action="store_true")
+    ap.add_argument("--weekly", action="store_true", help="results: add the weekly recap (automatic on Mondays)")
+    a = ap.parse_args(argv)
+    if a.task == "shortlist":
+        return cmd_shortlist(a.date or today_et(), a.store, a.force)
+    if a.task == "picks":
+        return cmd_picks(a.date or today_et(), a.picks_file, a.store, a.force)
+    if a.task == "results":
+        return cmd_results(a.date or today_et() - dt.timedelta(days=1), a.store, True if a.weekly else None)
+    return cmd_cleanup()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

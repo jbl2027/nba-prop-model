@@ -15,7 +15,10 @@ def test_due_modes_survive_late_cron_and_skip_done():
     at = lambda h, m: dt.datetime(2026, 11, 3, h, m, tzinfo=ET)
     nothing = lambda d, m: False
     assert daily.due_modes(at(2, 0), nothing) == []
-    assert daily.due_modes(at(5, 15), nothing) == [("overnight", dt.date(2026, 11, 2))]
+    # early right after overnight, in the same run; never before overnight has succeeded
+    assert daily.due_modes(at(5, 15), nothing) == [("overnight", dt.date(2026, 11, 2)), ("early", dt.date(2026, 11, 3))]
+    assert daily.due_modes(at(6, 15), lambda d, m: m == "overnight") == [("early", dt.date(2026, 11, 3))]
+    assert daily.due_modes(at(6, 15), lambda d, m: m in ("overnight", "early")) == []
     # cron 3 h late: overnight still runs, then morning, in that order
     assert daily.due_modes(at(13, 1), nothing) == [("overnight", dt.date(2026, 11, 2)), ("morning", dt.date(2026, 11, 3))]
     done = lambda d, m: m in ("overnight", "morning")
@@ -29,6 +32,7 @@ def test_replay_asof():
     d = dt.date(2025, 10, 21)
     assert daily.replay_asof("pretip", d) == dt.datetime(2025, 10, 21, 21, 30, tzinfo=dt.timezone.utc)
     assert daily.replay_asof("overnight", d).astimezone(ET).date() == dt.date(2025, 10, 22)
+    assert daily.replay_asof("early", d) == dt.datetime(2025, 10, 21, 10, 0, tzinfo=dt.timezone.utc)
 
 
 def _roster():
@@ -136,3 +140,31 @@ def test_season_avg_baseline_this_season_and_last_season_fallback():
     assert b.loc["c", "source"] == "last_season" and b.loc["c", "b_pts"] == 15 and b.loc["c", "n_games"] == 2
     assert b.loc["d", "source"] == "this_season" and b.loc["d", "b_pts"] == 30 and b.loc["d", "b_ast"] == 6
     assert b.loc["d", "b_pra"] == 30 + 4 + 6
+
+
+def test_history_cache_rereads_recent_games_and_falls_back_on_mismatch(tmp_path, monkeypatch):
+    from nbaprops import db
+    from nbaprops.pipeline import projector as pj
+
+    games = pd.DataFrame({"game_id": ["g1", "g2", "g3"], "game_date": ["2026-09-01", "2026-10-20", "2026-10-21"]})
+    server = pd.DataFrame({"game_id": ["g1", "g1", "g2", "g3"], "espn_player_id": ["1", "2", "1", "1"],
+                           "pts": [10, 12, 20, 30], "dq_flag": [False, False, False, True]})
+    reads = []
+
+    class Remote:
+        name = "supabase"
+
+        def read(self, table, columns="*", filters=None):
+            reads.append(filters)
+            return _apply(server, filters) if filters else server.copy()
+
+    monkeypatch.setattr(pj, "HISTORY_CACHE", str(tmp_path))
+    monkeypatch.setattr(db, "count", lambda t, _raw=None: int(server["dq_flag"].sum()) if _raw else len(server))
+    full = pj.read_player_games(Remote(), games)
+    assert reads == [None] and len(full) == 4                                  # no cache yet: one full read
+    server.loc[2, "pts"] = 21                                                  # a recent game changed
+    again = pj.read_player_games(Remote(), games)
+    assert reads[1] == {"game_id": "in.(g2,g3)"} and again.loc[again["game_id"] == "g2", "pts"].item() == 21
+    server.loc[0, "dq_flag"] = True                                            # an old game changed (DQ) -> full read
+    pj.read_player_games(Remote(), games)
+    assert reads[2:] == [{"game_id": "in.(g2,g3)"}, None]

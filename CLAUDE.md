@@ -65,6 +65,10 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   minutes restart from a long-memory average (h = 20 games, all game types, × 0.95; tuned on 2022-23
   only, `scripts/tune_min_carry.py`). The spec's 2-game minutes memory alone carried end-of-season /
   playoff minutes into opening night and lost to a plain last-season average (`reports/m3_cold_start.md`).
+- Early-season role changes lag (carryover counts like ~3.4 games; BENCH_SCALE_DOWN squeezes players just under 28).
+  Challenger (off; `reports/m3_minutes_role.md`, `scripts/backtest_minutes_role.py`): MIN_CARRY_WEIGHT = 1 + scale floor
+  0.85 passes the adapted 8.4 checks on 2023-26 (MIN -1%, first 15 games -1.3 to -1.8%; props ~flat). Promotion only after
+  the season-start freeze (2026-11-03) on the user's go, and only if M6 minutes (phase2) is not promoted instead.
 - Team changers (spec §1.3, mandatory): first 15 games with a new team (row team vs team of last game
   played; current team comes from the ESPN roster) -> padding × 0.5, half-lives × 0.7.
 - No-history players: position-average rates; minutes prior by draft bucket (lottery / rest of 1st /
@@ -76,6 +80,11 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
 ## Daily pipeline (`scripts/daily.py`, `.github/workflows/daily.yml`, `nbaprops/pipeline/`)
 - overnight (~5 AM ET): ingest box scores (target date + 2-day catch-up + open DQ retries) through the
   quality gate, recompute team context, grade every stored projection version -> `grades`.
+- early (from 3 AM ET, right after overnight succeeds; `sql/019`): the morning run, earlier, so the slate has projections
+  before 10 AM. Display only: Today / Edges show it until morning lands; tracked flags (Edge Results, CLV) stay morning /
+  pre-tip (007 `flag_pairs`). Supabase dispatches daily.yml (`ops.daily_tick`, sql/022: every 15 min, at most every 30 min
+  per run) until each run is `ok`: early 3:20-6:50, morning 9:50-11:50, pretip 17:05-18:35 ET (GitHub cron skipped the
+  morning on 2026-10-27).
 - morning (~10 AM ET) and pretip (~5:30 PM ET): ESPN rosters (current team), official injury report
   (last report <= as-of; ESPN roster flags only for teams the report doesn't cover), spread/total
   snapshot (timestamped), projections -> `projections` (one row per run_id × game × player; every
@@ -88,13 +97,17 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   Nor "28+ fixed, others scaled to 240" (scaling up hurts). Down-only variant is ON (user approved 2026-10-18)
   (`projector.BENCH_SCALE_DOWN`): teams over 240 keep 28+ min players fixed, others scaled down.
   The Actions summary shows players with expected minutes (P(play) × MIN) >= 10.
-- Cron fires hourly at :17 UTC (GitHub cron is often 1-4 h late or skipped: observed 2026-10-17/18);
+- Supabase dispatches every live run (sql/022); GitHub cron is a backup only, 6 a day at :17 UTC (8, 11, 15, 16, 22, 23;
+  each slot in the same ET window in EDT and EST; was hourly). GitHub cron is often 1-4 h late or skipped (2026-10-17/18, 10-27);
   `--mode auto` runs every mode due on the ET clock and not yet `ok` for its date, overnight first
-  (from 03:00), then morning (09:45-16:59) or pretip (from 17:00). Summary Markdown goes to the Actions
+  (from 03:00), then early (until 09:44), morning (09:45-16:59) or pretip (from 17:00). Summary Markdown goes to the Actions
   run summary page.
 - Replays (`--replay --date D --store local`) simulate the as-of time with knowable-then data (box
   listing as roster, official PDF <= as-of, ESPN closing line) and write only to `data/pipeline/`.
   `--include-started` = live sources on a slate that already tipped (run_kind `test`), for checks only.
+- History cache (`NBAPROPS_HISTORY_CACHE`, actions/cache in daily.yml): player_games is re-read only for the last 14
+  days; older rows come from the cache if its row count and dq_flag count match Supabase, else one full read (~50 MB
+  of PostgREST egress per full read). Lines read `prop_lines_last` (`sql/017`) for each key's latest rows.
 - Preseason games are ingested (season_type `preseason`) but never used as history.
 - Live slate runs insert today's games into `games` as scheduled rows (no score/venue) so line snapshots
   satisfy the `game_lines` FK; overnight ingest overwrites them. History and team context use final games only.
@@ -102,27 +115,125 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   this season, last season's average before a player's first game) for the dashboard accuracy view.
 
 ## Dashboard data layer (`sql/003_dashboard_views.sql`, `docs/DASHBOARD_SCHEMA.md`)
-- Lovable reads six read-only views with the anon key: `v_projections_latest`, `v_projection_versions`,
-  `v_results`, `v_daily_accuracy`, `v_games`, `v_pipeline_health`. anon has SELECT on these views only; raw
+- Lovable reads read-only views: `v_projections_latest`, `v_projection_versions`,
+  `v_results`, `v_daily_accuracy`, `v_games`, `v_pipeline_health` (+ the edge/CLV views below). Signed-in users only
+  (authenticated; the frontend's `supabase/auth-setup.sql`, admin-only pages via security_invoker + RLS). Raw
   tables keep RLS with no policies and all anon/authenticated grants revoked. Views run as owner (intended).
+- Signed-out (anon) = public pages only (`sql/016_public_pages.sql`): `v_public_summary` (landing box: last night / last 7
+  days / season, once per prop, CLV beat), `v_public_edge_results` (graded picks only, never today's pending picks),
+  `v_clv_daily` / `v_clv_by_market` / `v_clv_by_book`. 016 also revokes anon from every other view: re-run it after 007,
+  013, 014, 015 or auth-setup.sql (new views get anon by Supabase's default privileges).
 - Changing a view: edit 003 (it drops and recreates), keep `tests/test_dashboard_views.py` passing (DuckDB,
   `requirements-dev.txt`), update `docs/DASHBOARD_SCHEMA.md`.
+- Edge views (`sql/007_edge_views.sql`, after 008 from phase2): `v_edges`, `v_line_movement`, `v_edge_flags`, `v_clv`,
+  `v_edge_results`, `v_edge_summary`, `v_edge_thresholds` (building blocks `edge_pairs` / `edge_calc` not
+  granted). Flags use only lines fetched <= projection time; closing = last is_closing snapshot. Tests:
+  `tests/test_edge_views.py` (DuckDB). Anon access check: `python -m scripts.check_anon`.
+- `prop_edges_grouped` (`sql/012`, on v_edges): one row per player+game+market+side, best real-book offer, `book_count`,
+  `offers` JSON. 007 drops it: re-run 012 after re-running 007.
+- CLV page (`sql/013`): `v_clv_props` (once per prop, best offer; median consensus fallback), `v_clv_offers` (per book),
+  `v_clv_daily` / `v_clv_by_market` / `v_clv_by_book`; closing only after tip, preseason excluded, DFS line CLV only. Re-run 013 after 007.
+- Stored results (`sql/014_dashboard_store.sql`): v_edges, prop_edges_grouped, v_edge_flags, v_line_movement, v_edge_summary
+  and the five v_clv_* views select from `store_*` tables (same names/columns; the computing views are `*_live`).
+  `refresh_dashboard_store()` recomputes per game (game_id filter): lines.py calls it for today after every run; pg_cron
+  `nbaprops-dashboard-tick` (5 min: after a pipeline/lines run or a tip) and `nbaprops-dashboard-overnight` (08:15 UTC).
+  Dates refreshed > 1 h after their last tip are final. Re-run order after a view change: 007, 010, 012, 013, 014, 015, 016, 027.
+- Edge Results once per prop (`sql/015`, `v_edge_results_props`, authenticated only): scope `best` (best flag-time offer per
+  prop and version) or a book; `is_final` = morning only (user 2026-10-28: the record is graded at the morning line and price, the number bettors can
+  take when we post it; pre-tip-only props don't count; was pre-tip when present). 007 drops it.
+  `scripts.check_anon` checks anon = public pages only, and fails a public view slower than 1.5 s.
+
+- Public daily props pages (`sql/027`, 2026-11-02): `v_public_daily_props` (materialized, pg_cron every 15 min) = each
+  date's 10 strongest MORNING edges (scope best + is_final, one per player, real sportsbooks, strength 1-4x, P(play)
+  >= 0.9, not low confidence, no preseason), anon-readable incl. today's (the user approved showing 10 a day); results
+  fill in after grading. `v_public_prop_days` = per-date record (archive + sitemap). `ops.indexnow_tick` pings IndexNow
+  once per ET day from 10:30 (key e6ec6dfe85067d7449f869b6d258a2a8, served by the site at /<key>.txt). Frontend pages
+  /props and /props/<date> (Lovable). Re-run 027 after 015 or 016 (they drop v_edge_results_props).
+- Accounts (`sql/018`): `profiles` (display_name, referral_source, referral_other; filled by a trigger on auth.users from
+  signUp options.data; users read their own row and may update only display_name, admins read all), `v_referral_counts`
+  (security_invoker), `v_last_updated` (per date: projections_at, lines_checked_at, edges_refreshed_at). Authenticated only.
+- Player profile (`sql/020`): functions `player_info(p_player_key)` and `player_game_log(p_player_key, p_since)` (box score +
+  our last pre-tip projection + the game's middle sportsbook line per market), security definer, authenticated only (checked
+  by `scripts.check_anon`). Per-player calls, so no view scans every player.
+
+## Marketing content (`scripts/content.py`, `nbaprops/content/`, `.github/workflows/content.yml`, `sql/021`)
+- **The POTD is OFF since 2026-11-01** (user, after a 1-5 start: "I just want the POTD gone", for the foreseeable
+  future): `scripts/content.py` POTD_ON = False (no POTD pick, card, posts or record; the weekly card drops it). The
+  agent still runs and writes the props, parlay and X write-ups (AGENT_ON = True); docs/CONTENT_AGENT.md says no POTD.
+- Daily posts for Reddit / X (no Instagram since 2026-10-30, user): POTD card, one card per highlighted prop, an alt-line
+  parlay card, the morning cheat sheet, a weekly recap on Mondays (no daily results card since 2026-10-30), "cashed" recaps
+  (1080x1350 PNG, headless Chrome) and captions per platform. Read-only on model data; writes only `content_*` tables
+  and the private Storage bucket `content` (admins read; images and posts deleted after 30 days, picks kept).
+- Flow (ET), dispatched by `ops.content_tick` (pg_cron every 15 min, Vault PAT): results 08:15 (grades content picks,
+  + cleanup), shortlist 10:30 (needs the morning run until 10:50), morning agent (routine at 10:40 / 11:40 / 12:40 ET) reads it via
+  `content_agent_shortlist` and submits via `content_agent_submit` (Vault token `content_agent_token`, never the service
+  key), picks within 15 min of the agent's selection (rules fallback after 11:55). Picks are recorded in `content_picks` before tip and
+  never overwritten: the posted POTD record is the graded table, not a hand count.
+- Red flags (`nbaprops/content/picks.py`): P(play) < 0.9, injury report, low confidence, < 3 books, edge > 4x (news the
+  model hasn't seen), minutes gap (any direction 20%, or 8% in the pick's direction), recent form or this season against
+  the pick, a rotation teammate out (unders: no teammate redistribution until M7). Thresholds are screens, not model
+  parameters. No headshots (photo rights); no distribution curves until M8 is live.
+- Post text: the agent may send `copy` (its own Reddit / X / Instagram text: what stands out, line shopping from
+  `offers`, today's news). `captions.apply_copy` uses it only if it passes `check_copy` (X <= 280, no links on Reddit,
+  no "lock" / "guarantee" style words) and adds the POTD and props record lines; anything else keeps the template.
+  AI-isms: `nbaprops/content/slop.py` (patterns from a Reddit reader's call-out, 2026-10-31); the agent runs
+  `python3 -m nbaprops.content.slop <drafts>` until clean, `apply_copy` logs hits, `finalize` strips em dashes.
+  `captions.finalize` runs on every stored post: no 21+ / "not betting advice" text, no ** bold on Reddit (user, 2026-10-26;
+  the card images keep the 21+ footer). The daily props Reddit post always opens with "Season record: W-L. Last night: W-L, <mood>." (no units or ROI;
+  user 2026-10-29), replacing any record line the agent wrote.
+- Alt-line parlay (`nbaprops/content/parlay.py`, replaced the model-overs card 2026-10-30): 3-4 over candidates, each
+  bumped down a sportsbook milestone rung (>= 1 below the main line and our projection, cleared in >= 80% of his last 10,
+  leg -150 to -600), ONE book (DK / FD / BetMGM / Fanatics), different games, total -115 to +150; built at shortlist time
+  (`content_shortlists.alt_parlay`, sql/025, shown to the agent) and rebuilt at picks; the agent's `copy.parlay.reddit`
+  is used only if the legs match. Reddit (Parlay of the Day thread, info block in Unicode bold: ** showed literally when pasted, 2026-11-01;
+  no ** anywhere in that post) + X. Legs recorded as
+  kind `parlay` (over the rung); record counts from 2026-10-30 (parlay = loss if any leg loses). "Cashed" recap on a win.
+- Results task (08:15, `ops.content_tick`, sql/026: one dispatch a day + one retry if it stored nothing): grading,
+  cheat sheet, cashed X recaps of the slate's winners, Mondays the weekly recap (Reddit + X).
+  Weekly card without the POTD (2026-11-02, user): every morning edge last 7 days, beat-the-close % (v_public_summary
+  clv_beat), season record; no highlighted-picks block.
+- Content page "posted" checkboxes: `content_posts.posted_at`, set by `content_mark_posted` (admins, sql/026);
+  `store_posts` carries it over when a slot is rebuilt.
+- Mondays the results task also builds the weekly recap (Mon-Sun POTD tiles, week + all-time POTD record, all flagged
+  edges last 7 days); `--weekly` forces it.
+- X reboot (2026-10-28, `nbaprops/content/xposts.py`, `sql/023`): every post has a suggested ET time (`post_at`).
+  Results job (no extra Actions run) also builds the morning **cheat sheet** (slot `sheet`, X + IG ~8:30: props that
+  hit in >= 80% of the last 10 games (>= 5 games, may span seasons), model on the same side; >= 70% if fewer
+  than 5 players; lighter screen than POTD: P(play) >= 0.85, not on the injury report, >= 2 books, no 0.5 lines; user 2026-10-29) and `cashed_N` X
+  recaps for the slate's winning POTD / props (reuse that day's card; the user quotes the original tweet). Picks: one X
+  post per pick (`x_potd`, `x_prop_N`: Unicode-bold headline built by code, the agent's bullets or template bullets,
+  rotating CTA + hashtags, fit to 280) and `x_question`; POTD ~11:00, then ~45 min apart, all before first tip - 30 min.
+  Wording rotates by date (`xposts.choose`; no repeats within a day). No list tweet / thread any more. Comment replies: deferred.
+- Local: `python -m scripts.content shortlist|picks|results [--date D] [--picks-file F] [--weekly]` -> `data/content/<date>/`.
+
+## Frontend (Lovable, separate repo)
+- `jbl2027/hardwood-projection-keeper`, cloned at `C:\Users\lasal\Projects\hardwood-projection-keeper` (readable via
+  `.claude/settings.local.json` additionalDirectories). Lovable syncs both ways with its `main`: `git pull` before reading;
+  read-only unless the user asks for a change, and then work on a branch, never push to its main.
 
 ## Prop line collection (`nbaprops/lines.py`, `scripts/lines.py`, `.github/workflows/lines.yml`, `sql/004`)
 - Collection only (no edges, not used by the model). Separate workflow: never touches daily.yml or its tables.
 - PropLine API (`X-API-Key` header, key `PROPLINE_API_KEY`; never print it). Free tier 1,000 requests/UTC day,
   every request counts (events list too). Our hard cap: 700 per UTC day in `prop_api_usage` (PropLine's own
-  `x-daily-used` header is respected as well). One request per open game per run (8 markets x 6 books).
-- Every 30 min at :03/:33, 10:03 AM - 10:03 PM ET (month/day-limited UTC crons for EDT/EST; verified for
-  every day of 2026-30). Games come from ESPN (free); PropLine NBA events carry no ESPN id, so they are matched
+  `x-daily-used` header is respected as well). One request per open game per run (8 markets x 6 books: DraftKings, FanDuel, BetMGM, Pinnacle, Fanatics,
+  PrizePicks; Fanatics added and Underdog dropped 2026-10-29; Novig tried 10-29/30, dropped and its rows deleted (user:
+  jumpy exchange prices); extra books cost no quota, only DB space).
+- Dispatched by Supabase (`sql/011_lines_scheduler.sql`, docs/LINES_SCHEDULER.md): pg_cron every 5 min runs
+  `ops.lines_tick()`, which calls GitHub's workflow-dispatch API via pg_net (PAT in Vault `github_lines_pat`) at the :07
+  slots (hourly since sql/024, 2026-10-28, to save Actions minutes; was :07/:37) and 8-13 min before each tip (ESPN scoreboard via pg_net), 7 AM - 11 PM ET (10 AM before 2026-10-24). GitHub cron skipped most runs on
+  2026-10-19/20. lines.yml cron is a safety net only: 3 runs a day (15/19/23 UTC, Oct-Jun). Games come from ESPN (free); PropLine NBA events carry no ESPN id, so they are matched
   on NBA team ids + tip within 3 h (`prop_events`; events list at most every 2 h, only if a game is unmapped).
-- Stored: main lines only (Underdog: payout_multiplier 1.0 on every side); a (game, book, market, player) row
+- Stored: main lines only (Underdog: payout_multiplier 1.0 on every side; `lines.real_main`: no side beyond +/-2000 for any
+  book); a (game, book, market, player) row
   only when line/prices/suspension changed since its last stored row; a game's final-30-min snapshot stores
   every line (`is_closing`; `prop_closing_lines` = last one, `prop_closing_gap` = how close to tip). Players:
   PropLine `nba:<id>` -> crosswalk; else live ESPN roster name match -> `e:<espn id>`; else player_key null
   (`prop_players` + `prop_runs.unmapped`).
+- Alt lines (`prop_alt_lines`, sql/025, from 2026-10-30): sportsbook milestones ("10+ Assists" stored as over 9.5) and
+  alternate over/under lines (PrizePicks goblin/demon in `variant`), same request, change-only even at closing
+  (`is_closing` marks rows fetched then), not pruned, not read by dashboard views. Used by the alt parlay; later M8.
 - `change_kind` per row (sql/005): opening | line | suspension | price | unchanged. Weekly prune (lines.yml
-  `prune` job, Mondays 12:17 UTC): for ISO weeks whose games are all > 14 days old, price-only ticks
+  `prune` job, Mondays 12:17 UTC): for ISO weeks whose games are all > 90 days old (14 before Supabase Pro, 2026-10-29), price-only ticks
   (`change_kind = price`, not closing) -> zstd Parquet `archive/prop_lines_archive/<week>.parquet` in Supabase
   Storage (merged with an existing file), re-downloaded and verified, THEN deleted; logged in `prop_prunes`.
   Never deletes opening rows, line moves, suspension flips, closing rows or unclassified (null) rows.
@@ -151,7 +262,7 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   (scheduled) and writes to Supabase Postgres. A Lovable dashboard later reads Supabase (read-only).
 - Secrets: `.env` locally (gitignored); GitHub Actions secrets `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`.
 - Model artifacts → Supabase Storage, versioned; keep the last 3 champions for rollback.
-- Supabase free tier = 500 MB: store player-game rows and parsed features, not raw JSON. Raw pulls stay
+- Supabase Pro since 2026-10-29 (8 GB database, 100 GB Storage; was free tier 500 MB): still store player-game rows and parsed features, not raw JSON. Raw pulls stay
   local under `data/raw/` (gitignored), versioned with fetch timestamps.
 - GitHub cron is UTC and can be delayed: schedule with slack, make jobs idempotent, and store every
   projection version with timestamps.
@@ -223,6 +334,6 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
 - Stopgaps backtest (appearance-share P(play), 240-minute scaling): `python -m scripts.backtest_stopgaps`
   → `reports/m3_stopgaps.md` (+ `appearance_prior` in `reference/structural_params.json`)
 - Prop lines: `python -m scripts.lines [--store local] [--date D] [--prune]` (`sql/004`, `sql/005` first)
-- Daily pipeline: `python -m scripts.daily --mode auto|overnight|morning|pretip[,..] [--date D] [--replay]
+- Daily pipeline: `python -m scripts.daily --mode auto|overnight|early|morning|pretip[,..] [--date D] [--replay]
   [--include-started] [--store supabase|local]`
 - Prefix Python commands with `PYTHONIOENCODING=utf-8` in Git Bash (player names break cp1252).

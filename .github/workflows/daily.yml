@@ -1,15 +1,20 @@
 name: daily
 
-# GitHub cron is UTC and often fires 1-4 h late (or not at all) at busy times. So it fires hourly at an
-# off-peak minute and scripts.daily --mode auto runs whatever is due on the ET clock and not yet done
-# (overnight from 03:00, morning 09:45-16:59, pretip from 17:00). A run with nothing due exits in seconds.
+# Primary trigger: Supabase (ops.daily_tick, sql/022) dispatches `mode auto` every 15 min until each run is ok:
+# overnight + early 3:20-6:50, morning 9:50-11:50, pretip 17:05-18:35 ET. scripts.daily --mode auto runs whatever is due
+# on the ET clock and not yet done (overnight from 03:00, early until 09:44, morning 09:45-16:59, pretip from 17:00);
+# a run with nothing due exits in seconds. GitHub cron (UTC, often late or skipped) is only a backup now, 6 a day
+# (was hourly, ~700 Actions min/month), each slot inside the same ET window in both EDT and EST:
+#   08:17 UTC = 4:17 / 3:17 AM (overnight, early)   11:17 UTC = 7:17 / 6:17 AM (overnight, early)
+#   15:17 UTC = 11:17 / 10:17 AM (morning)          16:17 UTC = 12:17 PM / 11:17 AM (morning)
+#   22:17 UTC = 6:17 / 5:17 PM (pretip)             23:17 UTC = 7:17 / 6:17 PM (pretip)
 on:
   schedule:
-    - cron: "17 * * * *"
+    - cron: "17 8,11,15,16,22,23 * * *"
   workflow_dispatch:
     inputs:
       mode:
-        description: "auto | overnight | morning | pretip, or a comma list (e.g. morning,overnight)"
+        description: "auto | overnight | early | morning | pretip, or a comma list (e.g. morning,overnight)"
         default: auto
       date:
         description: "ET date (YYYY-MM-DD); blank = today (overnight: yesterday)"
@@ -43,6 +48,8 @@ jobs:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
       PYTHONIOENCODING: utf-8
+      # player_games history kept between runs (projector.read_player_games): re-read only the last 14 days, not ~50 MB
+      NBAPROPS_HISTORY_CACHE: ${{ github.workspace }}/history_cache
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -50,6 +57,11 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements.txt
+      - uses: actions/cache/restore@v4
+        with:
+          path: history_cache
+          key: history-${{ github.run_id }}
+          restore-keys: history-
       - name: Run pipeline
         env:
           MODE: ${{ inputs.mode || 'auto' }}
@@ -61,6 +73,11 @@ jobs:
         run: |
           python -m scripts.daily --mode "$MODE" ${DATE:+--date "$DATE"} $REPLAY $STARTED $FORCE \
             --store "$STORE" --local-dir pipeline_out
+      - uses: actions/cache/save@v4   # only when the cache changed (a run with nothing due leaves it as it was)
+        if: always() && hashFiles('history_cache/player_games.parquet') != ''
+        with:
+          path: history_cache
+          key: history-${{ hashFiles('history_cache/player_games.parquet') }}
       - uses: actions/upload-artifact@v4
         if: always() && inputs.store == 'local'
         with:

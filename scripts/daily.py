@@ -8,12 +8,15 @@ Modes:
   overnight  ingest the target date's box scores (+2 days catch-up, + open data-quality retries) through
              the quality gate, recompute team context, grade every stored projection version for them.
              Default target: yesterday (ET).
+  early      same as morning, right after overnight (from 3 AM ET), so the slate has projections before
+             morning. Display only: edges are flagged and tracked from morning / pre-tip (sql/007).
   morning    rosters, injury report, spread/total snapshot, projections (~10 AM ET).
   pretip     same again (~5:30 PM ET) as a new version; games that already tipped are skipped.
 Every run writes a pipeline_runs row and a Markdown summary ($GITHUB_STEP_SUMMARY when on Actions).
 --mode auto (hourly cron) runs every mode that is due on the ET clock and has not yet succeeded for its date:
-overnight from 03:00 (yesterday's games, first), morning 09:45-16:59, pretip from 17:00 (--force reruns).
-Replays simulate the as-of time (morning 10:00, pretip 17:30, overnight 05:00 next day ET) and use only
+overnight from 03:00 (yesterday's games, first), early 03:00-09:44 (once overnight has succeeded), morning
+09:45-16:59, pretip from 17:00 (--force reruns).
+Replays simulate the as-of time (early 06:00, morning 10:00, pretip 17:30, overnight 05:00 next day ET) and use only
 data knowable then; --store local writes to data/pipeline/<kind>/ and never touches Supabase.
 """
 from __future__ import annotations
@@ -38,19 +41,24 @@ from nbaprops import tables
 log = logging.getLogger("daily")
 ROOT = Path(__file__).resolve().parents[1]
 # ET clock: a mode is due from its start time until it has succeeded for the date (GitHub cron fires hourly
-# and is often 1-4 h late, so there are no narrow windows). Morning is skipped once pretip is due.
-WINDOWS = {"overnight": (dt.time(3, 0), dt.time(23, 59)), "morning": (dt.time(9, 45), dt.time(16, 59)),
-           "pretip": (dt.time(17, 0), dt.time(23, 59))}
-REPLAY_ASOF = {"morning": dt.time(10, 0), "pretip": dt.time(17, 30), "overnight": dt.time(5, 0)}
+# and is often 1-4 h late, so there are no narrow windows). Early is skipped once morning is due, morning once
+# pretip is. Dict order = run order.
+WINDOWS = {"overnight": (dt.time(3, 0), dt.time(23, 59)), "early": (dt.time(3, 0), dt.time(9, 44)),
+           "morning": (dt.time(9, 45), dt.time(16, 59)), "pretip": (dt.time(17, 0), dt.time(23, 59))}
+REPLAY_ASOF = {"early": dt.time(6, 0), "morning": dt.time(10, 0), "pretip": dt.time(17, 30), "overnight": dt.time(5, 0)}
 MAX_NEW_BIOS = 80
 
 
 def due_modes(now_et: dt.datetime, done) -> list[tuple[str, dt.date]]:
     """(mode, target date) still due at now_et, in run order; done(date, mode) -> already succeeded.
-    Overnight (yesterday's games) runs first so the slate projections see last night's box scores."""
+    Overnight (yesterday's games) runs first so the slate projections see last night's box scores; early waits for
+    it (due only when overnight already succeeded or runs first in this same run)."""
     today, t = now_et.date(), now_et.time()
-    targets = {"overnight": today - dt.timedelta(days=1), "morning": today, "pretip": today}
-    return [(m, targets[m]) for m, (a, b) in WINDOWS.items() if a <= t <= b and not done(targets[m], m)]
+    targets = {"overnight": today - dt.timedelta(days=1), "early": today, "morning": today, "pretip": today}
+    due = [(m, targets[m]) for m, (a, b) in WINDOWS.items() if a <= t <= b and not done(targets[m], m)]
+    if ("early", today) in due and ("overnight", targets["overnight"]) not in due             and not done(targets["overnight"], "overnight"):
+        due.remove(("early", today))
+    return due
 
 
 def replay_asof(mode: str, date: dt.date) -> dt.datetime:
@@ -292,7 +300,7 @@ def run_one(mode: str, target: dt.date, args, started: dt.datetime, store, live:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", default="auto", help="auto | overnight | morning | pretip, or a comma list run in order")
+    ap.add_argument("--mode", default="auto", help="auto | overnight | early | morning | pretip, or a comma list run in order")
     ap.add_argument("--date", help="ET slate date (overnight: the date to ingest); default today / yesterday")
     ap.add_argument("--replay", action="store_true", help="simulate a past date as if live")
     ap.add_argument("--include-started", action="store_true",
@@ -330,8 +338,12 @@ def main() -> None:
         default = {"overnight": now_et.date() - dt.timedelta(days=1)}
         todo = [(m, dt.date.fromisoformat(args.date) if args.date else default.get(m, now_et.date()))
                 for m in args.mode.split(",")]
-    statuses = [run_one(m, d, args, dt.datetime.now(dt.timezone.utc) if i else started, store, live)
-                for i, (m, d) in enumerate(todo)]
+    statuses = []
+    for i, (m, d) in enumerate(todo):
+        if m == "early" and args.mode == "auto" and "failed" in statuses:   # overnight failed: no stale-history early run
+            log.warning("early %s skipped: overnight failed in this run", d)
+            continue
+        statuses.append(run_one(m, d, args, dt.datetime.now(dt.timezone.utc) if i else started, store, live))
     if "failed" in statuses:
         sys.exit(1)
 

@@ -46,6 +46,12 @@ MIN_HALF_LIFE = 2.0          # DARKO minutes half-life (games), in season
 MIN_CARRY_HALF_LIFE = 20.0
 MIN_CARRY_REGULAR_ONLY = False      # playoff minutes included: better on 2022-23
 MIN_CARRY_SCALE = 0.95
+# Challengers (scripts/backtest_minutes_role.py; None = current behaviour, which is what runs live):
+#   MIN_CARRY_WEIGHT  the carried-over average counts as this many games at season start (current: the decayed game
+#                     weight already accumulated, about 3.4 for a regular at h = 2).
+#   MIN_ROLE_RESET    drop the carryover once this season's games (>= 2) average this many minutes away from it.
+MIN_CARRY_WEIGHT: float | None = None
+MIN_ROLE_RESET: float | None = None
 HISTORY_TYPES = ("regular", "playin", "playoffs")
 ABSENCE_GAMES = 10           # spec §2.4: return-from-injury when 10+ games missed
 
@@ -246,6 +252,8 @@ def project(df: pd.DataFrame, kmin: dict[str, float], rookie_min: dict[str, floa
         sx = np.zeros(len(cnt)); sn = np.zeros(len(cnt))
         sm = np.zeros(len(PCTS)); sa = np.zeros(len(PCTS))
         smin = sw = slong = swlong = 0.0
+        ssm = ssw = 0.0                                # this season only (role-reset challenger)
+        carry_avg, season_min_sum, reset_done = np.nan, 0.0, False
         last_season = last_team = tc_team = None
         last_tgn = np.nan
         games = season_games = tc_count = 0
@@ -255,7 +263,12 @@ def project(df: pd.DataFrame, kmin: dict[str, float], rookie_min: dict[str, floa
                 pull = 1 - SEASON_PULL
                 sx *= pull; sn *= pull; sm *= pull; sa *= pull
                 if swlong > 0:                         # restart minutes from the long-memory average
-                    smin = MIN_CARRY_SCALE * slong / swlong * sw
+                    carry_avg = MIN_CARRY_SCALE * slong / swlong
+                    if MIN_CARRY_WEIGHT is not None:
+                        sw = MIN_CARRY_WEIGHT
+                    smin = carry_avg * sw
+                ssm = ssw = season_min_sum = 0.0
+                reset_done = False
                 last_season, season_games, last_tgn, ret = season[i], 0, np.nan, None
             if last_team is not None and team[i] != last_team and team[i] != tc_team:
                 tc_team, tc_count = team[i], 0         # new team (trade or offseason move)
@@ -266,6 +279,9 @@ def project(df: pd.DataFrame, kmin: dict[str, float], rookie_min: dict[str, floa
             kk = TEAM_CHANGE_K if tc else 1.0
             rate[i] = (sx + kk * k_c * PC[i]) / (sn + kk * k_c)
             pct[i] = (sm + kk * k_p * PP[i]) / (sa + kk * k_p)
+            if (MIN_ROLE_RESET is not None and not reset_done and season_games >= 2 and not np.isnan(carry_avg)
+                    and abs(season_min_sum / season_games - carry_avg) > MIN_ROLE_RESET):
+                smin, sw, reset_done = ssm, ssw, True    # new role: this season's games only from here on
             mins[i] = smin / sw if sw > 0 else rmin[i]
             info["n_hist"][i], info["n_season"][i] = games, season_games
             info["tc_games"][i], info["games_missed"][i] = (tc_count if tc else 0), missed
@@ -277,6 +293,7 @@ def project(df: pd.DataFrame, kmin: dict[str, float], rookie_min: dict[str, floa
                 sx = sx * dc + X[i]; sn = sn * dc + MIN[i]
                 sm = sm * dp + MK[i]; sa = sa * dp + AT[i]
                 smin = smin * d_m + MIN[i]; sw = sw * d_m + 1.0
+                ssm = ssm * d_m + MIN[i]; ssw = ssw * d_m + 1.0; season_min_sum += MIN[i]
                 if carry_ok[i]:
                     slong = slong * d_l + MIN[i]; swlong = swlong * d_l + 1.0
                 last_season, last_team, last_tgn = season[i], team[i], tgn[i]

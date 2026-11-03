@@ -30,6 +30,10 @@ def odds(over=-110, line=26.5, ud_mult=1.0):
                 outcome("Over", 8.5, 107, mult=1.07), outcome("Under", 8.5, -132, mult=0.89)]},
             {"key": "player_assists", "line_type": "main", "outcomes": [
                 outcome("Over", 5.5, -112, mult=ud_mult), outcome("Under", 5.5, -112, mult=ud_mult)]}]},
+        {"key": "fanatics", "markets": [{"key": "player_assists", "line_type": "main", "outcomes": [   # never moves
+            outcome("Over", 5.5, -112), outcome("Under", 5.5, -112)]},
+            {"key": "player_points", "line_type": "main", "outcomes": [        # lopsided leftover order: dropped
+                outcome("Over", 24.5, 733), outcome("Under", 24.5, -99900)]}]},
         {"key": "bovada", "markets": [{"key": "player_points", "line_type": "main", "outcomes": pts()}]}]}
 
 
@@ -65,11 +69,17 @@ def at(h, m=0):
     return dt.datetime(2026, 10, 20, h, m, tzinfo=UTC)
 
 
-def test_parse_keeps_main_lines_of_our_books_and_underdog_at_1x():
+def test_parse_keeps_main_lines_of_our_books(monkeypatch):
     rows, unmapped = lines.parse_odds(odds(), {"game_id": "g1", "home": "NYK", "away": "PHI"}, at(15), False,
                                       {"nba:1628369": "1628369"}, {})
     got = {(r["book"], r["market"]): r for r in rows}
-    assert set(got) == {("draftkings", "pts"), ("underdog", "ast")}         # no milestone/q1/blocks/bovada/UD 1.07x
+    assert set(got) == {("draftkings", "pts"), ("fanatics", "ast")}   # no milestone/q1/blocks/bovada/underdog, no -99900
+    # underdog (dropped 2026-10-29) keeps its 1.0x-payout guard if it's ever added back
+    monkeypatch.setattr(lines, "BOOKS", [*lines.BOOKS, "underdog"])
+    rows, _ = lines.parse_odds(odds(), {"game_id": "g1", "home": "NYK", "away": "PHI"}, at(15), False,
+                               {"nba:1628369": "1628369"}, {})
+    assert ("underdog", "ast") in {(r["book"], r["market"]) for r in rows}
+    assert ("underdog", "reb") not in {(r["book"], r["market"]) for r in rows}     # UD 1.07x
     assert got[("draftkings", "pts")]["over_price"] == -110 and got[("draftkings", "pts")]["under_price"] == -110
     assert got[("draftkings", "pts")]["player_key"] == "1628369" and not unmapped
 
@@ -107,9 +117,42 @@ def test_cap_skips_and_is_logged(env):
 def test_no_propline_call_before_window_or_without_open_games(env):
     store, _ = env
     c = Fake(odds())
-    assert lines.run(store, now_utc=at(13, 30), client=c)["status"] == "before_window"   # 9:30 AM EDT
+    assert lines.run(store, now_utc=at(10, 30), client=c)["status"] == "before_window"   # 6:30 AM EDT
     assert lines.run(store, now_utc=at(23, 30), client=c)["status"] == "no_games"        # tipped
     assert c.calls == []
+
+
+def test_recent_snapshot_skips_duplicate_trigger_but_not_closing(env):
+    store, _ = env
+    lines.run(store, now_utc=at(14, 3), client=Fake(odds()))
+    c = Fake(odds())
+    r = lines.run(store, now_utc=at(14, 7), client=c)                        # backup cron 4 min after the scheduler
+    assert c.calls == [] and "snapshotted < 10 min ago: PHI@NYK" in r["detail"]
+    lines.run(store, now_utc=at(22, 25), client=Fake(odds()))               # 35 min before tip: not closing
+    c = Fake(odds())
+    assert lines.run(store, now_utc=at(22, 33), client=c)["games"][0]["closing"] and c.calls == ["odds:99"]
+    c = Fake(odds())
+    lines.run(store, now_utc=at(22, 37), client=c)                           # closing already taken 4 min ago
+    assert c.calls == []
+    c = Fake(odds())
+    assert lines.run(store, now_utc=at(22, 50), client=c)["games"][0]["closing"]   # pre-tip run 10 min before tip
+    assert c.calls == ["odds:99"]
+
+
+def test_pretip_runs_despite_recent_slot_snapshot(env):
+    store, _ = env
+    lines.run(store, now_utc=at(22, 37), client=Fake(odds()))               # :37 slot, 23 min before the 23:00 tip
+    c = Fake(odds())
+    r = lines.run(store, now_utc=at(22, 47), client=c)                       # pre-tip trigger 10 min later (< MIN_GAP)
+    assert c.calls == ["odds:99"] and r["games"][0]["closing"] and r["games"][0]["minutes_to_tip"] == 13.0
+    c = Fake(odds())
+    lines.run(store, now_utc=at(22, 50), client=c)                           # a second trigger in the window: skipped
+    assert c.calls == []
+
+
+def test_due_anyway_windows():
+    assert lines.due_anyway(35, 28) and lines.due_anyway(23, 13) and lines.due_anyway(40, 12)
+    assert not lines.due_anyway(23, 26) and not lines.due_anyway(13, 10) and not lines.due_anyway(60, 50)
 
 
 def test_match_events_needs_teams_and_time():
@@ -139,8 +182,9 @@ def test_prune_archives_verifies_then_deletes_only_price_ticks(env):
     kinds = pl["change_kind"].value_counts().to_dict()
     assert kinds == {"opening": 2, "price": 3, "line": 1, "unchanged": 1}    # 1 price row is a closing row: kept
     bucket = lines.LocalBucket(store.root)
-    assert lines.prune(store, bucket, now_utc=dt.datetime(2026, 11, 2, 12, tzinfo=UTC)) == []   # week not old enough
-    logs = lines.prune(store, bucket, now_utc=dt.datetime(2026, 11, 9, 12, tzinfo=UTC))
+    assert lines.prune(store, bucket, now_utc=dt.datetime(2026, 11, 9, 12, tzinfo=UTC)) == []   # default: 90 days
+    assert lines.prune(store, bucket, now_utc=dt.datetime(2026, 11, 2, 12, tzinfo=UTC), keep_days=14) == []
+    logs = lines.prune(store, bucket, now_utc=dt.datetime(2026, 11, 9, 12, tzinfo=UTC), keep_days=14)
     assert len(logs) == 1 and logs[0]["status"] == "ok" and logs[0]["week"] == "2026-W43"
     assert logs[0]["rows_archived"] == logs[0]["rows_in_file"] == logs[0]["rows_deleted"] == 2
     left = pd.read_parquet(store.root / "prop_lines.parquet")
@@ -162,3 +206,23 @@ def test_script_summaries_render():
          "rows_inserted": 1, "rows_unchanged": 0, "games": [{"game": "PHI@NYK", "tip_et": "19:00", "minutes_to_tip": 27,
                                                              "closing": True, "http": 200, "lines": 1, "inserted": 1}]}
     assert "PHI@NYK" in cli.summary_md(r)
+
+
+def test_refresh_dashboard_reports_and_never_raises(monkeypatch):
+    import requests
+    from nbaprops import db
+    calls = []
+    monkeypatch.setattr(db, "rpc", lambda fn, **a: calls.append((fn, a)) or {"games": 3, "ms": 250})
+    assert lines.refresh_dashboard(dt.date(2026, 10, 21)) == "Dashboard store refreshed: 3 games in 250 ms."
+    assert calls == [("refresh_dashboard_store", {"p_dates": ["2026-10-21"], "p_caller": "lines"})]
+
+    def boom(fn, **a):
+        r = requests.Response(); r.status_code = 500
+        raise requests.HTTPError(response=r)
+    monkeypatch.setattr(db, "rpc", boom)
+    assert "failed (HTTPError 500)" in lines.refresh_dashboard(dt.date(2026, 10, 21))
+
+
+def test_real_main_drops_placeholders():
+    assert lines.real_main("draftkings", [-112, -108]) and lines.real_main("draftkings", [None, -150])
+    assert lines.real_main("draftkings", [-800, 500]) and not lines.real_main("fanduel", [-99900, 2500])

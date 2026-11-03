@@ -157,15 +157,19 @@ def minutes_high(df: pd.DataFrame, n: int = HIGH_GAMES) -> pd.Series:
     return pd.Series(out, index=df.index)
 
 
-def scale_bench(p: pd.DataFrame, fixed_min: float = 28.0, target: float = TEAM_MINUTES, up: bool = True) -> pd.DataFrame:
+def scale_bench(p: pd.DataFrame, fixed_min: float = 28.0, target: float = TEAM_MINUTES, up: bool = True,
+                min_p_play: float = 0.0, min_factor: float = 0.0) -> pd.DataFrame:
     """Per (game, team): players projected >= fixed_min keep their minutes; everyone else gets one common
     factor s so that Σ P(play)·minutes = target. Scaling up is capped at each player's rolling season high
     (`min_high`; no history -> not scaled up). s >= 0; if even everyone at the cap is short, all sit at the cap.
     Counting projections scale with each player's own minutes factor. up=False: only teams over target are
-    scaled (down). Adds min_scale."""
+    scaled (down). Adds min_scale. Challengers (scripts/backtest_minutes_role.py; defaults = current): players with
+    P(play) < min_p_play are neither counted nor scaled (fringe players); the factor never goes below min_factor."""
     p = p.copy()
     key = [p["game_id"], p["team"]]
     m, pp = p["proj_min"].fillna(0.0), p["p_play"]
+    fringe = (pp < min_p_play).to_numpy()
+    m = m.where(~fringe, 0.0)                          # fringe players: out of the sum, and left unscaled below
     fixed = m >= fixed_min
     cap = np.maximum(p["min_high"].fillna(m), m) if up else m
     need = (target - (pp * m).where(fixed, 0.0).groupby(key).transform("sum")).clip(lower=0)
@@ -176,8 +180,9 @@ def scale_bench(p: pd.DataFrame, fixed_min: float = 28.0, target: float = TEAM_M
         got = (pp * np.minimum(m * s, cap) * other).groupby(key).transform("sum")
         over = got.to_numpy() > need.to_numpy()
         hi, lo = np.where(over, s, hi), np.where(over, lo, s)
-    new = np.where(fixed, m, np.minimum(m * (lo + hi) / 2, cap))
-    f = pd.Series(np.where(m > 0, new / m.where(m > 0, 1.0), 1.0), index=p.index)
+    sfac = (lo + hi) / 2 if up else np.maximum((lo + hi) / 2, min_factor)
+    new = np.where(fixed, m, np.minimum(m * sfac, cap))
+    f = pd.Series(np.where(m > 0, new / m.where(m > 0, 1.0), 1.0), index=p.index).where(~fringe, 1.0)
     for c in SCALED:
         if f"proj_{c}" in p:
             p[f"proj_{c}"] = p[f"proj_{c}"] * f

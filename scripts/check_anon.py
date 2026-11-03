@@ -1,0 +1,81 @@
+"""Dashboard access check with the anon key (SUPABASE_ANON_KEY in .env; never printed).
+
+    python -m scripts.check_anon
+
+Signed-out visitors (anon) may read only the public pages (sql/016: the landing-page summary, Edge Results, CLV
+aggregates); every other dashboard view (signed-in only since the frontend's supabase/auth-setup.sql), raw tables, the
+stored tables (sql/014), the internal views, the signed-in functions (RPC, sql/020) and the content tables (sql/021,
+admins only; the agent RPC needs its token) must be blocked. Each public view is then timed with a full select
+(PostgREST's first 1,000 rows, best of 2): over SLOW_S seconds fails. Exit 1 on any failure. A view that does not exist
+yet (sql file not applied) is reported as missing.
+"""
+from __future__ import annotations
+
+import os
+import sys
+import time
+
+import requests
+
+VIEWS = ["v_public_summary", "v_public_edge_results", "v_clv_daily", "v_clv_by_market", "v_clv_by_book",
+         "v_public_daily_props", "v_public_prop_days"]   # sql/027: the daily public props pages
+BLOCKED = ["v_projections_latest", "v_projection_versions", "v_results", "v_daily_accuracy", "v_games", "v_pipeline_health",
+           "v_edges", "v_line_movement", "v_edge_flags", "v_clv", "v_edge_results", "v_edge_summary", "v_edge_thresholds",
+           "prop_edges_grouped", "v_clv_offers", "v_clv_props", "v_edge_results_props",
+           "profiles", "v_referral_counts", "v_last_updated",
+           "projections", "grades", "prop_lines", "prop_closing_lines", "projection_dists", "v_prop_probs", "v_projection_dists",
+           "edge_pairs", "edge_calc", "clv_closing_main", "edges_live", "edges_grouped_live", "edge_flags_live",
+           "line_movement_live", "edge_summary_live", "clv_offers_live", "clv_props_live", "clv_daily_live",
+           "store_edges", "store_edge_flags", "store_clv_props", "store_refresh_runs", "indexnow_pings",
+           "content_shortlists", "content_selections", "content_picks", "content_posts"]
+BLOCKED_RPC = {"player_info": {"p_player_key": "1628983"}, "player_game_log": {"p_player_key": "1628983"},   # sql/020
+               # sql/021: callable by anon, but only with the agent token (a wrong one must fail)
+               "content_agent_shortlist": {"p_token": "wrong", "p_date": "2026-10-25"}}
+SLOW_S = 1.5
+
+
+def main() -> None:
+    try:
+        from dotenv import load_dotenv
+        load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
+    except ImportError:
+        pass
+    url, key = os.environ["SUPABASE_URL"].strip().rstrip("/"), os.environ["SUPABASE_ANON_KEY"].strip()
+    h = {"apikey": key, "Authorization": f"Bearer {key}"}
+    bad = False
+    print("| object | expected | HTTP | result |\n|---|---|---|---|")
+    for name, want in [(v, "readable") for v in VIEWS] + [(t, "blocked") for t in BLOCKED]:
+        r = requests.get(f"{url}/rest/v1/{name}", params={"select": "*", "limit": "1"}, headers=h, timeout=30)
+        if r.status_code == 200:
+            got = f"readable ({len(r.json())} row{'s' * (len(r.json()) != 1)} in sample)"
+        elif r.status_code == 404 or "PGRST205" in r.text or "does not exist" in r.text:
+            got = "missing (not created yet)"
+        else:
+            got = "blocked"
+        ok = got.startswith(want) or (want == "blocked" and got.startswith("missing"))
+        bad |= not ok
+        print(f"| {name} | {want} | {r.status_code} | {got}{'' if ok else ' **FAIL**'} |")
+    for name, args in BLOCKED_RPC.items():
+        r = requests.post(f"{url}/rest/v1/rpc/{name}", json=args, headers=h, timeout=30)
+        got = ("readable" if r.status_code == 200 else
+               "missing (not created yet)" if r.status_code == 404 or "PGRST202" in r.text else "blocked")
+        ok = got != "readable"
+        bad |= not ok
+        print(f"| rpc/{name} | blocked | {r.status_code} | {got}{'' if ok else ' **FAIL**'} |")
+    print("\n| view | rows | seconds (full select, best of 2) |\n|---|---|---|")
+    for name in VIEWS:
+        secs = []
+        for _ in range(2):
+            t0 = time.perf_counter()
+            r = requests.get(f"{url}/rest/v1/{name}", params={"select": "*"}, headers=h, timeout=60)
+            secs.append(time.perf_counter() - t0)
+        slow = r.status_code >= 300 or min(secs) > SLOW_S
+        bad |= slow
+        rows = len(r.json()) if r.status_code < 300 else f"HTTP {r.status_code}"
+        print(f"| {name} | {rows} | {min(secs):.2f}{f' **FAIL** (> {SLOW_S} s)' if slow else ''} |")
+    print("\nPASS" if not bad else "\nFAIL")
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__":
+    main()
