@@ -263,6 +263,26 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   `scripts/install_reminders.ps1` (Windows tasks) + nightly retrain_due / audit_due alerts.
 - Shadow vs champion: `python -m scripts.shadow_report` (spec 8.4 rules, MAE until live CRPS).
 
+## NCAAM game lines (data only, 2026-11-05; model planned ~late Nov) (`sql/028`, `nbaprops/ncaab/`, `scripts/ncaab.py`)
+- Separate from everything NBA. Goal: model moneylines, spreads and totals for men's college basketball later.
+- Live lines with **no Actions minutes**: pg_cron `nbaprops-ncaab-lines` (5 min) runs `ops.ncaab_tick()`, which calls
+  PropLine's slate endpoint through pg_net (`/sports/basketball_ncaab/odds`, markets h2h/spreads/totals, 10 books incl.
+  Pinnacle; ONE request = whole slate, ~9 MB) hourly at :12 8 AM-midnight ET and 8-13 min before each distinct tip,
+  and parses the response in SQL on the next tick (`ops.ncaab_parse`): `ncaab_events` (PropLine event, names, tip),
+  `ncaab_lines` change-only per (event, book, market; line = home spread / total; price_a = home / over), every line
+  re-stored in the final 30 min (`is_closing`), `ncaab_lines_state` = current line. Counts in `prop_api_usage` (700 cap
+  shared with NBA). Key in Vault `propline_api_key`. Junk guard: |price| <= 2000. Alternates not stored.
+- Daily data job `python -m scripts.ncaab daily` (inside the first lines.yml run after 7 AM ET; `ncaab_runs`; a failure
+  never fails the NBA run): ESPN D1 scoreboards (last 7 days + tomorrow) -> `ncaab_games` / `ncaab_teams` /
+  `ncaab_lines_hist` (ESPN's DraftKings line with the opening number); team box scores -> `ncaab_team_games`; PropLine
+  team names -> ESPN (`ncaab_team_xwalk`: normalized name, `ingest.ALIASES`, then game match; unmapped kept with null);
+  `ncaab_events.game_id` (both teams + tip within 3 h, either home/away order: PropLine flips neutral-site games).
+- History (home PC, resumable cache `data/raw/ncaab/lines/<season>.jsonl`): `python -m scripts.ncaab backfill
+  --seasons 2019-2027`: sportsdataverse ESPN schedules + team box scores (back to 2003 available) and ESPN pregame lines
+  per game (summary pickcenter to 2022, core odds from 2023 with opening numbers; "Live" providers skipped; untimestamped,
+  mostly closing -> same known-leak caveat as NBA history). PropLine history starts 2026-11-01 only. TheRundown free key
+  (THERUNDOWN_API_KEY) = backup source only (3 books, 5-min delay, no history on free).
+
 ## Architecture
 - Python for all data/modeling (`nbaprops/` package, `scripts/` entry points, `tests/`).
 - Historical backfill runs ONCE locally on the home PC. Daily automation runs on GitHub Actions
