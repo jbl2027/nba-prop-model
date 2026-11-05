@@ -273,7 +273,7 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   re-stored in the final 30 min (`is_closing`), `ncaab_lines_state` = current line. Counts in `prop_api_usage` (700 cap
   shared with NBA). Key in Vault `propline_api_key`. Junk guard: |price| <= 2000. Alternates not stored.
 - Daily data job `python -m scripts.ncaab daily` (inside the first lines.yml run after 7 AM ET; `ncaab_runs`; a failure
-  never fails the NBA run): ESPN D1 scoreboards (last 7 days + tomorrow) -> `ncaab_games` / `ncaab_teams` /
+  never fails the NBA run): ESPN D1 scoreboards (last 7 days + next 3) -> `ncaab_games` / `ncaab_teams` /
   `ncaab_lines_hist` (ESPN's DraftKings line with the opening number); team box scores -> `ncaab_team_games`; PropLine
   team names -> ESPN (`ncaab_team_xwalk`: normalized name, `ingest.ALIASES`, then game match; unmapped kept with null);
   `ncaab_events.game_id` (both teams + tip within 3 h, either home/away order: PropLine flips neutral-site games).

@@ -31,6 +31,8 @@ def test_crosswalk_names_aliases_and_game_match():
     assert em == {"1": "g1", "2": "g2", "3": "g3"}
     # an already-known crosswalk entry wins
     assert ingest.map_teams(ev, TEAMS, GAMES, {"North Texas": "x"})["North Texas"] == ("x", "known")
+    # a stored unmapped name (null -> NaN from the database) is retried, not treated as known
+    assert ingest.map_teams(ev, TEAMS, GAMES, {"North Texas": float("nan")})["North Texas"] == ("249", "normalized")
 
 
 def test_line_parsing_scoreboard_and_core_layouts():

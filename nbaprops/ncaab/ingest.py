@@ -1,5 +1,5 @@
 """Daily NCAAM data job (scripts/ncaab.py daily; also run once a day inside the morning lines.yml run):
-  1. ESPN scoreboards for the last `days` dates + tomorrow -> ncaab_teams, ncaab_games (scores, neutral site, venue),
+  1. ESPN scoreboards for the last `days` dates + the next AHEAD days -> ncaab_teams, ncaab_games (scores, neutral site, venue),
      ncaab_lines_hist (ESPN's DraftKings line from the scoreboard, with the opening number).
   2. Team box scores (ESPN summary) for final games that have none yet -> ncaab_team_games (+ summary pickcenter lines).
   3. PropLine team names -> ESPN teams (ncaab_team_xwalk) and PropLine events -> ESPN games (ncaab_events.game_id).
@@ -22,7 +22,9 @@ from nbaprops.ncaab import espn
 log = logging.getLogger(__name__)
 MATCH_TOL = pd.Timedelta(hours=3)
 # PropLine name (normalized) -> ESPN location (normalized), where the two spell a school differently
-ALIASES = {"iu indy": "iu indianapolis", "tennessee martin": "ut martin", "ut martin": "ut martin"}
+ALIASES = {"iu indy": "iu indianapolis", "tennessee martin": "ut martin", "ut martin": "ut martin",
+           "seattle": "seattle u", "southeastern louisiana": "se louisiana", "southern university": "southern"}
+AHEAD = 3     # scoreboard days ahead of today: PropLine lists events ~3 days out
 
 
 def norm(s: str | None) -> str:
@@ -47,7 +49,7 @@ def map_teams(events: pd.DataFrame, teams: pd.DataFrame, games: pd.DataFrame, kn
     """PropLine name -> (espn_team_id | None, method). Unique normalized-name matches first; then a game match: an
     event whose opponent is mapped and an ESPN game of that opponent tipping within 3 h gives the other team."""
     alias = team_aliases(teams)
-    out = {n: (t, "known") for n, t in known.items() if t}
+    out = {n: (t, "known") for n, t in known.items() if isinstance(t, str) and t}   # null comes back as NaN (truthy)
     names = set(events["home_team"]) | set(events["away_team"])
     for n in names:
         if n in out:
@@ -96,7 +98,7 @@ def run(today: dt.date | None = None, days: int = 7) -> dict:
     today = today or dt.datetime.now(espn.ET).date()
     info: dict = {}
     games, teams, lines = [], {}, []
-    for d in [today - dt.timedelta(days=i) for i in range(days, -2, -1)]:
+    for d in [today - dt.timedelta(days=i) for i in range(days, -AHEAD - 1, -1)]:
         try:
             g, t, ln = espn.game_rows(espn.scoreboard(d))
         except Exception as e:                       # noqa: BLE001 - one bad date never stops the rest
@@ -160,8 +162,8 @@ def run(today: dt.date | None = None, days: int = 7) -> dict:
         upd["game_id"] = upd["propline_event_id"].astype(str).map(em)
         if len(upd):
             db.upsert("ncaab_events", upd, "propline_event_id")
-        unmapped = sorted(n for n, (t, _) in xw.items() if t is None)
-        info["xwalk"] = f"{sum(t is not None for t, _ in xw.values())} of {len(xw)} PropLine teams mapped"
+        unmapped = sorted(n for n, (t, _) in xw.items() if not isinstance(t, str))
+        info["xwalk"] = f"{sum(isinstance(t, str) for t, _ in xw.values())} of {len(xw)} PropLine teams mapped"
         info["events"] = f"{len(em)} of {len(ev)} events matched to ESPN games"
         if unmapped:
             info["unmapped"] = ", ".join(unmapped[:25]) + (" ..." if len(unmapped) > 25 else "")
