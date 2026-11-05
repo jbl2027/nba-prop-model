@@ -87,6 +87,14 @@ def main() -> None:
     md = summary_md(r)
     if args.store == "supabase" and r["status"] not in ("before_window", "no_games"):
         md += f"\n{lines.refresh_dashboard(dt.date.fromisoformat(r['et_date']))}\n"
+    if args.store == "supabase":                 # NCAAM daily data job (sql/028), once per ET day; never fails the run
+        try:
+            from scripts import ncaab
+            if ncaab.daily_due():
+                ncaab.cmd_daily(7)
+                md += "\nNCAAM daily data job: ok\n"
+        except Exception as e:                   # noqa: BLE001
+            md += f"\nNCAAM daily data job failed ({type(e).__name__}); retried on the next run\n"
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
             f.write(md)
