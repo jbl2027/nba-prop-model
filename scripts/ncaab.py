@@ -101,8 +101,9 @@ def box_frame(b: pd.DataFrame) -> pd.DataFrame:
         "blk": num("blocks"), "tov": tov, "pf": num("fouls"), "source": "sdv"}).drop_duplicates(["game_id", "team_id"])
 
 
-def fetch_lines(game_id: str, season: int) -> list[dict]:
-    """Summary pickcenter first (seasons to 2022), core odds first from 2023 (where ESPN moved them); each falls back."""
+def fetch_lines(game_id: str, season: int) -> list[dict] | None:
+    """Summary pickcenter first (seasons to 2022), core odds first from 2023 (where ESPN moved them); each falls back.
+    None = a network error and no lines: not cached, so a rerun retries it (a 404 / empty odds list is a real 'none')."""
     def summ():
         return espn.lines_from_summary(game_id, espn.summary(game_id))
 
@@ -112,18 +113,21 @@ def fetch_lines(game_id: str, season: int) -> list[dict]:
         except requests.HTTPError:
             return []
     first, second = (core, summ) if season >= 2023 else (summ, core)
+    failed = False
     for f in (first, second):
         try:
             out = f()
+        except requests.HTTPError:
+            out = []
         except Exception as e:                       # noqa: BLE001
             log.debug("%s %s: %s", game_id, f.__name__, e)
-            out = []
+            failed, out = True, []
         if out:
             return out
-    return []
+    return None if failed else []
 
 
-def backfill_lines(season: int, game_ids: list[str], workers: int = 6) -> pd.DataFrame:
+def backfill_lines(season: int, game_ids: list[str], workers: int = 6, retry_empty: bool = False) -> pd.DataFrame:
     cache = RAW / "lines" / f"{season}.jsonl"
     cache.parent.mkdir(parents=True, exist_ok=True)
     done = {}
@@ -131,11 +135,13 @@ def backfill_lines(season: int, game_ids: list[str], workers: int = 6) -> pd.Dat
         for ln in cache.read_text(encoding="utf-8").splitlines():
             r = json.loads(ln)
             done[r["game_id"]] = r["lines"]
-    todo = [g for g in game_ids if g not in done]
+    todo = [g for g in game_ids if g not in done or (retry_empty and not done[g])]
     print(f"{season}: lines cached for {len(done):,} games, fetching {len(todo):,}", flush=True)
     with open(cache, "a", encoding="utf-8") as f, ThreadPoolExecutor(workers) as ex:
         for i, (gid, lines) in enumerate(zip(todo, ex.map(lambda g: fetch_lines(g, season), todo)), 1):
-            f.write(json.dumps({"game_id": gid, "lines": lines}) + "\n")
+            if lines is None:                        # network error: retried on the next run
+                continue
+            f.write(json.dumps({"game_id": gid, "lines": lines}) + "\n")   # later rows win on reload
             done[gid] = lines
             if i % 500 == 0:
                 f.flush()
