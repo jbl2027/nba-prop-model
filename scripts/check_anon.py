@@ -27,10 +27,16 @@ BLOCKED = ["v_projections_latest", "v_projection_versions", "v_results", "v_dail
            "edge_pairs", "edge_calc", "clv_closing_main", "edges_live", "edges_grouped_live", "edge_flags_live",
            "line_movement_live", "edge_summary_live", "clv_offers_live", "clv_props_live", "clv_daily_live",
            "store_edges", "store_edge_flags", "store_clv_props", "store_refresh_runs", "indexnow_pings",
-           "content_shortlists", "content_selections", "content_picks", "content_posts"]
+           "content_shortlists", "content_selections", "content_picks", "content_posts", "content_replies"]
 BLOCKED_RPC = {"player_info": {"p_player_key": "1628983"}, "player_game_log": {"p_player_key": "1628983"},   # sql/020
                # sql/021: callable by anon, but only with the agent token (a wrong one must fail)
-               "content_agent_shortlist": {"p_token": "wrong", "p_date": "2026-10-25"}}
+               "content_agent_shortlist": {"p_token": "wrong", "p_date": "2026-10-25"},
+               # sql/029: reply agent, same token
+               "content_agent_board": {"p_token": "wrong", "p_date": "2026-11-06"},
+               "content_agent_check": {"p_token": "wrong", "p_date": "2026-11-06", "p_props": []},
+               "content_agent_submit_replies": {"p_token": "wrong", "p_date": "2026-11-06", "p_replies": []},
+               "content_reply_verdict": {"p_date": "2026-11-06", "p_player_key": "1", "p_market": "pts", "p_side": "over",
+                                         "p_line": 1}}
 SLOW_S = 1.5
 
 

@@ -212,6 +212,12 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   post per pick (`x_potd`, `x_prop_N`: Unicode-bold headline built by code, the agent's bullets or template bullets,
   rotating CTA + hashtags, fit to 280) and `x_question`; POTD ~11:00, then ~45 min apart, all before first tip - 30 min.
   Wording rotates by date (`xposts.choose`; no repeats within a day). No list tweet / thread any more. Comment replies: deferred.
+- Afternoon replies (`sql/029`, `docs/CONTENT_REPLIES.md`, 2026-11-06, user): claude.ai routine ~2 PM ET (no Actions
+  minutes; social connector) drafts replies to X prop posts and r/sportsbook "NBA Props Daily" comments, ONLY where our model
+  agrees (`content_reply_verdict`: latest live projection before now, game not started, projection past THEIR line on
+  their side by >= v_edge_thresholds.proj_edge_min, P(play) >= 0.9, not low confidence, not Q/D/Out). Max 4 per platform
+  per day, no links / hype words / **, re-checked server-side by `content_agent_submit_replies` -> `content_replies`
+  (admins read; `content_mark_reply_posted`). The user posts them by hand from the Content page.
 - Local: `python -m scripts.content shortlist|picks|results [--date D] [--picks-file F] [--weekly]` -> `data/content/<date>/`.
 
 ## Frontend (Lovable, separate repo)
