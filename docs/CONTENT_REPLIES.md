@@ -25,18 +25,29 @@ no NBA games today or no projections yet: stop.
 
 ## 2. Find posts with a clear prop
 
-Use the social connector (its `twitter-search`, `reddit-search`, `reddit-get-post` tools).
+Connectors (Arcade): call `Arcade_SelectTools` once, then `Arcade_UseTool` with the tool name. **Read-only tools
+only**: never call a posting tool (`X.PostTweet`, `X.ReplyToTweet`, `Reddit.CommentOnPost`, `Reddit.CreateTextPost`,
+or anything that writes, likes, follows or sends). The user posts by hand.
+- X: `X.SearchTweetsByKeywords` (`keywords` AND-ed, `exclude_replies: true`, `lang: "en"`, `start_time` = today 00:00 ET
+  in UTC, `max_results` 50, `sort_order` `relevancy` or `recency`). Each tweet has `tweet_url`, `author_username`,
+  `public_metrics.impression_count`.
+- Reddit: `Reddit.GetPostsInSubreddit` (`subreddit: "sportsbook"`, `listing: "new"`, `limit: 100`), then
+  `Reddit.ListPostComments` (`post_identifier` = the thread URL or id). If the Reddit connector errors (it said
+  "provider is not active" on 2026-11-06), read Reddit's public JSON instead:
+  `curl -s -A "PropPredictor-replies/1.0" "https://www.reddit.com/r/sportsbook/search.json?q=NBA%20Props%20Daily&restrict_sr=1&sort=new&t=day"`,
+  then `curl -s -A "PropPredictor-replies/1.0" "https://www.reddit.com<permalink>.json?limit=200&sort=new"` (comments are
+  in `[1].data.children[].data`: `id`, `author`, `body`, `permalink`). If that is blocked too, skip Reddit today and say so.
 
-**Reddit:** `reddit-search` query `NBA Props Daily`, subreddit `sportsbook`, sort `new`, time `day`: take the thread whose
-title has today's date. Read it with `reddit-get-post` (comment_limit 50-100). Skip the bot's promo comment, image-only
+**Reddit:** take the r/sportsbook thread titled `NBA Props Daily - <M/D/YY> (<Weekday>)` for today. Read its comments
+(top level). Skip the bot's promo comment, image-only
 comments, "Link", parlays of 5+ legs. Good targets: a comment with a few straight picks and a line each
 ("Maxey o25.5P (-108)"), where one of them is ours. Reply to that comment about the one pick we agree with (two at
 most if both agree).
 
 **X:** search a few queries for today's posts, e.g. `NBA prop tonight over`, `NBA player props`, `PrizePicks NBA`,
 `<player name> over` for players with big edges on the board. Keep posts from today, about tonight's games, with one
-clear player + stat + side + line. Prefer posts people are seeing (some likes / replies, or an account that posts
-picks daily) over brand-new zero-engagement accounts. Skip: our own account, giveaway / "like for VIP" spam where
+clear player + stat + side + line. Prefer posts people are seeing (impression_count in the hundreds or more, some
+likes / replies, an account that posts picks daily) over brand-new zero-engagement accounts. Skip: our own account, giveaway / "like for VIP" spam where
 replies get buried, anything that already tipped, accounts you already replied to today.
 
 ## 3. Check every prop with the model (required)
