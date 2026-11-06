@@ -10,14 +10,13 @@ works if the reply adds something real (our number, the minutes, the game log) a
 
 ## 1. Load today's board
 
+**Never handle the token yourself.** Every call goes through the helper, which reads SUPABASE_URL, SUPABASE_ANON_KEY
+and CONTENT_AGENT_TOKEN from the environment and prints only the response. Never put the token in a file, a command
+line or your output, and never `cat` / print a request body (on 2026-11-06 a run printed it and it had to be rotated).
+
 ```bash
-# trim: pasted secrets can carry a trailing newline, which breaks curl
-U=$(printf %s "$SUPABASE_URL" | tr -d '[:space:]'); K=$(printf %s "$SUPABASE_ANON_KEY" | tr -d '[:space:]')
-T=$(printf %s "$CONTENT_AGENT_TOKEN" | tr -d '[:space:]'); D=$(TZ=America/New_York date +%F)
-curl -s "$U/rest/v1/rpc/content_agent_board" -H "apikey: $K" -H "Authorization: Bearer $K" \
-  -H "Content-Type: application/json" -d "{\"p_token\":\"$T\",\"p_date\":\"$D\"}" > board.json
+python3 -m nbaprops.content.agent_rpc board board.json
 ```
-Re-define `$U`, `$K`, `$T`, `$D` in each new shell. Never print their values.
 
 `board.json` = every player with a projection today: `player_key`, `player_name`, `team`, `opp`, `tip_utc`, `started`,
 `p_play`, `confidence`, `injury_status`, `proj_min` and `proj` (pts, reb, ast, fg3m, pra, pr, pa, ra). Empty `[]` =
@@ -36,7 +35,7 @@ or anything that writes, likes, follows or sends). The user posts by hand.
   "provider is not active" on 2026-11-06; reddit.com's own JSON returns 403 from the cloud), use the Arctic Shift
   archive of public Reddit (free, no key; one request at a time, `-m 60`):
   ```bash
-  D=$(TZ=America/New_York date +%F)
+  D=$(TZ=America/New_York date +%F)   # today's ET date
   curl -s -m 60 "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=sportsbook&after=$D&limit=100&fields=id,title,created_utc" > posts.json
   # take the id whose title starts "NBA Props Daily", then:
   curl -s -m 60 "https://arctic-shift.photon-reddit.com/api/comments/search?link_id=<id>&limit=100&fields=id,author,body,parent_id,score,created_utc" > comments.json
@@ -62,14 +61,13 @@ Map each post's player to `player_key` from the board (watch for nicknames: "PG"
 "Wemby", "IHart" = Isaiah Hartenstein). Market codes: `pts`, `reb`, `ast`, `fg3m`, `pra`, `pr` (P+R), `pa` (P+A),
 `ra` (R+A). Milestones ("10+ rebounds") = over 9.5. Use **their** line and side.
 
+Write the props to a file (no token in it) and check them:
+
 ```bash
-python3 - <<'PY' > check.json
-import json; print(json.dumps({"p_token": "TOKEN", "p_date": "DATE", "p_props": [
-  {"player_key": "1630178", "market": "pts", "side": "over", "line": 25.5}]}))
-PY
-sed -i "s/TOKEN/$T/; s/DATE/$D/" check.json
-curl -s "$U/rest/v1/rpc/content_agent_check" -H "apikey: $K" -H "Authorization: Bearer $K" \
-  -H "Content-Type: application/json" -d @check.json
+cat > props.json <<'EOF'
+[{"player_key": "1630178", "market": "pts", "side": "over", "line": 25.5}]
+EOF
+python3 -m nbaprops.content.agent_rpc check props.json
 ```
 
 Each verdict: `agrees` (true/false), `reason` when not, `projection`, `margin` (how far our number is past their line
@@ -107,8 +105,11 @@ Examples of the shape (don't copy the wording):
 
 ## 5. Submit
 
+Build `replies.json` with python3 (`json.dump`, so quotes and newlines in your text can't break it; no token in it),
+then submit:
+
 ```bash
-python3 - <<'PY' > replies.json
+python3 - <<'PY'
 import json
 replies = [
   {"platform": "x", "target_url": "https://x.com/<user>/status/<id>", "target_author": "@user",
@@ -118,11 +119,9 @@ replies = [
    "target_author": "u/name", "target_excerpt": "IHart o10.5R (-119) 2U", "player_key": "...", "market": "reb",
    "side": "over", "line": 10.5, "comment": "your reply"},
 ]
-print(json.dumps({"p_token": "TOKEN", "p_date": "DATE", "p_replies": replies}))
+json.dump(replies, open("replies.json", "w"))
 PY
-sed -i "s/TOKEN/$T/; s/DATE/$D/" replies.json
-curl -s "$U/rest/v1/rpc/content_agent_submit_replies" -H "apikey: $K" -H "Authorization: Bearer $K" \
-  -H "Content-Type: application/json" -d @replies.json
+python3 -m nbaprops.content.agent_rpc submit replies.json
 ```
 
 `target_url`: the tweet's link; for Reddit the comment's permalink (if you can't build it, the thread link, and put the
