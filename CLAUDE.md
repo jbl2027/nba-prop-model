@@ -83,7 +83,8 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   Gate: parity (all flags off == main, 5 dates incl. 2026-10-28 / 11-01) + live-season replay 10/20-11/2
   (`scripts/season_replay.py`, `reports/season_replay_2026.md`: minutes MAE -5.5%, every stat better overall, low
   confidence PTS -4.6%; projected 24+ about flat; bets statistically tied). First live run: 2026-11-03 pre-tip.
-  Rollback = remove those env lines. Still off: M7 rates shadow, M8 sim, M9 monitor, venue (need sql/008, 009).
+  Rollback = remove those env lines. M7 rates SHADOW on from 2026-11-06 pre-tip (user go; NBAPROPS_RATES_SHADOW, verdict
+  ~11/20 via scripts.shadow_report, promotion only on the user's go). Still off: M8 sim, M9 monitor, venue (need sql/008, 009).
   The history cache is re-read in full when the server returns a column the cache lacks (starter, added for M6).
 - overnight (~5 AM ET): ingest box scores (target date + 2-day catch-up + open DQ retries) through the
   quality gate, recompute team context, grade every stored projection version -> `grades`.

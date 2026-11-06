@@ -55,6 +55,7 @@ jobs:
       NBAPROPS_TUNED_KH: "on"          # M4 tuned padding / half-lives
       NBAPROPS_PPLAY: m5               # M5 hours-aware P(play) for report-listed players
       NBAPROPS_MINUTES_MODEL: lgbm     # M6 minutes (champion in Storage models/minutes)
+      NBAPROPS_RATES_SHADOW: "on"      # M7 rates in shadow mode from 2026-11-06 (run_kind shadow, never on the dashboard)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
