@@ -33,10 +33,16 @@ or anything that writes, likes, follows or sends). The user posts by hand.
   `public_metrics.impression_count`.
 - Reddit: `Reddit.GetPostsInSubreddit` (`subreddit: "sportsbook"`, `listing: "new"`, `limit: 100`), then
   `Reddit.ListPostComments` (`post_identifier` = the thread URL or id). If the Reddit connector errors (it said
-  "provider is not active" on 2026-11-06), read Reddit's public JSON instead:
-  `curl -s -A "PropPredictor-replies/1.0" "https://www.reddit.com/r/sportsbook/search.json?q=NBA%20Props%20Daily&restrict_sr=1&sort=new&t=day"`,
-  then `curl -s -A "PropPredictor-replies/1.0" "https://www.reddit.com<permalink>.json?limit=200&sort=new"` (comments are
-  in `[1].data.children[].data`: `id`, `author`, `body`, `permalink`). If that is blocked too, skip Reddit today and say so.
+  "provider is not active" on 2026-11-06; reddit.com's own JSON returns 403 from the cloud), use the Arctic Shift
+  archive of public Reddit (free, no key; one request at a time, `-m 60`):
+  ```bash
+  D=$(TZ=America/New_York date +%F)
+  curl -s -m 60 "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=sportsbook&after=$D&limit=100&fields=id,title,created_utc" > posts.json
+  # take the id whose title starts "NBA Props Daily", then:
+  curl -s -m 60 "https://arctic-shift.photon-reddit.com/api/comments/search?link_id=<id>&limit=100&fields=id,author,body,parent_id,score,created_utc" > comments.json
+  ```
+  Top-level comments have `parent_id` starting `t3_`. Permalink: `https://www.reddit.com/r/sportsbook/comments/<id>/comment/<comment id>/`.
+  On a "Timeout" error wait a few seconds and retry once. If both sources fail, skip Reddit today and say so.
 
 **Reddit:** take the r/sportsbook thread titled `NBA Props Daily - <M/D/YY> (<Weekday>)` for today. Read its comments
 (top level). Skip the bot's promo comment, image-only
