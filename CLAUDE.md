@@ -218,6 +218,7 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   their side by >= v_edge_thresholds.proj_edge_min, P(play) >= 0.9, not low confidence, not Q/D/Out). Max 4 per platform
   per day, no links / hype words / **, re-checked server-side by `content_agent_submit_replies` -> `content_replies`
   (admins read; `content_mark_reply_posted`). The user posts them by hand from the Content page.
+  Never our own accounts (X @PropPredictorAI, Reddit u/No-pressure-1044): rejected server-side by `sql/030`.
 - Local: `python -m scripts.content shortlist|picks|results [--date D] [--picks-file F] [--weekly]` -> `data/content/<date>/`.
 
 ## Frontend (Lovable, separate repo)

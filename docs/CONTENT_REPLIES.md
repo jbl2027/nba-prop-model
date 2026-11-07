@@ -44,7 +44,7 @@ or anything that writes, likes, follows or sends). The user posts by hand.
   On a "Timeout" error wait a few seconds and retry once. If both sources fail, skip Reddit today and say so.
 
 **Reddit:** take the r/sportsbook thread titled `NBA Props Daily - <M/D/YY> (<Weekday>)` for today. Read its comments
-(top level). Skip the bot's promo comment, image-only
+(top level). Skip our own comments (u/No-pressure-1044), the bot's promo comment, image-only
 comments, "Link", parlays of 5+ legs. Good targets: a comment with a few straight picks and a line each
 ("Maxey o25.5P (-108)"), where one of them is ours. Reply to that comment about the one pick we agree with (two at
 most if both agree).
@@ -52,7 +52,7 @@ most if both agree).
 **X:** search a few queries for today's posts, e.g. `NBA prop tonight over`, `NBA player props`, `PrizePicks NBA`,
 `<player name> over` for players with big edges on the board. Keep posts from today, about tonight's games, with one
 clear player + stat + side + line. Prefer posts people are seeing (impression_count in the hundreds or more, some
-likes / replies, an account that posts picks daily) over brand-new zero-engagement accounts. Skip: our own account, giveaway / "like for VIP" spam where
+likes / replies, an account that posts picks daily) over brand-new zero-engagement accounts. Skip: **our own accounts (X @PropPredictorAI, Reddit u/No-pressure-1044: never reply to ourselves)**, giveaway / "like for VIP" spam where
 replies get buried, anything that already tipped, accounts you already replied to today.
 
 ## 3. Check every prop with the model (required)
