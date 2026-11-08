@@ -198,6 +198,15 @@ def run_slate(store, run: dict, live: bool, now_utc: dt.datetime) -> tuple[str, 
         shadow = shadow_rows(out, m7, rm.meta.get("version", "?"))
         info["M7 shadow"] = (f"rates {rm.meta.get('version')} (data through {rm.meta.get('data_through')}): "
                              f"{len(shadow)} rows, run_kind {shadow['run_kind'].iloc[0] if len(shadow) else '-'}")
+    shadow_dists = pd.DataFrame()
+    if len(shadow) and flags.SIM and mm is not None:   # M7 shadow distributions (2026-11-08, user): same simulator and
+        try:                                           # seed as the champion, so the 11/20 check compares edges too
+            from nbaprops.pipeline import sim_live
+            shadow_dists, ssecs = sim_live.run(shadow, proj)
+            info["M7 shadow"] += f"; distributions {len(shadow_dists)} in {ssecs:.1f} s"
+        except Exception as e:  # noqa: BLE001 - never blocks the champion
+            log.exception("shadow simulation failed")
+            info["M7 shadow"] += f"; distributions failed ({type(e).__name__}: {e})"
 
     r = roster.merge(proj.drop_duplicates(["team", "espn_player_id"])[["team", "espn_player_id", "prev_team",
                                                                        "team_changer"]],
@@ -226,6 +235,12 @@ def run_slate(store, run: dict, live: bool, now_utc: dt.datetime) -> tuple[str, 
         except RuntimeError as e:     # table missing until sql/008 is applied
             log.warning("projection_dists not written: %s", e)
             info["distributions"] += " (not stored: apply sql/008_distributions.sql)"
+    if len(shadow_dists):          # shadow run_id (~m7): the edge / dashboard views only read run_kind 'live' versions
+        try:
+            store.upsert("projection_dists", sim_live.rows(shadow_dists, shadow, {"run_id": shadow["run_id"].iloc[0]}))
+        except Exception as e:  # noqa: BLE001
+            log.warning("shadow projection_dists not written: %s", e)
+            info["M7 shadow"] += f" (distributions not stored: {type(e).__name__})"
     tc = out.drop_duplicates("player_key")
     info["team changers"] = f"{int(tc['team_changer'].sum())} players in their first 15 games with a new team"
     return summary.slate_md(run, out, games, info), {"games": len(games), "players": int(out["player_key"].nunique()),
