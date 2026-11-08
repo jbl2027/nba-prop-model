@@ -16,7 +16,7 @@
 -- Dashboard views v_edges / v_line_movement / v_edge_flags / v_edge_summary are thin selects over *_live views, which
 -- sql/014 points at stored tables (refreshed per game). Re-run 012, 013 and 014 after re-running this file.
 -- The *_live views compute per game: filter them on game_id and only that game's rows are read (refresh path).
--- dependents from later files first (re-run them after this file: 010, 012, 013, 014, 015, 016, 027)
+-- dependents from later files first (re-run them after this file: 010, 012, 013, 014, 015, 016, 027, 032)
 drop view if exists v_public_prop_days;              -- sql/027 (built on v_public_daily_props)
 drop materialized view if exists v_public_daily_props; -- sql/027 (built on v_edge_results_props)
 drop materialized view if exists v_public_summary;   -- sql/016 (built on v_edge_results_props / v_clv_daily)
