@@ -102,3 +102,27 @@ probability, w fitted on 10/25-10/31 by Brier (w = 0.4), tested on 11/1-11/6:
 
 Blend reliability on the test week: 52.5% claimed -> 50.4%, 57.0% -> 53.4%, 62.4% -> 66.0% (well calibrated). The
 blend is the only version at least as good as the market's own probabilities. Small sample (12 slates, w fitted on 6).
+
+## Through the real edge SQL (2026-10-25 to 2026-11-06, Edge Results page method: best offer, morning)
+
+| rule (through sql/007 + 015) | props | W-L (hit %) | units (ROI) | beat the close | median price |
+|---|---|---|---|---|---|
+| C projection edges (live today) | 3,668 | 2026-1633 (55.4%) | -17.7u (-0.5%) | 70.3% | -120 |
+| D M8 blended probability edges | 2,171 | 1221-950 (56.2%) | +124.1u (+5.7%) | 76.9% | -114 |
+
+Per day (units, props):
+
+| date | C | D |
+|---|---|---|
+| 2026-10-25 | -11.4 (253) | +15.4 (186) |
+| 2026-10-26 | +2.7 (347) | -1.3 (206) |
+| 2026-10-27 | -19.2 (189) | -18.5 (132) |
+| 2026-10-28 | +13.1 (455) | +49.1 (342) |
+| 2026-10-29 | +17.4 (116) | +5.2 (39) |
+| 2026-10-30 | -17.1 (439) | +13.0 (250) |
+| 2026-10-31 | +33.5 (230) | +49.5 (155) |
+| 2026-11-01 | -10.9 (122) | -4.6 (86) |
+| 2026-11-02 | +40.6 (577) | +37.3 (309) |
+| 2026-11-04 | -7.6 (536) | +1.4 (272) |
+| 2026-11-05 | -4.8 (59) | -0.6 (44) |
+| 2026-11-06 | -54.0 (345) | -21.7 (150) |

@@ -148,13 +148,25 @@ b as (   -- survival P(X >= k) from the projection version's distribution (sql/0
   from a
   left join projection_dists d on d.run_id = a.run_id and d.game_id = a.game_id and d.player_key = a.player_key
 ),
-c as (
+c0 as (
   select b.*, t.stat, t.proj_edge_min, t.prob_edge_min,
-         b.s_over                                                                        as p_over,
+         b.s_over                                                                        as p_over_raw,
          case when b.is_int then b.s_line - b.s_over else 0.0 end                         as p_push,
-         1.0 - b.s_line + case when b.is_int then 0.0 else b.s_line - b.s_over end        as p_under,
+         1.0 - b.s_line + case when b.is_int then 0.0 else b.s_line - b.s_over end        as p_under_raw,
          b.projection - b.line                                                           as proj_minus_line
   from b join v_edge_thresholds t on t.market = b.market
+),
+c as (   -- M8 go-live (2026-11-07, reports/m8_golive_2026.md): the simulation alone is overconfident against the market
+         -- (64% claimed -> 56% hit), so P(over) / P(under) = MODEL_W x simulation + (1 - MODEL_W) x this offer's no-vig
+         -- probability (PrizePicks: 50/50, its -119/-119 has no vig to remove), push mass kept from the simulation.
+         -- MODEL_W = 0.4 fitted on 10/25-10/31 by Brier, tested 11/1-11/6: better calibrated than the market alone.
+         -- No market price (one side missing): raw simulation, and the edge stays a projection edge as before.
+  select c0.*,
+         case when c0.p_over_raw is null or c0.nv_over is null then c0.p_over_raw
+              else 0.4 * c0.p_over_raw + 0.6 * c0.nv_over * (1.0 - c0.p_push) end         as p_over,
+         case when c0.p_under_raw is null or c0.nv_under is null then c0.p_under_raw
+              else 0.4 * c0.p_under_raw + 0.6 * c0.nv_under * (1.0 - c0.p_push) end       as p_under
+  from c0
 ),
 d as (
   select c.*,

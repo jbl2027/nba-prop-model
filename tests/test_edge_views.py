@@ -87,7 +87,7 @@ def load_fixture(c):
     line("g0", "prizepicks", "pts", "1", 24.5, 100, 100, h(14))                  # PropLine's +100 placeholders
     line("g0", "prizepicks", "pts", "1", 25.5, 100, 100, h(0, 10, 10), closing=True)
     # distribution for the pre-tip version: S(k) = P(PTS >= k), k = 20..32
-    q, mx, lo, n, off, sf, m6, rc = dist(20, [0.95, 0.9, 0.85, 0.8, 0.72, 0.66, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1, 0.05])
+    q, mx, lo, n, off, sf, m6, rc = dist(20, [0.97, 0.95, 0.92, 0.88, 0.84, 0.80, 0.72, 0.6, 0.45, 0.3, 0.2, 0.1, 0.05])
     c.execute("insert into projection_dists values ('p0', 'g0', '1', ?, ?, ?, ?, ?, ?, ?, ?)", [q, mx, lo, n, off, sf, m6, rc])
     for run in ("m0", "p0"):
         c.execute("insert into grades (run_id, game_id, player_key, run_kind, mode, game_date, played, dq_excluded, act_pts, "
@@ -120,6 +120,7 @@ def q(con, sql):
 
 
 nv = lambda o, u: (lambda a, b: a / (a + b))(*(-p / (100 - p) if p < 0 else 100 / (p + 100) for p in (o, u)))
+blend = lambda p, m: 0.4 * p + 0.6 * m          # sql/007 c: 40% simulation, 60% the offer's no-vig probability
 
 
 def test_edges_today_board(con):
@@ -128,15 +129,17 @@ def test_edges_today_board(con):
     dk = e["draftkings"]
     assert dk["line"] == 21.5 and dk["over_price"] == -120 and dk["projection_version"] == "pre-tip"
     assert float(dk["no_vig_over"]) == pytest.approx(nv(-120, 100), abs=1e-3)
-    # distribution window k = 18..26: P(PTS >= 22) = S(22) = 0.55; P(under 21.5) = 0.45
-    assert float(dk["model_p_over"]) == 0.55 and float(dk["model_p_under"]) == 0.45 and float(dk["model_p_push"]) == 0
+    # distribution window k = 18..26: raw P(PTS >= 22) = S(22) = 0.55, blended with DK's no-vig over
+    po = blend(0.55, nv(-120, 100))
+    assert float(dk["model_p_over"]) == pytest.approx(po, abs=1e-3)
+    assert float(dk["model_p_under"]) == pytest.approx(1 - po, abs=1e-3) and float(dk["model_p_push"]) == 0
     assert dk["edge_type"] == "probability" and dk["model_side"] == "over"
-    assert float(dk["prob_edge"]) == pytest.approx(0.55 - nv(-120, 100), abs=1e-3) and not dk["flagged"]   # < 5 pp
+    assert float(dk["prob_edge"]) == pytest.approx(po - nv(-120, 100), abs=1e-3) and not dk["flagged"]   # < 5 pp
     assert float(dk["proj_minus_line"]) == 0.5 and float(dk["p_play"]) == 0.9 and dk["confidence"] == "medium"
     mgm = e["betmgm"]
     assert mgm["line"] == 22.5                                                # two lines stored: main = closest to 50%
     fd = e["fanduel"]
-    assert fd["model_side"] == "under" and float(fd["model_p_over"]) == 0.45                # S(23)
+    assert fd["model_side"] == "under" and float(fd["model_p_over"]) == pytest.approx(blend(0.45, 0.5), abs=1e-3)  # S(23)
     # best available for the model's side across books (suspended Pinnacle excluded first)
     assert dk["best_line"] == 21.5 and dk["best_book"] == "draftkings" and dk["best_price"] == -120
     assert fd["best_line"] == 22.5 and fd["best_book"] == "betmgm" and fd["best_price"] == -110
@@ -163,11 +166,13 @@ def test_flags_are_point_in_time(con):
     # PrizePicks at PRIZEPICKS_FAIR_ODDS (-119), edge vs its break-even (119 / 219), not the 50% of the +100 feed
     pp = f[("pre-tip", "prizepicks")]
     assert pp["flag_price"] == -119 and float(pp["flag_decimal"]) == pytest.approx(1 + 100 / 119, abs=1e-3)
-    assert pp["edge_type"] == "probability" and float(pp["prob_edge"]) == pytest.approx(0.66 - 119 / 219, abs=1e-3)
-    # pre-tip (22:30): DK 25.5 at -115 / -105, distribution S(26) = 0.60 vs no-vig over
+    # blended toward PrizePicks' 50/50 (no vig to remove): 0.4 x S(25) + 0.6 x 0.5
+    assert pp["edge_type"] == "probability" and float(pp["prob_edge"]) == pytest.approx(blend(0.80, 0.5) - 119 / 219, abs=1e-3)
+    # pre-tip (22:30): DK 25.5 at -115 / -105, distribution S(26) = 0.72, blended with the no-vig over
     p = f[("pre-tip", "draftkings")]
     assert p["flag_line"] == 25.5 and p["edge_type"] == "probability" and p["model_side"] == "over"
-    assert float(p["prob_edge"]) == pytest.approx(0.6 - nv(-115, -105), abs=1e-3) and p["edge_bucket"] == "1.5-2x"
+    m = nv(-115, -105)
+    assert float(p["prob_edge"]) == pytest.approx(blend(0.72, m) - m, abs=1e-3) and p["edge_bucket"] == "1.5-2x"
     assert p["closing_line"] == 26.5
 
 

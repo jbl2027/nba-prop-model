@@ -23,7 +23,7 @@ BLOCKED = ["v_projections_latest", "v_projection_versions", "v_results", "v_dail
            "v_edges", "v_line_movement", "v_edge_flags", "v_clv", "v_edge_results", "v_edge_summary", "v_edge_thresholds",
            "prop_edges_grouped", "v_clv_offers", "v_clv_props", "v_edge_results_props",
            "profiles", "v_referral_counts", "v_last_updated",
-           "projections", "grades", "prop_lines", "prop_closing_lines", "projection_dists", "v_prop_probs", "v_projection_dists",
+           "projections", "grades", "prop_lines", "prop_closing_lines", "projection_dists", "v_prop_probs", "v_projection_dists", "v_player_dists",
            "edge_pairs", "edge_calc", "clv_closing_main", "edges_live", "edges_grouped_live", "edge_flags_live",
            "line_movement_live", "edge_summary_live", "clv_offers_live", "clv_props_live", "clv_daily_live",
            "store_edges", "store_edge_flags", "store_clv_props", "store_refresh_runs", "indexnow_pings",
