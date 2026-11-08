@@ -238,8 +238,8 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
 - Collection only (no edges, not used by the model). Separate workflow: never touches daily.yml or its tables.
 - PropLine API (`X-API-Key` header, key `PROPLINE_API_KEY`; never print it). Free tier 1,000 requests/UTC day,
   every request counts (events list too). Our hard cap: 700 per UTC day in `prop_api_usage` (PropLine's own
-  `x-daily-used` header is respected as well). One request per open game per run (8 markets x 6 books: DraftKings, FanDuel, BetMGM, Pinnacle, Fanatics,
-  PrizePicks; Fanatics added and Underdog dropped 2026-10-29; Novig tried 10-29/30, dropped and its rows deleted (user:
+  `x-daily-used` header is respected as well). One request per open game per run (8 markets x 8 books: DraftKings, FanDuel, BetMGM, Pinnacle, Fanatics,
+  BetRivers, Hard Rock, PrizePicks; BetRivers + Hard Rock added 2026-11-08 (best price on ~1 in 3 props, ~+1% payout); Fanatics added and Underdog dropped 2026-10-29; Novig tried 10-29/30, dropped and its rows deleted (user:
   jumpy exchange prices); extra books cost no quota, only DB space).
 - Dispatched by Supabase (`sql/011_lines_scheduler.sql`, docs/LINES_SCHEDULER.md): pg_cron every 5 min runs
   `ops.lines_tick()`, which calls GitHub's workflow-dispatch API via pg_net (PAT in Vault `github_lines_pat`) at the :07
@@ -254,7 +254,9 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   (`prop_players` + `prop_runs.unmapped`).
 - Alt lines (`prop_alt_lines`, sql/025, from 2026-10-30): sportsbook milestones ("10+ Assists" stored as over 9.5) and
   alternate over/under lines (PrizePicks goblin/demon in `variant`), same request, change-only even at closing
-  (`is_closing` marks rows fetched then), not pruned, not read by dashboard views. Used by the alt parlay; later M8.
+  (`is_closing` marks rows fetched then), not read by dashboard views. Used by the alt parlay. ~60 MB/day, so the weekly
+  prune also archives their price-only, non-closing ticks after 14 days (`lines.prune_alt`, archive/prop_alt_lines_archive/,
+  one game per query; 2026-11-08).
 - `change_kind` per row (sql/005): opening | line | suspension | price | unchanged. Weekly prune (lines.yml
   `prune` job, Mondays 12:17 UTC): for ISO weeks whose games are all > 90 days old (14 before Supabase Pro, 2026-10-29), price-only ticks
   (`change_kind = price`, not closing) -> zstd Parquet `archive/prop_lines_archive/<week>.parquet` in Supabase

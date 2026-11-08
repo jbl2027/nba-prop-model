@@ -12,7 +12,7 @@ import math
 
 import pandas as pd
 
-SPORTSBOOKS = ("draftkings", "fanduel", "betmgm", "pinnacle")
+SPORTSBOOKS = ("draftkings", "fanduel", "betmgm", "pinnacle", "fanatics", "betrivers", "hardrock")
 DFS = ("prizepicks", "underdog")
 MARKET_LABEL = {"pts": "PTS", "reb": "REB", "ast": "AST", "fg3m": "3PM", "pra": "PRA", "pr": "P+R", "pa": "P+A",
                 "ra": "R+A"}

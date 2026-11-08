@@ -22,9 +22,11 @@ BREAK_EVEN = 0.5238          # -110
 ET = ZoneInfo("America/New_York")
 BOOK = {"draftkings": "DraftKings", "fanduel": "FanDuel", "betmgm": "BetMGM", "pinnacle": "Pinnacle",
         "prizepicks": "PrizePicks", "underdog": "Underdog",
-        "fanatics": "Fanatics", "novig": "Novig"}
+        "fanatics": "Fanatics", "novig": "Novig", "betrivers": "BetRivers",
+        "hardrock": "Hard Rock"}
 BOOK_SHORT = {"draftkings": "DK", "fanduel": "FD", "betmgm": "MGM", "pinnacle": "PIN", "prizepicks": "PP",
-              "underdog": "UD", "fanatics": "FAN", "novig": "NOV"}
+              "underdog": "UD", "fanatics": "FAN", "novig": "NOV", "betrivers": "BR",
+              "hardrock": "HR"}
 TEAM_COLOR = {"ATL": "#E03A3E", "BKN": "#777D84", "BOS": "#007A33", "CHA": "#1D1160", "CHI": "#CE1141",
               "CLE": "#860038", "DAL": "#00538C", "DEN": "#0E2240", "DET": "#C8102E", "GSW": "#1D428A",
               "HOU": "#CE1141", "IND": "#002D62", "LAC": "#C8102E", "LAL": "#552583", "MEM": "#5D76A9",

@@ -226,3 +226,30 @@ def test_refresh_dashboard_reports_and_never_raises(monkeypatch):
 def test_real_main_drops_placeholders():
     assert lines.real_main("draftkings", [-112, -108]) and lines.real_main("draftkings", [None, -150])
     assert lines.real_main("draftkings", [-800, 500]) and not lines.real_main("fanduel", [-99900, 2500])
+
+
+def test_prune_alt_archives_price_ticks_after_14_days(env):
+    store, _ = env
+    store.upsert("prop_events", pd.DataFrame([{"game_id": "g1", "propline_event_id": "99", "game_date": "2026-10-20",
+                                               "tip_utc": TIP.isoformat(), "home": "NYK", "away": "PHI",
+                                               "mapped_utc": TIP.isoformat()}]))
+    base = {"game_id": "g1", "book": "draftkings", "market": "ast", "kind": "milestone", "variant": None,
+            "propline_player_id": "nba:1628369", "player_key": "1628369", "line": 4.5, "under_price": None,
+            "suspended": False, "book_changed_at": None}
+    rows = [{**base, "over_price": -200, "change_kind": "opening", "is_closing": False, "fetched_at": at(14).isoformat()},
+            {**base, "over_price": -210, "change_kind": "price", "is_closing": False, "fetched_at": at(15).isoformat()},
+            {**base, "over_price": -220, "change_kind": "price", "is_closing": False, "fetched_at": at(16).isoformat()},
+            {**base, "line": 5.5, "over_price": -150, "change_kind": "opening", "is_closing": False,
+             "fetched_at": at(14).isoformat()},
+            {**base, "over_price": -230, "change_kind": "price", "is_closing": True, "fetched_at": at(22, 40).isoformat()}]
+    store.upsert("prop_alt_lines", pd.DataFrame(rows))
+    bucket = lines.LocalBucket(store.root)
+    assert lines.prune_alt(store, bucket, now_utc=dt.datetime(2026, 10, 30, 12, tzinfo=UTC)) == []   # < 14 days
+    logs = lines.prune_alt(store, bucket, now_utc=dt.datetime(2026, 11, 9, 12, tzinfo=UTC))
+    assert len(logs) == 1 and logs[0]["status"] == "ok" and logs[0]["rows_deleted"] == 2
+    assert logs[0]["file_path"] == "archive/prop_alt_lines_archive/2026-W43.parquet"
+    left = pd.read_parquet(store.root / "prop_alt_lines.parquet")
+    assert len(left) == 3 and set(left["change_kind"]) == {"opening", "price"} and left["is_closing"].sum() == 1
+    arch = pd.read_parquet(store.root / "archive" / "prop_alt_lines_archive" / "2026-W43.parquet")
+    assert len(arch) == 2 and set(arch["over_price"]) == {-210, -220}
+    assert lines.prune(store, bucket, now_utc=dt.datetime(2026, 11, 9, 12, tzinfo=UTC), keep_days=14) == []  # main untouched

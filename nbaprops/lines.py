@@ -39,7 +39,7 @@ MARKETS = {"player_points": "pts", "player_rebounds": "reb", "player_assists": "
            "player_rebounds_assists": "ra"}
 # fanatics added and underdog dropped 2026-10-29; novig (exchange) collected 10-29/30 only, then dropped and its rows
 # deleted (user: odd, jumpy prices). Older underdog rows stay in prop_lines.
-BOOKS = ["draftkings", "fanduel", "betmgm", "pinnacle", "fanatics", "prizepicks"]
+BOOKS = ["draftkings", "fanduel", "betmgm", "pinnacle", "fanatics", "betrivers", "hardrock", "prizepicks"]   # +BetRivers, Hard Rock 2026-11-08
 DAILY_CAP = 700
 CLOSING_MIN = 30.0           # snapshots in a game's final 30 min store every line (is_closing)
 WINDOW_START = dt.time(7, 0)   # early projections from ~3-6 AM ET (scripts/daily.py); sql/011 matches
@@ -503,6 +503,10 @@ BUCKET = "archive"
 ARCHIVE_DIR = "prop_lines_archive"
 PK = KEY + ["line", "fetched_at"]
 PRUNE_FILTER = {"change_kind": "eq.price", "is_closing": "is.false"}   # only price-only ticks, never closing
+# Alternate lines (sql/025) grew ~60 MB a day (2026-11-08): same archive-verify-delete, after 14 days.
+ALT_KEEP_DAYS = 14
+ALT_ARCHIVE_DIR = "prop_alt_lines_archive"
+ALT_PK = ["game_id", "book", "market", "propline_player_id", "kind", "line", "fetched_at"]
 
 
 class SupabaseBucket:
@@ -534,20 +538,22 @@ def iso_week(d: dt.date) -> str:
     return f"{y}-W{w:02d}"
 
 
-def _pk_frame(df: pd.DataFrame) -> pd.DataFrame:
-    k = df[PK].copy()
+def _pk_frame(df: pd.DataFrame, pk: list[str] = PK) -> pd.DataFrame:
+    k = df[pk].copy()
     k["line"] = k["line"].astype(float)
     k["fetched_at"] = pd.to_datetime(k["fetched_at"], utc=True)
     return k
 
 
 def prune(store, bucket, now_utc: dt.datetime | None = None, keep_days: int = KEEP_DAYS,
-          weeks: set[str] | None = None, archive_dir: str = ARCHIVE_DIR) -> list[dict]:
+          weeks: set[str] | None = None, archive_dir: str = ARCHIVE_DIR, table: str = "prop_lines",
+          pk: list[str] = PK) -> list[dict]:
     """Archive, verify, then delete price-only ticks of every ISO week whose games are all older than
     keep_days (ET dates). Opening rows, line moves, suspension flips, closing rows and unclassified rows
     are never touched. Each week: rows -> Parquet (zstd) at archive/prop_lines_archive/<week>.parquet
     (merged with an existing file), re-downloaded and counted, and deleted only if every row is in it.
-    weeks / archive_dir: restrict to those ISO weeks / write elsewhere (live self-test only)."""
+    weeks / archive_dir: restrict to those ISO weeks / write elsewhere (live self-test only).
+    table / pk: prop_alt_lines with ALT_PK, ALT_ARCHIVE_DIR and ALT_KEEP_DAYS (prune_alt)."""
     import io
     now_utc = now_utc or dt.datetime.now(dt.timezone.utc)
     cutoff = now_utc.astimezone(ET).date() - dt.timedelta(days=keep_days)
@@ -561,8 +567,10 @@ def prune(store, bucket, now_utc: dt.datetime | None = None, keep_days: int = KE
     logs = []
     for week, g in sorted(ev.groupby("week")):
         started = dt.datetime.now(dt.timezone.utc).isoformat()
-        ids = {"game_id": f"in.({','.join(sorted(g['game_id']))})"}
-        rows = store.read("prop_lines", "*", {**ids, **PRUNE_FILTER})
+        # one game at a time: alternate lines run ~200k price ticks a day, too many for one filtered query
+        parts = [store.read(table, "*", {"game_id": f"eq.{gid}", **PRUNE_FILTER}) for gid in sorted(g["game_id"])]
+        parts = [x for x in parts if len(x)]
+        rows = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
         if not len(rows):
             continue
         path = f"{archive_dir}/{week}.parquet"
@@ -570,15 +578,15 @@ def prune(store, bucket, now_utc: dt.datetime | None = None, keep_days: int = KE
         frame = pd.concat([pd.read_parquet(io.BytesIO(old)), rows], ignore_index=True) if old else rows.copy()
         frame["line"] = frame["line"].astype(float)
         frame["fetched_at"] = pd.to_datetime(frame["fetched_at"], utc=True)
-        frame = frame.drop_duplicates(PK).sort_values(PK).reset_index(drop=True)
+        frame = frame.drop_duplicates(pk).sort_values(pk).reset_index(drop=True)
         buf = io.BytesIO()
         frame.to_parquet(buf, index=False, compression="zstd")
         bucket.put(path, buf.getvalue())
         back = bucket.get(path)
-        check = pd.read_parquet(io.BytesIO(back)) if back else pd.DataFrame(columns=PK)
+        check = pd.read_parquet(io.BytesIO(back)) if back else pd.DataFrame(columns=pk)
         in_file = len(check)
-        have = set(map(tuple, _pk_frame(check).astype(str).values.tolist())) if in_file else set()
-        need = set(map(tuple, _pk_frame(rows).astype(str).values.tolist()))
+        have = set(map(tuple, _pk_frame(check, pk).astype(str).values.tolist())) if in_file else set()
+        need = set(map(tuple, _pk_frame(rows, pk).astype(str).values.tolist()))
         log = {"week": week, "file_path": f"{BUCKET}/{path}", "games": len(g), "rows_archived": len(rows),
                "rows_in_file": in_file, "rows_deleted": 0, "started_utc": started}
         if in_file != len(frame) or not need <= have:
@@ -586,10 +594,21 @@ def prune(store, bucket, now_utc: dt.datetime | None = None, keep_days: int = KE
                                                       f"{len(need - have)} rows to delete missing from it")
         else:
             last = pd.to_datetime(rows["fetched_at"], utc=True).max().isoformat()
-            deleted = store.delete("prop_lines", {**ids, **PRUNE_FILTER, "fetched_at": f"lte.{last}"})
+            deleted = sum(store.delete(table, {"game_id": f"eq.{gid}", **PRUNE_FILTER, "fetched_at": f"lte.{last}"})
+                          for gid in sorted(rows["game_id"].unique()))
             log.update(rows_deleted=deleted, status="ok" if deleted == len(rows) else "delete_mismatch",
                        detail=None if deleted == len(rows) else f"deleted {deleted}, archived {len(rows)}")
         log["finished_utc"] = dt.datetime.now(dt.timezone.utc).isoformat()
         store.upsert("prop_prunes", pd.DataFrame([log]))
         logs.append(log)
     return logs
+
+
+def prune_alt(store, bucket, now_utc: dt.datetime | None = None, keep_days: int = ALT_KEEP_DAYS) -> list[dict]:
+    """prune() for prop_alt_lines: price-only, non-closing alternate / milestone ticks of weeks older than 14 days ->
+    archive/prop_alt_lines_archive/<week>.parquet, verified, then deleted. Opening rows, line moves, suspension flips and
+    rows fetched in a closing window stay."""
+    if hasattr(store, "exists") and not store.exists("prop_alt_lines"):
+        return []
+    return prune(store, bucket, now_utc=now_utc, keep_days=keep_days, archive_dir=ALT_ARCHIVE_DIR,
+                 table="prop_alt_lines", pk=ALT_PK)

@@ -2,7 +2,7 @@
 
     python -m scripts.lines                          # cron: exits at once outside game-day windows
     python -m scripts.lines --store local            # test run: writes data/lines/*.parquet only
-    python -m scripts.lines --prune                  # weekly: archive + delete price-only ticks > 90 days
+    python -m scripts.lines --prune                  # weekly: archive + delete price-only ticks (main > 90 d, alt > 14 d)
 
 Needs PROPLINE_API_KEY (and SUPABASE_URL / SUPABASE_SERVICE_KEY for --store supabase). The key is
 never printed. A Markdown summary goes to $GITHUB_STEP_SUMMARY.
@@ -44,7 +44,8 @@ def summary_md(r: dict) -> str:
 def prune_md(logs: list[dict]) -> str:
     out = ["## Prop lines · weekly prune", ""]
     if not logs:
-        return "\n".join(out + ["_No week older than 90 days has price-only ticks left to prune._"]) + "\n"
+        return "\n".join(out + ["_No week older than 90 days (main lines) or 14 days (alternate lines) has price-only "
+                                "ticks left to prune._"]) + "\n"
     out += ["| week | games | archived | in file | deleted | status | file |", "|---|---|---|---|---|---|---|"]
     for l in logs:
         out.append(f"| {l['week']} | {l['games']} | {l['rows_archived']} | {l['rows_in_file']} | {l['rows_deleted']} "
@@ -74,7 +75,7 @@ def main() -> None:
     store = SupabaseStore() if args.store == "supabase" else LocalStore(Path(args.local_dir))
     if args.prune:
         bucket = lines.SupabaseBucket() if args.store == "supabase" else lines.LocalBucket(Path(args.local_dir))
-        logs = lines.prune(store, bucket)
+        logs = lines.prune(store, bucket) + lines.prune_alt(store, bucket)
         md = prune_md(logs)
         if os.environ.get("GITHUB_STEP_SUMMARY"):
             with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
