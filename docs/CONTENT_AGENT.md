@@ -26,7 +26,9 @@ to rules at 11:55 ET.
 - Days without NBA games have no shortlist all day: stop.
 Never sit in one long sleep; wait in short background loops.
 Each candidate: `key` (`player_key|market|side`), player, team, `opponent`, `home`, matchup, tip, side, line,
-projection, `edge_ratio`, projected vs last-5 minutes, this-season and last-10 form (`season_hits`/`season_games`,
+projection, `edge_ratio`, `edge_type`, `model_prob` / `book_prob` (from 2026-11-08: our probability for the
+side, from 10,000 simulations blended with the market, and the book's no-vig probability; null on projection edges),
+projected vs last-5 minutes, this-season and last-10 form (`season_hits`/`season_games`,
 `l10_hits`/`l10_n`, `l10_avg`, `season_avg`), `recent` (his last 6 games, newest first: date, opponent, minutes, the
 stat, started), books, best sportsbook offer (`sb_book`, `sb_line`, `sb_price`), every book's line and price
 (`offers`), P(play), injury status, `teammates_out` and `opponent_out` (rotation players ruled out today, from the
@@ -176,7 +178,8 @@ Rules for all of it:
   reporter), but NEVER name RotoWire: use it for research only and state the fact ("he's projected to start").
 - Every factual claim (records, titles, "has done X in every game", injuries) must come from the shortlist data or a page
   you read today. Season facts you "know" from memory may be from another season: leave them out.
-- Our projection and recent form are fine to cite; don't explain the model's internals.
+- Our projection and recent form are fine to cite; don't explain the model's internals. When `model_prob` is there you can
+  say it plainly ("we have the over at 58%, the book's at 52%"), at most once per post, rounded to whole percents.
 - Vary wording and structure day to day; no stock phrases ("smash", "lock", "hammer", "free money", "max bet", "100%").
 - Plain text: no ** bold (except the props pick lines), no headers, no 21+ / "not betting advice" line, no links in Reddit posts. Don't write records.
 - Limits: X bullets <= 150 characters per pick, question <= 200; parlay write-up <= 250 words.

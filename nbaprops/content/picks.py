@@ -26,6 +26,7 @@ MIN_GAP_SIDE_ABS, MIN_GAP_SIDE_REL = 2.5, 0.08   # ... in the direction of the p
 MIN_RECENT_GAMES = 5
 FORM_GAP_REL = 0.15                          # last-10 average on the other side of the line by > 15%
 MAX_EDGE_RATIO = 4.0                         # bigger "edges" than this are usually news the model hasn't seen
+MAX_PROB_EDGE_RATIO = 3.0   # same screen for M8 probability edges (2026-11-07: 3x ~ the top 1.5% of flags, as 4x was)
 MIN_SEASON_GAMES = 2
 
 
@@ -80,7 +81,7 @@ def red_flags(c: dict) -> list[str]:
         f.append("low confidence (few games / new team / return)")
     if (c.get("book_count") or 0) < MIN_BOOKS:
         f.append(f"thin market ({c.get('book_count') or 0} books)")
-    if (c.get("edge_ratio") or 0) > MAX_EDGE_RATIO:
+    if (c.get("edge_ratio") or 0) > (MAX_PROB_EDGE_RATIO if c.get("edge_type") == "probability" else MAX_EDGE_RATIO):
         f.append(f"edge {c['edge_ratio']:.1f}x: books likely know something (role/injury)")
     pm, l5 = c.get("proj_min"), c.get("l5_min")
     if pm is not None and l5 is not None:
@@ -135,6 +136,10 @@ def build_candidates(day: dt.date, edges: pd.DataFrame, proj: pd.DataFrame, logs
                                "confidence", "p_play", "injury_status", "projection_version")}
         c["injury_status"] = None if pd.isna(c["injury_status"]) else c["injury_status"]
         c["side"] = side
+        c["edge_type"] = e.get("edge_type")
+        pm_, nv_ = (e.get("model_p_over"), e.get("no_vig_over")) if side == "over" else (e.get("model_p_under"), e.get("no_vig_under"))
+        c["model_prob"] = None if pm_ is None or pd.isna(pm_) else round(float(pm_), 3)     # M8: ours (blended) for the side
+        c["book_prob"] = None if nv_ is None or pd.isna(nv_) else round(float(nv_), 3)      # the book's no-vig for the side
         c["best_book"], c["best_price"], c["best_line"] = e["best_book"], e["best_price"], e["best_line"]
         sb = best_offer(offers, SPORTSBOOKS, side)
         c["sb_book"], c["sb_line"], c["sb_price"] = (sb["book"], sb["line"], sb.get("price")) if sb else (None,) * 3
