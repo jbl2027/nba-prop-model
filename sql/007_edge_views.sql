@@ -16,6 +16,11 @@
 -- Dashboard views v_edges / v_line_movement / v_edge_flags / v_edge_summary are thin selects over *_live views, which
 -- sql/014 points at stored tables (refreshed per game). Re-run 012, 013 and 014 after re-running this file.
 -- The *_live views compute per game: filter them on game_id and only that game's rows are read (refresh path).
+-- dependents from later files first (re-run them after this file: 010, 012, 013, 014, 015, 016, 027)
+drop view if exists v_public_prop_days;              -- sql/027 (built on v_public_daily_props)
+drop materialized view if exists v_public_daily_props; -- sql/027 (built on v_edge_results_props)
+drop materialized view if exists v_public_summary;   -- sql/016 (built on v_edge_results_props / v_clv_daily)
+drop view if exists v_public_edge_results;           -- sql/016
 drop view if exists prop_edges_grouped;   -- sql/012 (built on v_edges)
 drop view if exists edges_grouped_live;
 drop view if exists v_clv_by_book;   -- sql/013 (built on v_edge_flags)
@@ -31,8 +36,6 @@ drop view if exists clv_offers_live;
 drop view if exists clv_closing_main;
 drop view if exists v_edge_summary;
 drop view if exists edge_summary_live;
-drop materialized view if exists v_public_summary; -- sql/016 (built on v_edge_results_props / v_clv_daily)
-drop view if exists v_public_edge_results;
 drop view if exists v_edge_results_props;   -- sql/015 (built on v_edge_results)
 drop view if exists v_edge_results;
 drop view if exists v_clv;
