@@ -88,8 +88,8 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   M8 go-live check (2026-11-07, `scripts/m8_replay.py` + `scripts/m8_sql_check.py`, `reports/m8_golive_2026.md`): sim
   probabilities are overconfident at book lines, so sql/007 blends P = 0.4 x simulation + 0.6 x that offer's no-vig
   (PrizePicks 50/50; fitted 10/25-10/31, tested 11/1-11/6); probability edge >= 5 pp. Through the real SQL 10/25-11/6:
-  projection edges -0.5% ROI / 70% CLV, blended M8 +5.7% / 77% on 41% fewer props. NBAPROPS_SIM=on in daily.yml only on
-  the user's go, AFTER 007 (then 010, 012, 013, 014, 015, 016, 027) and 031 (`v_player_dists`, site ranges) are run.
+  projection edges -0.5% ROI / 70% CLV, blended M8 +5.7% / 77% on 41% fewer props. NBAPROPS_SIM=on in daily.yml since
+  2026-11-07 night (user go; SQL re-run done; first live run 11/8 early/morning). Rollback = remove that env line.
   The history cache is re-read in full when the server returns a column the cache lacks (starter, added for M6).
 - overnight (~5 AM ET): ingest box scores (target date + 2-day catch-up + open DQ retries) through the
   quality gate, recompute team context, grade every stored projection version -> `grades`.
