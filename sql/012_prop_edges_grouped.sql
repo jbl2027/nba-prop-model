@@ -12,7 +12,10 @@
 --   4. better price for the side (-118 beats -121), then book name
 -- book_count = offers for the prop; offers = every offer as JSON, strongest first:
 --   {book, line, price (that side's American odds), edge (projection - line), edge_pct (edge / line x 100),
---    strength (edge_ratio: edge / flag threshold, 1 = flag), suspended}
+--    strength (edge_ratio: edge / flag threshold, 1 = flag), suspended,
+--    edge_type ('probability' | 'projection'), prob_edge (model P(side) - no-vig P(side), 0-1; null on projection edges),
+--    model_p (our blended P of the side, 0-1), no_vig (that book's no-vig P of the side, 0-1)}   (M8 fields: 2026-11-08)
+-- On probability edges `edge` / `edge_pct` are still the projection gap: show prob_edge / model_p / no_vig instead.
 
 drop view if exists prop_edges_grouped;
 drop view if exists edges_grouped_live;
@@ -32,7 +35,10 @@ g as (
          jsonb_agg(jsonb_build_object(
            'book', o.book, 'line', o.line, 'price', o.side_price, 'edge', o.proj_minus_line,
            'edge_pct', round((100 * o.proj_minus_line / nullif(o.line, 0))::numeric, 1),
-           'strength', o.edge_ratio, 'suspended', o.suspended)
+           'strength', o.edge_ratio, 'suspended', o.suspended,
+           'edge_type', o.edge_type, 'prob_edge', o.prob_edge,
+           'model_p', case o.model_side when 'over' then o.model_p_over when 'under' then o.model_p_under end,
+           'no_vig', case o.model_side when 'over' then o.no_vig_over when 'under' then o.no_vig_under end)
            order by o.edge_ratio desc nulls last, o.book) as offers
   from o
   group by o.game_id, o.player_key, o.market, o.model_side
