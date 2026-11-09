@@ -231,10 +231,17 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   Never our own accounts (X @PropPredictorAI, Reddit u/No-pressure-1044): rejected server-side by `sql/030`.
 - Local: `python -m scripts.content shortlist|picks|results [--date D] [--picks-file F] [--weekly]` -> `data/content/<date>/`.
 
-## Frontend (Lovable, separate repo)
+## Frontend (separate repo; hosted on Cloudflare Workers since 2026-11-09, Lovable being retired)
 - `jbl2027/hardwood-projection-keeper`, cloned at `C:\Users\lasal\Projects\hardwood-projection-keeper` (readable via
-  `.claude/settings.local.json` additionalDirectories). Lovable syncs both ways with its `main`: `git pull` before reading;
-  read-only unless the user asks for a change, and then work on a branch, never push to its main.
+  `.claude/settings.local.json` additionalDirectories). TanStack Start (SSR, nitro cloudflare preset; no code changes
+  were needed to move). Cloudflare Worker `jbl2027-hardwood-projection-keeper` builds from GitHub (`npm run build`,
+  deploy `npx wrangler deploy`; non-main branches get preview URLs); custom domains theproppredictor.com + www (www ->
+  apex 302 in the app). DNS on Cloudflare (nameservers wanda / wells); IONOS mail MX, Brevo / Resend / Mailchimp DKIM and
+  DMARC copied, DNS only. Supabase Auth Site URL = https://theproppredictor.com.
+- The user retired Lovable (2026-11-09): Claude makes UI changes directly. Workflow: `git pull`, work on a branch,
+  `npm test` + `npm run build` (Node is installed), push the branch -> Cloudflare preview URL for the user, merge to
+  `main` ONLY on the user's "ship it"; never push to main without that OK. Don't commit package-lock.json (bun.lock is
+  the lockfile) or a build-regenerated src/routeTree.gen.ts unless routes changed.
 
 ## Prop line collection (`nbaprops/lines.py`, `scripts/lines.py`, `.github/workflows/lines.yml`, `sql/004`)
 - Collection only (no edges, not used by the model). Separate workflow: never touches daily.yml or its tables.
