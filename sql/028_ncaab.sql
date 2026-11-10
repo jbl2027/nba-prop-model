@@ -5,7 +5,8 @@
 -- Live lines need no GitHub Actions minutes: pg_cron runs ops.ncaab_tick() every 5 min, which calls PropLine through
 -- pg_net (one request returns the whole slate: moneyline, spread and total for every game and book) and parses the
 -- response in SQL on the next tick:
---   slot     hourly at :12, 8 AM - midnight ET, when a game tips in the next 36 h (or once a day to discover games)
+--   slot     hourly at :12, around the clock (8 AM - midnight until 2026-11-10; books post and move fresh college
+--            openers overnight), when a game tips in the next 36 h (or once a day to discover games)
 --   closing  8-13 min before each distinct tip time (games tipping together share one request)
 -- Rows are change-only per (event, book, market): a row is stored only when the line / prices / suspension changed;
 -- a fetch within 30 min of a game's tip stores every line (is_closing). PropLine quota: every request is counted in
@@ -270,10 +271,7 @@ begin
      where request_id = r.request_id;
   end loop;
 
-  -- 2. what is due (8 AM - midnight ET)
-  if et::time < time '08:00' then
-    return reasons;
-  end if;
+  -- 2. what is due (hourly slot around the clock + closing snapshots)
   if mm between 12 and 16
      and (exists (select 1 from ncaab_events where commence_utc between p_now and p_now + interval '36 hours')
           or not exists (select 1 from ops.ncaab_dispatches where et_date = d)) then

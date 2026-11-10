@@ -294,7 +294,7 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
 - Separate from everything NBA. Goal: model moneylines, spreads and totals for men's college basketball later.
 - Live lines with **no Actions minutes**: pg_cron `nbaprops-ncaab-lines` (5 min) runs `ops.ncaab_tick()`, which calls
   PropLine's slate endpoint through pg_net (`/sports/basketball_ncaab/odds`, markets h2h/spreads/totals, 10 books incl.
-  Pinnacle; ONE request = whole slate, ~9 MB) hourly at :12 8 AM-midnight ET and 8-13 min before each distinct tip,
+  Pinnacle; ONE request = whole slate, ~9 MB) hourly at :12 around the clock (8 AM-midnight until 2026-11-10) and 8-13 min before each distinct tip,
   and parses the response in SQL on the next tick (`ops.ncaab_parse`): `ncaab_events` (PropLine event, names, tip),
   `ncaab_lines` change-only per (event, book, market; line = home spread / total; price_a = home / over), every line
   re-stored in the final 30 min (`is_closing`), `ncaab_lines_state` = current line. Counts in `prop_api_usage` (700 cap
