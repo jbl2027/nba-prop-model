@@ -270,6 +270,8 @@ def test_pick_schedule_before_first_tip():
     day = dt.date(2026, 10, 29)
     w = xposts.pick_schedule(day, dt.datetime(2026, 10, 29, 10, 50, tzinfo=et), dt.datetime(2026, 10, 29, 19, 0, tzinfo=et), 5)
     assert w["potd"] == "11:00 AM" and clock_key(w["parlay"]) <= clock_key("6:30 PM")
+    soon = xposts.pick_schedule(day, dt.datetime(2026, 10, 29, 10, 2, tzinfo=et), dt.datetime(2026, 10, 29, 19, 0, tzinfo=et), 5)
+    assert soon["potd"] == "10:15 AM"                    # content runs right after the ~9:51 morning run (2026-11-11)
     order = [clock_key(w[k]) for k in ["potd", "question", *[f"x_prop_{i}" for i in range(1, 6)], "parlay"]]
     assert order == sorted(order) and len(set(order)) == len(order)
     early = xposts.pick_schedule(day, dt.datetime(2026, 10, 29, 10, 50, tzinfo=et), dt.datetime(2026, 10, 29, 13, 0, tzinfo=et), 5)

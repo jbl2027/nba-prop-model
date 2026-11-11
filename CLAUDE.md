@@ -186,7 +186,8 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   (1080x1350 PNG, headless Chrome) and captions per platform. Read-only on model data; writes only `content_*` tables
   and the private Storage bucket `content` (admins read; images and posts deleted after 30 days, picks kept).
 - Flow (ET), dispatched by `ops.content_tick` (pg_cron every 15 min, Vault PAT): results 08:15 (grades content picks,
-  + cleanup), shortlist 10:30 (needs the morning run until 10:50), morning agent (routine at 10:40 / 11:40 / 12:40 ET) reads it via
+  + cleanup), shortlist 10:00 once the morning run is ok (else 10:30; sql/035, 2026-11-11), morning agent (inline in
+  content.yml right after the shortlist; backup routine at 10:20 / 11:20 / 12:20 ET) reads it via
   `content_agent_shortlist` and submits via `content_agent_submit` (Vault token `content_agent_token`, never the service
   key), picks within 15 min of the agent's selection (rules fallback after 11:55). Picks are recorded in `content_picks` before tip and
   never overwritten: the posted POTD record is the graded table, not a hand count.
@@ -223,7 +224,7 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   than 5 players; lighter screen than POTD: P(play) >= 0.85, not on the injury report, >= 2 books, no 0.5 lines; user 2026-10-29) and `cashed_N` X
   recaps for the slate's winning POTD / props (reuse that day's card; the user quotes the original tweet). Picks: one X
   post per pick (`x_potd`, `x_prop_N`: Unicode-bold headline built by code, the agent's bullets or template bullets,
-  rotating CTA + hashtags, fit to 280) and `x_question`; POTD ~11:00, then ~45 min apart, all before first tip - 30 min.
+  rotating CTA + hashtags, fit to 280); POTD ~10:15 (was 11:00 until 2026-11-11), then ~45 min apart, all before first tip - 30 min.
   Wording rotates by date (`xposts.choose`; no repeats within a day). No list tweet / thread any more. Comment replies: deferred.
 - No daily X question post since 2026-11-11 (user: 0 engagement). X Studio (`sql/034`, `docs/CONTENT_XSTUDIO.md`): claude.ai
   routine ~10:15 AM ET (X connector, no Actions minutes) studies what performs for prop / model tool accounts and writes

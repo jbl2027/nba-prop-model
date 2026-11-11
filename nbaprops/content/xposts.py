@@ -170,9 +170,9 @@ def clock(t: dt.datetime) -> str:
 
 
 def pick_schedule(day: dt.date, now_et: dt.datetime, first_tip_et: dt.datetime | None, n_props: int) -> dict[str, str]:
-    """Suggested ET posting times: POTD first, the question 30 min later, then one prop every ~45 min, the overs card
-    last; everything at least 30 min before the first tip (compressed on early-tip days)."""
-    start = max(dt.datetime.combine(day, dt.time(11, 0), now_et.tzinfo), now_et + dt.timedelta(minutes=10))
+    """Suggested ET posting times from 10:15 (the morning run lands ~9:51): POTD first, then one prop every ~45 min,
+    the parlay last; everything at least 30 min before the first tip (compressed on early-tip days)."""
+    start = max(dt.datetime.combine(day, dt.time(10, 15), now_et.tzinfo), now_et + dt.timedelta(minutes=10))   # was 11:00 (2026-11-11)
     start = start.replace(minute=(start.minute // 5) * 5, second=0, microsecond=0)
     end = (first_tip_et - dt.timedelta(minutes=30)) if first_tip_et else start + dt.timedelta(hours=6)
     end = max(end, start + dt.timedelta(minutes=30))

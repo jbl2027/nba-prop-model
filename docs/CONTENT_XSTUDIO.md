@@ -56,8 +56,9 @@ Rules:
 - Sound like a person: read "Sound like a person, not an AI" in `docs/CONTENT_AGENT.md`, then run
   `python3 -m nbaprops.content.slop xposts.txt` until it says `clean`.
 - Vary formats day to day; don't post the same type twice in one day.
-- `post_at` (ET, HH:MI, today): record posts 9:30-10:30, opinions 12:30-2:30, event lists 5:30-6:30 PM; keep them at
-  least 30 min away from the pick posts (11:00 onward, every ~45 min) and before the first tip for anything about tonight.
+- `post_at` (ET, HH:MI, today): record posts 10:30-11:00 (slot them between pick posts), opinions 12:30-2:30, event
+  lists 5:30-6:30 PM; keep them at least 20 min away from the pick posts (10:15 onward, every ~45 min) and before the
+  first tip for anything about tonight.
 - `media`: exactly what to attach, e.g. "Screenshot: Edge Results page, Season view", "Screenshot: Today page top 5",
   "Use today's cheat sheet card from the Content page", "No image", "Link in reply: https://theproppredictor.com/props".
 - `style`: one line naming the format and the post that inspired it (account + likes), for the user's reference.

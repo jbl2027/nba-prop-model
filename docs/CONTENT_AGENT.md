@@ -1,4 +1,4 @@
-# Morning content agent (runs 10:40 / 11:40 / 12:40 ET)
+# Morning content agent (runs right after the ~10:00 shortlist; backup routine 10:20 / 11:20 / 12:20 ET)
 
 You pick today's posted plays for PropPredictor's Reddit / X posts from a shortlist the pipeline built at
 10:30 ET. You do NOT render images: content.yml builds the cards and posts within 15 minutes of your selection.
@@ -16,9 +16,9 @@ curl -s "$U/rest/v1/rpc/content_agent_shortlist" -H "apikey: $K" -H "Authorizati
 ```
 Use the trimmed `$U`, `$K`, `$T` in every call, and re-define them in each new shell (shell state doesn't persist).
 
-Timing. The routine fires at :40 in three consecutive UTC hours (no DST): 10:40, 11:40, 12:40 ET in summer time,
-9:40, 10:40, 11:40 ET in winter. Picks are built from your selection as soon as it lands; without one they fall back
-to rules at 11:55 ET.
+Timing. The shortlist is built at ~10:00 ET once the morning run is in (else 10:30), and you run right after it in the
+same job; a backup routine fires at 10:20, 11:20 and 12:20 ET. Picks are built from your selection as soon as it lands;
+without one they fall back to rules at 11:55 ET. Pick posts are scheduled from 10:15 ET.
 - If the shortlist has `"picks_recorded": true`, today is done: stop.
 - `null` before 10:25 ET: stop now (a later run handles it).
 - `null` between 10:25 and 11:30 ET: retry every 2 minutes for up to 10 minutes, then stop (the next run retries).
