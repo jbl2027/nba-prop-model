@@ -298,6 +298,13 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   `scripts/install_reminders.ps1` (Windows tasks) + nightly retrain_due / audit_due alerts.
 - Shadow vs champion: `python -m scripts.shadow_report` (spec 8.4 rules, MAE until live CRPS).
 
+## Alt 3PM paper tracking (`sql/036`, from 2026-11-11, user)
+- Backtest `scripts/alt3pm_backtest.py` -> `reports/alt3pm_backtest.md` (10/30-11/10: EV >= 5% best-book plays +15.4% ROI).
+  Live paper tracking, no Actions minutes: pg_cron `nbaprops-alt3pm` -> `ops.alt3pm_tick()` logs once 10:30-13:00 ET (after
+  the morning run) every sportsbook 3PM alt rung with morning-run Monte Carlo EV >= 5% (P(play) >= 0.9, not low confidence,
+  best book per player + rung) into `alt_3pm_plays`; from 03:00 ET stores yesterday's last pre-tip price (CLV) before the
+  alt prune archives ticks. `v_alt_3pm_plays` grades (service role only). Not on the site or in posts. Check-in ~2026-12-02.
+
 ## NCAAM game lines (data only, 2026-11-05; model planned ~late Nov) (`sql/028`, `nbaprops/ncaab/`, `scripts/ncaab.py`)
 - Separate from everything NBA. Goal: model moneylines, spreads and totals for men's college basketball later.
 - Live lines with **no Actions minutes**: pg_cron `nbaprops-ncaab-lines` (5 min) runs `ops.ncaab_tick()`, which calls
