@@ -16,6 +16,10 @@
 --    edge_type ('probability' | 'projection'), prob_edge (model P(side) - no-vig P(side), 0-1; null on projection edges),
 --    model_p (our blended P of the side, 0-1), no_vig (that book's no-vig P of the side, 0-1)}   (M8 fields: 2026-11-08)
 -- On probability edges `edge` / `edge_pct` are still the projection gap: show prob_edge / model_p / no_vig instead.
+-- ev / break_even (2026-11-10): expected return per 1 unit at that offer's price, from our probability of the side
+-- (push = stake back): P(win) x (decimal - 1) - P(lose); break_even = 1 / decimal. The SAME math for every book
+-- (prob_edge compares sportsbooks to their no-vig price but PrizePicks to its -119 break-even, so it can't rank books).
+-- Offers are ordered by ev, and the main row is the best-ev real sportsbook offer. Null on projection edges.
 
 drop view if exists prop_edges_grouped;
 drop view if exists edges_grouped_live;
@@ -28,6 +32,20 @@ with o as not materialized (
          v.book in ('prizepicks', 'underdog')                                                 as is_dfs
   from v_edges v
 ),
+o2 as not materialized (
+  select o.*,
+         case o.model_side when 'over' then o.model_p_over when 'under' then o.model_p_under end   as side_p,
+         case when o.side_price is null then null when o.side_price < 0 then 1 + 100.0 / (-o.side_price)
+              else 1 + o.side_price / 100.0 end                                                    as side_dec
+  from o
+),
+oe as not materialized (
+  select o2.*,
+         case when o2.edge_type = 'probability' and o2.side_p is not null and o2.side_dec is not null
+              then o2.side_p * (o2.side_dec - 1) - (1 - o2.side_p - coalesce(o2.model_p_push, 0)) end   as ev,
+         case when o2.side_dec is not null then 1.0 / o2.side_dec end                              as break_even
+  from o2
+),
 g as (
   select o.game_id, o.player_key, o.market, o.model_side,
          count(*)                as book_count,
@@ -38,21 +56,22 @@ g as (
            'strength', o.edge_ratio, 'suspended', o.suspended,
            'edge_type', o.edge_type, 'prob_edge', o.prob_edge,
            'model_p', case o.model_side when 'over' then o.model_p_over when 'under' then o.model_p_under end,
-           'no_vig', case o.model_side when 'over' then o.no_vig_over when 'under' then o.no_vig_under end)
-           order by o.edge_ratio desc nulls last, o.book) as offers
-  from o
+           'no_vig', case o.model_side when 'over' then o.no_vig_over when 'under' then o.no_vig_under end,
+           'ev', round(o.ev::numeric, 4), 'break_even', round(o.break_even::numeric, 4))
+           order by o.ev desc nulls last, o.edge_ratio desc nulls last, o.book) as offers
+  from oe o
   group by o.game_id, o.player_key, o.market, o.model_side
 ),
 r as (
   select o.*, g.book_count, g.offers,
          row_number() over (
            partition by o.game_id, o.player_key, o.market, o.model_side
-           order by (o.is_dfs and g.has_book), o.suspended,
+           order by (o.is_dfs and g.has_book), o.suspended, o.ev desc nulls last,
                     case o.model_side when 'under' then -o.line else o.line end,
                     case when o.side_price is null then null when o.side_price < 0 then 1 + 100.0 / (-o.side_price)
                          else 1 + o.side_price / 100.0 end desc nulls last,
                     o.book) as rn
-  from o
+  from oe o
   join g on g.game_id = o.game_id and g.player_key = o.player_key and g.market = o.market
         and g.model_side is not distinct from o.model_side
 )
@@ -61,7 +80,7 @@ select r.game_date, r.game_id, r.tip_utc, r.matchup, r.team, r.opponent, r.playe
        r.no_vig_over, r.no_vig_under, r.projection, r.proj_minus_line, r.model_side, r.model_p_over, r.model_p_under,
        r.model_p_push, r.prob_edge, r.edge_type, r.edge_ratio, r.flagged, r.best_line, r.best_price, r.best_book,
        r.confidence, r.p_play, r.injury_status, r.projection_version, r.projected_at, r.model_version,
-       r.book_count, r.offers
+       r.book_count, r.offers, round(r.ev::numeric, 4) as ev, round(r.break_even::numeric, 4) as break_even
 from r
 where r.rn = 1;
 create view prop_edges_grouped as select * from edges_grouped_live;
