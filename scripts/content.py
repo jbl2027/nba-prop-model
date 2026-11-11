@@ -424,11 +424,16 @@ def x_pick_posts(day: dt.date, potd: dict | None, props: list[dict], prop_imgs: 
     return out
 
 
+RECORD_FROM = dt.date(2026, 11, 8)       # Monte Carlo (M8) live: the posted record starts here (user 2026-11-11)
+
+
 def props_record_line(day: dt.date) -> str | None:
-    """'Season record: 12-8. Last night: 3-1, solid day.' for the daily props post (graded props before `day`)."""
+    """'Record since Nov 8: 12-8. Solid day yesterday, went 3-1.' for the daily props post (graded props from
+    RECORD_FROM, before `day`)."""
     if not db.exists("content_picks"):
         return None
-    rows = db.select("content_picks", "*", {"kind": "eq.prop", "result": "not.is.null", "pick_date": f"lt.{day}"})
+    rows = db.select("content_picks", "*", {"kind": "eq.prop", "result": "not.is.null",
+                                            "and": f"(pick_date.gte.{RECORD_FROM},pick_date.lt.{day})"})
     if rows.empty:
         return None
     last_date = rows["pick_date"].max()
@@ -436,7 +441,7 @@ def props_record_line(day: dt.date) -> str | None:
     d = dt.date.fromisoformat(str(last_date)[:10])
     lab = "Last night" if d == day - dt.timedelta(days=1) else f"Last slate ({label(d)})"
     return captions.props_record_line(record(rows.to_dict("records")), record(last.to_dict("records")), lab,
-                                      day.toordinal())
+                                      day.toordinal(), since=f"{RECORD_FROM:%b} {RECORD_FROM.day}")
 
 
 def grade_open(store: str, through: dt.date) -> None:

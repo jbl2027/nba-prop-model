@@ -68,10 +68,11 @@ def potd(c: dict, record: dict, day_label: str, note: str | None) -> dict:
             "reddit": reddit, "x": x}
 
 
-RECORD_OPENERS = ("Season record:", "Overall record:")
+RECORD_OPENERS = ("Season record:", "Overall record:", "Record since")
 
 
-def props_record_line(overall: dict, last: dict | None, last_label: str = "Last night", salt: int = 0) -> str | None:
+def props_record_line(overall: dict, last: dict | None, last_label: str = "Last night", salt: int = 0,
+                      since: str | None = None) -> str | None:
     """Opening line of the daily props post: season record, then how the last slate went, in plain sentences (no
     "2-2, a split" style labels: a reader flagged those as AI-isms, 2026-10-31). Record only, no units or ROI. `salt`
     (the date) rotates the wording."""
@@ -79,7 +80,7 @@ def props_record_line(overall: dict, last: dict | None, last_label: str = "Last 
     if not n:
         return None
     wl = lambda r: f"{r['wins']}-{r['losses']}" + (f"-{r['pushes']}" if r["pushes"] else "")
-    line = f"Season record: {wl(overall)}."
+    line = f"Record since {since}: {wl(overall)}." if since else f"Season record: {wl(overall)}."
     if last and last["wins"] + last["losses"] + last["pushes"]:
         w, l, r = last["wins"], last["losses"], wl(last)
         when = "last night" if last_label == "Last night" else last_label.replace("Last slate (", "on ").rstrip(")")

@@ -174,6 +174,7 @@ def test_finalize_and_props_record_line():
     assert "Swept on 10/27, 4 for 4." in cap.props_record_line(rec(5, 5), rec(4, 0), "Last slate (10/27)")
     assert "Went 2-2 last night." in cap.props_record_line(rec(5, 5), rec(2, 2))
     assert "(+" not in cap.props_record_line(rec(12, 8, u=3.14), rec(3, 1))                       # no units
+    assert cap.props_record_line(rec(12, 8), rec(3, 1), since="Nov 8").startswith("Record since Nov 8: 12-8.")
     from nbaprops.content import slop
     for s_ in range(6):                                  # every wording passes our own AI-ism check
         for last in (rec(4, 0), rec(3, 1), rec(2, 2), rec(1, 3)):
