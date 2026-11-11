@@ -19,7 +19,8 @@
 -- ev / break_even (2026-11-10): expected return per 1 unit at that offer's price, from our probability of the side
 -- (push = stake back): P(win) x (decimal - 1) - P(lose); break_even = 1 / decimal. The SAME math for every book
 -- (prob_edge compares sportsbooks to their no-vig price but PrizePicks to its -119 break-even, so it can't rank books).
--- Offers are ordered by ev, and the main row is the best-ev real sportsbook offer. Null on projection edges.
+-- Shown next to the edge for reference; ordering stays by edge strength (user 2026-11-10: the main row should show the
+-- best line, e.g. under 31.5 over 30.5). Null on projection edges.
 
 drop view if exists prop_edges_grouped;
 drop view if exists edges_grouped_live;
@@ -58,7 +59,7 @@ g as (
            'model_p', case o.model_side when 'over' then o.model_p_over when 'under' then o.model_p_under end,
            'no_vig', case o.model_side when 'over' then o.no_vig_over when 'under' then o.no_vig_under end,
            'ev', round(o.ev::numeric, 4), 'break_even', round(o.break_even::numeric, 4))
-           order by o.ev desc nulls last, o.edge_ratio desc nulls last, o.book) as offers
+           order by o.edge_ratio desc nulls last, o.ev desc nulls last, o.book) as offers
   from oe o
   group by o.game_id, o.player_key, o.market, o.model_side
 ),
@@ -66,7 +67,7 @@ r as (
   select o.*, g.book_count, g.offers,
          row_number() over (
            partition by o.game_id, o.player_key, o.market, o.model_side
-           order by (o.is_dfs and g.has_book), o.suspended, o.ev desc nulls last,
+           order by (o.is_dfs and g.has_book), o.suspended, o.edge_ratio desc nulls last, o.ev desc nulls last,
                     case o.model_side when 'under' then -o.line else o.line end,
                     case when o.side_price is null then null when o.side_price < 0 then 1 + 100.0 / (-o.side_price)
                          else 1 + o.side_price / 100.0 end desc nulls last,

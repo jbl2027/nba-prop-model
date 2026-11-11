@@ -148,7 +148,8 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   `tests/test_edge_views.py` (DuckDB). Anon access check: `python -m scripts.check_anon`.
 - `prop_edges_grouped` (`sql/012`, on v_edges): one row per player+game+market+side, best real-book offer, `book_count`,
   `offers` JSON. 007 drops it: re-run 012 after re-running 007. Since 2026-11-10 offers carry `ev` (expected return per
-  unit at that price, same math for every book incl. PrizePicks at -119) and `break_even`; offers and the main row rank by ev.
+  unit at that price, same math for every book incl. PrizePicks at -119) and `break_even` (shown for reference); offers and the main row rank by edge strength (edge_ratio),
+  then ev (user 2026-11-10: show the best line).
   Re-run 012 -> 014 -> 032 after editing 012.
 - CLV page (`sql/013`): `v_clv_props` (once per prop, best offer; median consensus fallback), `v_clv_offers` (per book),
   `v_clv_daily` / `v_clv_by_market` / `v_clv_by_book`; closing only after tip, preseason excluded, DFS line CLV only. Re-run 013 after 007.
