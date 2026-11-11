@@ -138,7 +138,8 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   tables keep RLS with no policies and all anon/authenticated grants revoked. Views run as owner (intended).
 - Signed-out (anon) = public pages only (`sql/016_public_pages.sql`): `v_public_summary` (landing box: last night / last 7
   days / season, once per prop, CLV beat), `v_public_edge_results` (graded picks only, never today's pending picks),
-  `v_clv_daily` / `v_clv_by_market` / `v_clv_by_book`. 016 also revokes anon from every other view: re-run it after 007,
+  `v_clv_daily` / `v_clv_by_market` / `v_clv_by_book`. Periods start no earlier than 2026-11-08 (Monte Carlo live; user 2026-11-11;
+  the site's Edge Results defaults there too, with a note on the old model's +2.6% / 5,942 props). 016 also revokes anon from every other view: re-run it after 007,
   013, 014, 015 or auth-setup.sql (new views get anon by Supabase's default privileges).
 - Changing a view: edit 003 (it drops and recreates), keep `tests/test_dashboard_views.py` passing (DuckDB,
   `requirements-dev.txt`), update `docs/DASHBOARD_SCHEMA.md`.
