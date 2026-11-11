@@ -6,6 +6,8 @@
 --                        game is graded (overnight run), so today's picks are never visible signed out.
 -- v_public_summary       one row per period for the landing page: 'last_night' (the latest graded date),
 --                        'last_7_days' (the 7 dates ending there) and 'season' (since Aug 1 of the season).
+--                        2026-27: every period starts no earlier than 2026-11-08, the first Monte Carlo (M8) slate
+--                        (user 2026-11-11: the old projection-only model, +2.6% ROI on 5,942 props, is no longer counted).
 --                        Picks = once per prop (scope 'best', is_final), as on Edge Results. hit_rate excludes pushes;
 --                        units = flat 1-unit profit; roi = units / priced picks. clv_beat = props whose line or price
 --                        moved toward the model by close / props with a closing line (v_clv_daily, as on the CLV page).
@@ -23,15 +25,17 @@ with e as (
   where scope = 'best' and is_final and result in ('win', 'loss', 'push')
 ),
 d as (
-  select max(game_date) as last_date from e
+  select max(game_date) as last_date,
+         case when max(game_date) >= date '2026-11-08' then date '2026-11-08' end as model_start   -- Monte Carlo (M8) live
+  from e
 ),
 p as (
   select 'last_night' as period, 1 as sort, last_date as from_date, last_date as to_date from d
   union all
-  select 'last_7_days', 2, last_date - 6, last_date from d
+  select 'last_7_days', 2, greatest(last_date - 6, coalesce(model_start, last_date - 6)), last_date from d
   union all
-  select 'season', 3, make_date(cast(extract(year from last_date) as int) - case when extract(month from last_date) < 8
-                                then 1 else 0 end, 8, 1), last_date from d
+  select 'season', 3, greatest(make_date(cast(extract(year from last_date) as int) - case when extract(month from last_date) < 8
+                                then 1 else 0 end, 8, 1), coalesce(model_start, date '1900-01-01')), last_date from d
 ),
 r as (
   select p.period,
