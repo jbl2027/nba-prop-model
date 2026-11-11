@@ -225,6 +225,10 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   post per pick (`x_potd`, `x_prop_N`: Unicode-bold headline built by code, the agent's bullets or template bullets,
   rotating CTA + hashtags, fit to 280) and `x_question`; POTD ~11:00, then ~45 min apart, all before first tip - 30 min.
   Wording rotates by date (`xposts.choose`; no repeats within a day). No list tweet / thread any more. Comment replies: deferred.
+- No daily X question post since 2026-11-11 (user: 0 engagement). X Studio (`sql/034`, `docs/CONTENT_XSTUDIO.md`): claude.ai
+  routine ~10:15 AM ET (X connector, no Actions minutes) studies what performs for prop / model tool accounts and writes
+  1-4 original posts from our real numbers (`content_agent_stats`), each with a suggested time and a `media` note (what
+  to attach / link in reply, stored in `title`); `content_agent_submit_xposts` checks them -> content_posts slot `studio`.
 - Afternoon replies (`sql/029`, `docs/CONTENT_REPLIES.md`, 2026-11-06, user): claude.ai routine ~2 PM ET (no Actions
   minutes; social connector) drafts replies to X prop posts and r/sportsbook "NBA Props Daily" comments, ONLY where our model
   agrees (`content_reply_verdict`: latest live projection before now, game not started, projection past THEIR line on

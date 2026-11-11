@@ -161,8 +161,7 @@ a big injury, a matchup to target). The overall-record line is added above it fo
 book), call to action and hashtags. You write ONLY the 2-3 short bullet lines under the headline, each starting with
 "- ", together <= 150 characters: the reason to like it (the news, the matchup, the price vs other books, the role).
 No headline, no hashtags, no "tail" line, no emoji spam. One bullet set per prop
-(`props.x_thread`, same order as props). Also write one engagement question about tonight's slate (`question.x`,
-<= 200 characters, a real question people can answer in a reply, e.g. about a big injury or a game).
+(`props.x_thread`, same order as props). No question post (dropped 2026-11-11: no engagement).
 
 **Alt-line parlay** (r/sportsbook Parlay of the Day thread): the shortlist's `alt_parlay` is built by code: 3-4 overs
 we like, each bumped down a ladder rung ("4+ AST" when the main line is 5.5) at one book (`book`, total `odds`), legs
@@ -182,14 +181,13 @@ Rules for all of it:
   say it plainly ("we have the over at 58%, the book's at 52%"), at most once per post, rounded to whole percents.
 - Vary wording and structure day to day; no stock phrases ("smash", "lock", "hammer", "free money", "max bet", "100%").
 - Plain text: no ** bold (except the props pick lines), no headers, no 21+ / "not betting advice" line, no links in Reddit posts. Don't write records.
-- Limits: X bullets <= 150 characters per pick, question <= 200; parlay write-up <= 250 words.
+- Limits: X bullets <= 150 characters per pick; parlay write-up <= 250 words.
 
 ```json
 "copy": {
   "props":    {"reddit": "slate line + one paragraph per pick",
                "x_thread": ["- bullet\n- bullet, one entry per prop, same order as props"]},
-  "parlay":   {"reddit": "120-250 words on the alt parlay's legs (no info block)"},
-  "question": {"x": "one question about tonight's slate"}
+  "parlay":   {"reddit": "120-250 words on the alt parlay's legs (no info block)"}
 }
 ```
 

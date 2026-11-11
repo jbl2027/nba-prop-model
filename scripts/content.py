@@ -408,7 +408,7 @@ def agent_text(text, platform: str = "x") -> str | None:
 def x_pick_posts(day: dt.date, potd: dict | None, props: list[dict], prop_imgs: list[str], copy: dict,
                  when: dict[str, str], n_games: int, potd_record: str | None = None) -> list[dict]:
     """X after the 2026-10-28 reboot: one post per pick (the agent's bullets in copy.potd.x / copy.props.x_thread,
-    else template bullets) and a question post, spread through the day."""
+    else template bullets), spread through the day."""
     out = []
     agent = {"written_by": "agent"}
     if potd:
@@ -420,9 +420,7 @@ def x_pick_posts(day: dt.date, potd: dict | None, props: list[dict], prop_imgs: 
         b = agent_text(thread[i - 1]) if i <= len(thread) else None
         out.append({"name": f"x_prop_{i}", "platform": "x", "body": xposts.pick_post(c, b, day, i),
                     "image": img, "post_at": when[f"x_prop_{i}"], **(agent if b else {})})
-    q = agent_text((copy.get("question") or {}).get("x"))
-    out.append({"name": "x_question", "platform": "x", "body": q or xposts.question_post(n_games, None, day),
-                "post_at": when["question"], **(agent if q else {})})
+    # no daily question post since 2026-11-11 (user: they got no engagement); X Studio posts replace them (sql/034)
     return out
 
 

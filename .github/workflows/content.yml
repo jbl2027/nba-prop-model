@@ -103,7 +103,7 @@ jobs:
             skip the doc's waiting / timing rules. Read today's (America/New_York date) shortlist through the
             content_agent_shortlist RPC, research the finalists properly on the web (section 2: today's injury and lineup
             news, matchup, game script, form with context), choose 4-5 props (no POTD: it's paused), write real, human
-            write-ups (`copy`, section 4: a paragraph per prop, the alt-parlay write-up, the X bullets and question,
+            write-ups (`copy`, section 4: a paragraph per prop, the alt-parlay write-up, the X bullets,
             different every day, run the AI-ism checker until clean), and submit everything through content_agent_submit.
             Rules: credentials are in SUPABASE_URL, SUPABASE_ANON_KEY and CONTENT_AGENT_TOKEN (trim them as the doc
             shows); never print, echo or log their values. Only call those two RPCs. Do not commit, push or edit files in the repo. Never pick a candidate
