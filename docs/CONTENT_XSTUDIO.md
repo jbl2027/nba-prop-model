@@ -59,6 +59,10 @@ Rules:
 - `post_at` (ET, HH:MI, today): record posts 10:30-11:00 (slot them between pick posts), opinions 12:30-2:30, event
   lists 5:30-6:30 PM; keep them at least 20 min away from the pick posts (10:15 onward, every ~45 min) and before the
   first tip for anything about tonight.
+- Screenshots must be of something the site really shows. The Today page has one table per team inside each game,
+  and sorting (click a column) only works within that team's table: there is NO slate-wide "sorted by 3PM" view, so
+  never ask for one. Slate-wide top-N lists = "No image" (the text carries the list) or the Edges page (sorted by
+  strength, today's flagged props). Edge Results and the landing page show records.
 - `media`: exactly what to attach, e.g. "Screenshot: Edge Results page, Season view", "Screenshot: Today page top 5",
   "Use today's cheat sheet card from the Content page", "No image", "Link in reply: https://theproppredictor.com/props".
 - `style`: one line naming the format and the post that inspired it (account + likes), for the user's reference.
