@@ -175,7 +175,11 @@ def test_finalize_and_props_record_line():
     assert "Went 2-2 last night." in cap.props_record_line(rec(5, 5), rec(2, 2))
     assert "(+" not in cap.props_record_line(rec(12, 8, u=3.14), rec(3, 1))                       # no units
     assert cap.props_record_line(rec(12, 8), rec(3, 1), since="Nov 8").startswith("Record since Nov 8: 12-8.")
+    f = cap.props_footer({"picks": 492, "wins": 279, "losses": 213, "pushes": 0, "units": 32.7, "roi": 0.0665, "clv_beat": 0.6592})
+    assert f.endswith("This season that's 279-213, +32.7 units, +6.7% ROI, and we've beaten the closing line 66% of the time.")
+    assert cap.props_footer({"picks": 0}) is None
     from nbaprops.content import slop
+    assert not slop.hits(f)
     for s_ in range(6):                                  # every wording passes our own AI-ism check
         for last in (rec(4, 0), rec(3, 1), rec(2, 2), rec(1, 3)):
             assert not slop.hits(cap.props_record_line(rec(12, 8), last, salt=s_))
@@ -363,6 +367,7 @@ def test_alt_parlay_record_and_reddit_block():
 
 def test_slop_flags_ai_isms_not_human_writing():
     from nbaprops.content import slop
+    assert not slop.hits(f)
     for t in ("Last night: 2-2, a split.", "So this is a back to back, which is the thing to watch.",
               "DraftKings sits at 6.5, a different bet.", "The catch: his minutes.", "That said, I like it.",
               "It's worth noting he sat.", "Volume — not efficiency.", "Went 2-2 last night, a split."):

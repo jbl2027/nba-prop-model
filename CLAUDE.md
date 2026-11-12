@@ -203,7 +203,8 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   `python3 -m nbaprops.content.slop <drafts>` until clean, `apply_copy` logs hits, `finalize` strips em dashes.
   `captions.finalize` runs on every stored post: no 21+ / "not betting advice" text, no ** bold on Reddit (user, 2026-10-26;
   the card images keep the 21+ footer). The daily props Reddit post always opens with "Record since Nov 8: W-L. <last night>." (no units or ROI;
-  user 2026-10-29; counts from 2026-11-08, the Monte Carlo switch, since 2026-11-11: `scripts/content.py` RECORD_FROM), replacing any record line the agent wrote.
+  user 2026-10-29; counts from 2026-11-08, the Monte Carlo switch, since 2026-11-11: `scripts/content.py` RECORD_FROM),
+  and ends (after the last prop) with the whole model's record paragraph from v_public_summary 'season' (`captions.props_footer`, user 2026-11-12), replacing any record line the agent wrote.
 - Alt-line parlay (`nbaprops/content/parlay.py`, replaced the model-overs card 2026-10-30): 3-4 over candidates, each
   bumped down a sportsbook milestone rung (>= 1 below the main line and our projection, cleared in >= 80% of his last 10,
   leg -150 to -600), ONE book (DK / FD / BetMGM / Fanatics), different games, total -115 to +150; built at shortlist time

@@ -323,6 +323,10 @@ def cmd_picks(day: dt.date, picks_file: str | None, store: str, force: bool) -> 
     head = captions.potd_header(potd, potd_rec, lab) if potd else None
     copy = sel.get("copy") or {}
     posts = captions.apply_copy(posts, copy, potd_rec, props_line, head)
+    footer = props_footer()
+    if footer:          # after the last prop, on the template and the agent's copy alike (user 2026-11-12)
+        posts = [{**p, "body": f"{p['body'].rstrip()}\n\n{footer}"} if p["name"] == "props" and p["platform"] == "reddit"
+                 else p for p in posts]
     if ap:
         posts += parlay_posts(day, ap, copy, images, when["parlay"])
     rec = (f"{potd_rec['wins']}-{potd_rec['losses']}" + (f"-{potd_rec['pushes']}" if potd_rec["pushes"] else "")
@@ -442,6 +446,17 @@ def props_record_line(day: dt.date) -> str | None:
     lab = "Last night" if d == day - dt.timedelta(days=1) else f"Last slate ({label(d)})"
     return captions.props_record_line(record(rows.to_dict("records")), record(last.to_dict("records")), lab,
                                       day.toordinal(), since=f"{RECORD_FROM:%b} {RECORD_FROM.day}")
+
+
+def props_footer() -> str | None:
+    """Whole-model record paragraph for the end of the props Reddit post (v_public_summary 'season', as the landing
+    page); None if the view can't be read."""
+    try:
+        s = db.select("v_public_summary", "*", {"period": "eq.season"})
+    except Exception as e:                  # never block the posts over the footer
+        print(f"props footer skipped: {e}")
+        return None
+    return captions.props_footer(s.iloc[0].to_dict()) if len(s) else None
 
 
 def grade_open(store: str, through: dt.date) -> None:

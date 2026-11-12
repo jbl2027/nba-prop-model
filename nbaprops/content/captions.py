@@ -71,6 +71,21 @@ def potd(c: dict, record: dict, day_label: str, note: str | None) -> dict:
 RECORD_OPENERS = ("Season record:", "Overall record:", "Record since")
 
 
+def props_footer(season: dict | None) -> str | None:
+    """Closing paragraph of the daily props Reddit post (user 2026-11-12): the whole model's record, not just these
+    picks. `season` = v_public_summary's 'season' row (every morning edge once per prop, since 2026-11-08)."""
+    if not season or not season.get("picks"):
+        return None
+    w, l, p = int(season["wins"]), int(season["losses"]), int(season.get("pushes") or 0)
+    u, roi = float(season["units"] or 0), season.get("roi")
+    sign = lambda x: "+" if x >= 0 else "-"
+    text = (f"These are a handful from a much bigger list. Every pick the model flags gets graded at the price we "
+            f"posted it at, losses included. This season that's {w}-{l}" + (f"-{p}" if p else "") +
+            f", {sign(u)}{abs(u):.1f} units" + (f", {sign(float(roi))}{abs(float(roi)) * 100:.1f}% ROI" if roi is not None else ""))
+    beat = season.get("clv_beat")
+    return text + (f", and we've beaten the closing line {round(float(beat) * 100)}% of the time." if beat is not None else ".")
+
+
 def props_record_line(overall: dict, last: dict | None, last_label: str = "Last night", salt: int = 0,
                       since: str | None = None) -> str | None:
     """Opening line of the daily props post: season record, then how the last slate went, in plain sentences (no
