@@ -61,8 +61,9 @@ Rules:
   first tip for anything about tonight.
 - Screenshots must be of something the site really shows. The Today page has one table per team inside each game,
   and sorting (click a column) only works within that team's table: there is NO slate-wide "sorted by 3PM" view, so
-  never ask for one. Slate-wide top-N lists = "No image" (the text carries the list) or the Edges page (sorted by
-  strength, today's flagged props). Edge Results and the landing page show records.
+  never ask for one. Slate-wide top-N lists: the Today page's Top tab (toggle top right: Simple / Pro / Top) shows a
+  screenshot-ready card of the top 5 or 10 projections for one stat (PTS, REB, AST, 3PM, PRA, STL, BLK, P+R, P+A, R+A),
+  e.g. media "Screenshot: Today page, Top tab, 3PM, Top 5". The Edges page lists today's flagged props by strength. Edge Results and the landing page show records.
 - `media`: exactly what to attach, e.g. "Screenshot: Edge Results page, Season view", "Screenshot: Today page top 5",
   "Use today's cheat sheet card from the Content page", "No image", "Link in reply: https://theproppredictor.com/props".
 - `style`: one line naming the format and the post that inspired it (account + likes), for the user's reference.
