@@ -367,7 +367,6 @@ def test_alt_parlay_record_and_reddit_block():
 
 def test_slop_flags_ai_isms_not_human_writing():
     from nbaprops.content import slop
-    assert not slop.hits(f)
     for t in ("Last night: 2-2, a split.", "So this is a back to back, which is the thing to watch.",
               "DraftKings sits at 6.5, a different bet.", "The catch: his minutes.", "That said, I like it.",
               "It's worth noting he sat.", "Volume — not efficiency.", "Went 2-2 last night, a split."):
