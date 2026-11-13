@@ -90,6 +90,8 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   (PrizePicks 50/50; fitted 10/25-10/31, tested 11/1-11/6); probability edge >= 5 pp. Through the real SQL 10/25-11/6:
   projection edges -0.5% ROI / 70% CLV, blended M8 +5.7% / 77% on 41% fewer props. NBAPROPS_SIM=on in daily.yml since
   2026-11-07 night (user go; SQL re-run done; first live run 11/8 early/morning). Rollback = remove that env line.
+  From 2026-11-08 only probability edges count: a projection-gap fallback (no distribution / one-sided price) gets no
+  edge_ratio, so it is never flagged or shown (user 2026-11-12; 9 picks, -5.5u); earlier dates keep projection edges.
   Site curve: `v_player_dists.pmf` (sql/031 = sql/033, 2026-11-08): raw simulated P(X = k) per stat, for the chart shape;
   the displayed "% to hit" stays the blended v_edges.model_p_*.
   M7 shadow rows also get distributions from 2026-11-08 (user go; same simulator + seed, run_id `~m7`, never read by

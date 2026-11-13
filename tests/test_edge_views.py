@@ -219,3 +219,29 @@ def test_results_once_per_prop(con):
     per_book = [r for r in rows if r["scope"] == "prizepicks"]
     assert len(per_book) == len([r for r in raw if r["book"] == "prizepicks"]) and sum(r["is_final"] for r in per_book) == 1
     assert all(r["book"] == "prizepicks" and r["book_count"] == 1 for r in per_book)
+
+
+def test_projection_edges_off_from_monte_carlo_switch():
+    """From 2026-11-08 a prop without a distribution (projection-gap edge) is never flagged (user 2026-11-12)."""
+    c = duckdb.connect()
+    for f in ("001_backfill_schema.sql", "002_daily_pipeline.sql", "003_dashboard_views.sql", "004_prop_lines.sql",
+              "005_prop_prune.sql"):
+        for st in statements(f):
+            c.execute(st)
+    c.execute("alter table prop_lines add column change_kind text")
+    c.execute(PROJECTION_DISTS)
+    for st in statements("007_edge_views.sql"):
+        c.execute(st)
+    tip = "timestamptz '2026-11-13 00:30:00+00'"
+    for gdate, gid in (("2026-11-07", "old"), ("2026-11-12", "new")):
+        c.execute(f"insert into prop_events values ('{gid}', 'pe_{gid}', date '{gdate}', {tip}, 'NYK', 'PHI', {tip})")
+        c.execute("insert into projections (run_id, run_kind, mode, model_version, game_id, game_date, tip_utc, asof_utc, "
+                  "team, opp, is_home, player_key, player_name, p_play, confidence, proj_pts) values "
+                  f"('r_{gid}', 'live', 'morning', 'x', '{gid}', date '{gdate}', {tip}, timestamptz '2026-11-12 15:00:00+00', "
+                  "'PHI', 'NYK', false, '1', 'P', 0.95, 'normal', 32)")
+        c.execute("insert into prop_lines (game_id, book, market, propline_player_id, player_key, line, over_price, under_price, "
+                  f"line_type, suspended, is_closing, fetched_at) values ('{gid}', 'draftkings', 'pts', 'nba:1', '1', 24.5, "
+                  "-110, -110, 'main', false, false, timestamptz '2026-11-12 14:00:00+00')")
+    r = {x[0]: x[1:] for x in c.execute("select game_id, edge_type, edge_ratio, flagged from edge_calc where purpose = 'flag'").fetchall()}
+    assert r["old"][0] == "projection" and r["old"][2] is True                 # history keeps its projection edges
+    assert r["new"][0] == "projection" and r["new"][1] is None and r["new"][2] is False

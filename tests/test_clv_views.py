@@ -64,7 +64,9 @@ def con():
     tip3 = now + dt.timedelta(minutes=10)
     game("g3", "regular", tip3)
     c.execute(f"insert into prop_events values ('g3', 'pe3', date '{tip3.date()}', {ts(tip3)}, 'NYK', 'PHI', {ts(now)})")
-    proj("g3", tip3, now - dt.timedelta(hours=3), "7", 30)
+    # dated before the Monte Carlo switch: this fixture has no distributions, and from 2026-11-08 projection edges
+    # are no longer flagged (sql/007)
+    proj("g3", tip3, now - dt.timedelta(hours=3), "7", 30, gdate="2026-01-12")
     line("g3", "draftkings", "7", 25.5, -110, -110, now - dt.timedelta(hours=4))
     line("g3", "draftkings", "7", 27.5, -110, -110, now - dt.timedelta(minutes=5), closing=True)
     # g4: preseason, already played, with a closing line -> excluded everywhere

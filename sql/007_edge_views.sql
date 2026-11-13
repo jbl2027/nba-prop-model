@@ -187,8 +187,11 @@ e as (
 ),
 f as (
   select e.*,
+         -- From the Monte Carlo switch (2026-11-08) only probability edges count (user 2026-11-12: the projection-gap
+         -- fallback, player without a distribution or a one-sided price, went 9 picks / -5.5u in its first days):
+         -- no edge_ratio -> never flagged, never on the board. Earlier dates keep their projection edges (history).
          case when e.edge_type = 'probability' then e.prob_edge / e.prob_edge_min
-              else abs(e.proj_minus_line) / e.proj_edge_min end                                    as edge_ratio,
+              when e.game_date < date '2026-11-08' then abs(e.proj_minus_line) / e.proj_edge_min end  as edge_ratio,
          case e.model_side when 'over' then e.over_price when 'under' then e.under_price end         as side_price,
          case e.model_side when 'over' then e.dec_over when 'under' then e.dec_under end             as side_decimal,
          case e.model_side when 'over' then e.nv_over when 'under' then e.nv_under end               as side_no_vig,
@@ -198,7 +201,7 @@ f as (
   from e
 )
 select f.*,
-       f.model_side is not null and not f.suspended and f.edge_ratio >= 1                         as flagged,
+       f.model_side is not null and not f.suspended and coalesce(f.edge_ratio >= 1, false)         as flagged,
        case when f.edge_ratio is null or f.edge_ratio < 1 then null when f.edge_ratio < 1.5 then '1-1.5x'
             when f.edge_ratio < 2 then '1.5-2x' when f.edge_ratio < 3 then '2-3x' else '3x+' end   as edge_bucket
 from f
