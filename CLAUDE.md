@@ -277,7 +277,9 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   alternate over/under lines (PrizePicks goblin/demon in `variant`), same request, change-only even at closing
   (`is_closing` marks rows fetched then), not read by dashboard views. Used by the alt parlay. ~60 MB/day, so the weekly
   prune also archives their price-only, non-closing ticks after 14 days (`lines.prune_alt`, archive/prop_alt_lines_archive/,
-  one game per query; 2026-11-08).
+  one game per query; 2026-11-08). Since 2026-11-13 (`sql/037`, user: they were ~900 MB of 1.3 GB) only 3PM alt lines are
+  kept: pg_cron `nbaprops-alt-lines-trim` (09:30 UTC) deletes every other market's alt lines once the game date is > 1 day old
+  (today's parlay still reads the current ladders).
 - `change_kind` per row (sql/005): opening | line | suspension | price | unchanged. Weekly prune (lines.yml
   `prune` job, Mondays 12:17 UTC): for ISO weeks whose games are all > 90 days old (14 before Supabase Pro, 2026-10-29), price-only ticks
   (`change_kind = price`, not closing) -> zstd Parquet `archive/prop_lines_archive/<week>.parquet` in Supabase
