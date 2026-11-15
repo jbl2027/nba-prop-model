@@ -22,3 +22,10 @@ Personalisation: `{{ subscriber.first_name | default: "there" }}`. Images are se
 `hardwood-projection-keeper/public/email/` (add new ones there; frontend ship rules apply).
 Sending: Claude creates or updates a Kit draft via the v4 API (`KIT_API_KEY` in .env, never printed); the user reviews,
 picks recipients and sends / schedules in Kit. Claude never sends.
+
+## Supabase auth emails (sent by Supabase through Resend as noreply@theproppredictor.com)
+- `supabase_confirm_signup.html`: Authentication -> Email Templates -> Confirm signup (subject "Confirm your
+  PropPredictor account"). Go template: `{{ .ConfirmationURL }}`, `{{ .Email }}`, `{{ .Data.display_name }}`.
+  Added 2026-11-15: confirmation rate fell from 91% (Oct 26 week) to 68% (Nov 9 week); Resend showed every email
+  delivered, so the bare default template was the likely spam trigger. Pasted by the user (no Supabase admin token here).
+- Site: /auth has "Didn't get the confirmation email?" and /auth?resend=1 (Kit email to the `unconfirmed` tag).

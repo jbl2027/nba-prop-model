@@ -1,0 +1,44 @@
+<div style="background:#eef1f4;margin:0;padding:24px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#eef1f4" style="background:#eef1f4;">
+<tr><td align="center" style="padding:0 12px;">
+<table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:560px;background:#ffffff;border:1px solid #dde2e8;border-radius:14px;overflow:hidden;">
+
+  <tr><td bgcolor="#121821" style="padding:18px 24px;background:#121821;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+      <td style="vertical-align:middle;"><img src="https://theproppredictor.com/email/logo.png" width="34" height="40" alt="PropPredictor" style="display:block;border:0;"></td>
+      <td style="vertical-align:middle;padding-left:10px;font-size:20px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:#eef0f3;">Prop<span style="color:#ade74e;">Predictor</span></td>
+    </tr></table>
+  </td></tr>
+
+  <tr><td style="padding:30px 28px 6px 28px;">
+    <h1 style="margin:0;font-size:24px;line-height:1.25;font-weight:800;color:#0f172a;">Confirm your email to finish signing up</h1>
+  </td></tr>
+
+  <tr><td style="padding:12px 28px 0 28px;font-size:16px;line-height:1.6;color:#334155;">
+    <p style="margin:0 0 14px 0;">Hey{{ if .Data.display_name }} {{ .Data.display_name }}{{ end }},</p>
+    <p style="margin:0;">Thanks for joining PropPredictor. Click the button below to confirm this is your email and you'll be signed in to tonight's NBA projections and edges.</p>
+  </td></tr>
+
+  <tr><td align="center" style="padding:26px 28px 10px 28px;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#ade74e" style="border-radius:10px;background:#ade74e;">
+      <a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:14px 34px;font-size:16px;font-weight:800;letter-spacing:0.5px;text-transform:uppercase;color:#13200a;text-decoration:none;">Confirm my email</a>
+    </td></tr></table>
+  </td></tr>
+
+  <tr><td style="padding:14px 28px 0 28px;font-size:13px;line-height:1.6;color:#64748b;">
+    <p style="margin:0 0 6px 0;">Button not working? Copy this link into your browser:</p>
+    <p style="margin:0;word-break:break-all;"><a href="{{ .ConfirmationURL }}" style="color:#4d7c0f;">{{ .ConfirmationURL }}</a></p>
+  </td></tr>
+
+  <tr><td style="padding:22px 28px 26px 28px;font-size:13px;line-height:1.6;color:#64748b;">
+    <p style="margin:0;">You're getting this because someone signed up at theproppredictor.com with {{ .Email }}. If that wasn't you, you can ignore this email and no account will be created.</p>
+  </td></tr>
+
+  <tr><td style="padding:14px 28px;border-top:1px solid #e2e8f0;font-size:12px;line-height:1.5;color:#64748b;text-align:center;">
+    PropPredictor · NBA player prop projections · 21+
+  </td></tr>
+
+</table>
+</td></tr>
+</table>
+</div>
