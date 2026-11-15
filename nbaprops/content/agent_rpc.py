@@ -5,6 +5,7 @@ Standard library only (the routine's sandbox has no project dependencies install
     python3 -m nbaprops.content.agent_rpc board [out.json]
     python3 -m nbaprops.content.agent_rpc check props.json        # [{"player_key", "market", "side", "line"}, ...]
     python3 -m nbaprops.content.agent_rpc submit replies.json     # [{"platform", "target_url", ..., "comment"}, ...]
+    python3 -m nbaprops.content.agent_rpc talk talk.json          # trending-post replies (sql/038), max 3 a day
     python3 -m nbaprops.content.agent_rpc stats [out.json]        # our records (X Studio, sql/034)
     python3 -m nbaprops.content.agent_rpc xsubmit posts.json      # [{"text", "post_at", "media", "style"}, ...] (max 4)
 """
@@ -20,7 +21,7 @@ from zoneinfo import ZoneInfo
 
 RPC = {"board": ("content_agent_board", None), "check": ("content_agent_check", "p_props"),
        "submit": ("content_agent_submit_replies", "p_replies"), "stats": ("content_agent_stats", None),
-       "xsubmit": ("content_agent_submit_xposts", "p_posts")}
+       "xsubmit": ("content_agent_submit_xposts", "p_posts"), "talk": ("content_agent_submit_talk", "p_replies")}
 
 
 def env(name: str) -> str:

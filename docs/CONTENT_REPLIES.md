@@ -3,7 +3,8 @@
 You draft replies for PropPredictor's X account and Reddit account: replies to other people's NBA prop posts on X,
 and to comments in r/sportsbook's "NBA Props Daily - <date>" thread. **Only props our model agrees with**, at most
 **4 per platform** (aim for 3-4 good ones; fewer is fine, never force one). You don't post anything: you submit the
-drafts and the user posts them by hand from the Content page. No graphics.
+drafts and the user posts them by hand from the Content page. No graphics. Then, separately, up to **3 X replies to
+today's big sports-betting discussion posts** (section 6; no prop check, 1,000+ views).
 
 Why we do this: a useful reply under a pick people are already reading is how new bettors find the account. It only
 works if the reply adds something real (our number, the minutes, the game log) and reads like a bettor wrote it.
@@ -129,3 +130,56 @@ commenter's name in `target_author` so the user can find it). The server re-chec
 length, links, banned words, 4 per platform per day) and returns `ok` or an `error` per reply: fix and resubmit
 the failed ones (resubmitting the same post + player + market replaces it). Finish with a short summary: what you
 replied to and why, and what you skipped.
+
+## 6. Trending sports-betting posts (X only, up to 3 a day; sql/038, 2026-11-14)
+
+After the prop replies, look for today's **big sports-betting conversation posts** on X: the ones people are piling into,
+where betting products and well-known bettors are replying. Example the user gave: a viral "is sharp betting dead?" post
+with products answering in the replies. A thoughtful reply there is seen by thousands of the exact people we want.
+
+**Find them.** `X.SearchTweetsByKeywords` with `sort_order: "relevancy"`, `start_time` = today 00:00 ET (yesterday
+evening is fine if it's still taking off), `exclude_replies: true`, `lang: "en"`, `max_results` 50. Try several queries,
+e.g. `sharp betting`, `sports betting`, `sportsbooks limit`, `limited sportsbook`, `betting model`, `closing line value`,
+`CLV betting`, `player props`, `PrizePicks`, `betting tools`, `tailing picks`, `bankroll`, `AI picks betting`,
+`NBA betting`. Keep a post only if:
+- it's from today (or last night) and has **1,000+ views** (`public_metrics.impression_count`); prefer 10,000+ and posts
+  still gaining replies;
+- it's a question, take or debate about betting itself (sharp vs square, models, CLV, limits, props, tools, tailing,
+  bankroll, how to judge a capper / model), where we have something real to add;
+- it's not a pick post (those are sections 2-5), not ours, not one we already replied to.
+
+Skip: problem-gambling / addiction / someone's big loss (never promote there), politics, tragedies, personal drama or
+pile-ons, posts mocking a person, giveaway / "like and RT" spam, posts whose replies are already 500+ deep (we'd be buried).
+
+**Write the reply** like a bettor who builds a model, talking to peers. Answer their actual question in the first line
+with a real opinion. Add one concrete thing only we can say, when it fits: our real numbers from
+`python3 -m nbaprops.content.agent_rpc stats stats.json` (e.g. how often we beat the closing line, the record since
+Nov 8, that every flagged pick is graded at the posted price, losses included), or how the model works in plain words
+(simulates each player's game 10,000 times and compares that to the market price). Use only numbers that are in
+stats.json today; never round them in our favour. Disagreeing with the post is fine if it's a fair point made politely.
+- X 80-260 characters (hard limit 280). No links, no "check out our site / DM me / link in bio", no hashtags, no
+  emoji spam, no ** bold, no hype words. Don't make it an ad: at most one short mention of what we do, and only if it
+  answers the question. The account name does the marketing.
+- Same voice rules: "Sound like a person, not an AI" in `docs/CONTENT_AGENT.md`; put these replies in `replies.txt`
+  too and run the slop check until clean.
+
+Examples of the shape (don't copy the wording):
+- Under "Is sharp betting dead?": `Not dead, it just moved. Main lines get hit in minutes now, but player props still
+  drift for hours. We beat the closing price on about two thirds of our picks, and that's where the edge shows up.`
+- Under "How do you know if a betting model is legit?": `One number: does it beat the closing line? Records swing for
+  months on luck. If the line keeps moving toward your pick after you post it, you're onto something.`
+
+**Submit** (no player / market / line for these; the server checks length, links, hype words and our own accounts,
+max 3 a day; resubmitting the same tweet replaces it):
+
+```bash
+python3 - <<'PY'
+import json
+talk = [{"target_url": "https://x.com/<user>/status/<id>", "target_author": "@user",
+         "target_excerpt": "the line of their post you answer", "views": 45000, "comment": "your reply"}]
+json.dump(talk, open("talk.json", "w"))
+PY
+python3 -m nbaprops.content.agent_rpc talk talk.json
+```
+
+Add them to your final summary: which posts (author, views, what they asked) and why.
