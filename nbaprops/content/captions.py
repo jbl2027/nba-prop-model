@@ -68,7 +68,7 @@ def potd(c: dict, record: dict, day_label: str, note: str | None) -> dict:
             "reddit": reddit, "x": x}
 
 
-RECORD_OPENERS = ("Season record:", "Overall record:", "Record since")
+RECORD_OPENERS = ("Season record:", "Overall record:", "Record since", "Record:")
 
 
 def props_footer(season: dict | None) -> str | None:
@@ -79,41 +79,48 @@ def props_footer(season: dict | None) -> str | None:
     w, l, p = int(season["wins"]), int(season["losses"]), int(season.get("pushes") or 0)
     u, roi = float(season["units"] or 0), season.get("roi")
     sign = lambda x: "+" if x >= 0 else "-"
+    # numbers in bold (user 2026-11-14, from the format they posted)
     text = (f"These are a handful from a much bigger list. Every pick the model flags gets graded at the price we "
-            f"posted it at, losses included. This season that's {w}-{l}" + (f"-{p}" if p else "") +
-            f", {sign(u)}{abs(u):.1f} units" + (f", {sign(float(roi))}{abs(float(roi)) * 100:.1f}% ROI" if roi is not None else ""))
+            f"posted it at, losses included. This season that's **{w}-{l}" + (f"-{p}" if p else "") + "**" +
+            f", **{sign(u)}{abs(u):.1f} units**" + (f", **{sign(float(roi))}{abs(float(roi)) * 100:.1f}% ROI**" if roi is not None else ""))
     beat = season.get("clv_beat")
-    return text + (f", and we've beaten the closing line {round(float(beat) * 100)}% of the time." if beat is not None else ".")
+    return text + (f", and we've beaten the closing line **{round(float(beat) * 100)}%** of the time." if beat is not None else ".")
 
 
 def props_record_line(overall: dict, last: dict | None, last_label: str = "Last night", salt: int = 0,
                       since: str | None = None) -> str | None:
-    """Opening line of the daily props post: season record, then how the last slate went, in plain sentences (no
-    "2-2, a split" style labels: a reader flagged those as AI-isms, 2026-10-31). Record only, no units or ROI. `salt`
-    (the date) rotates the wording."""
+    """Opening of the daily props post, in the format the user posted (2026-11-14): a bold "Record: W-L" line, a blank
+    line, then how the last slate went in a plain sentence with its record and units in bold and a check / cross
+    ("Good night yesterday at **3-1.** **(+1.97u)** ✅"). No "2-2, a split" style labels (a reader flagged those as
+    AI-isms, 2026-10-31). `salt` (the date) rotates the wording. `since` is accepted for callers but not shown."""
     n = overall["wins"] + overall["losses"] + overall["pushes"]
     if not n:
         return None
     wl = lambda r: f"{r['wins']}-{r['losses']}" + (f"-{r['pushes']}" if r["pushes"] else "")
-    line = f"Record since {since}: {wl(overall)}." if since else f"Season record: {wl(overall)}."
+    line = f"**Record: {wl(overall)}**"
     if last and last["wins"] + last["losses"] + last["pushes"]:
-        w, l, r = last["wins"], last["losses"], wl(last)
+        w, l = last["wins"], last["losses"]
+        r, r_end = f"**{wl(last)}**", f"**{wl(last)}.**"          # mid-sentence / end of sentence
         when = "last night" if last_label == "Last night" else last_label.replace("Last slate (", "on ").rstrip(")")
         yday = "yesterday" if when == "last night" else when
         if l == 0 and w >= 2:
-            opts = [f"Swept {when}, {w} for {w}.", f"Went {r} {when}."]
+            opts = [f"Swept {when}, **{w} for {w}.**", f"Went {r} {when}."]
         elif w > l:
-            opts = [f"Solid day {yday}, went {r}.", f"Went {r} {when}.", f"Good night {yday} at {r}."]
+            opts = [f"Solid day {yday}, went {r_end}", f"Went {r} {when}.", f"Good night {yday} at {r_end}"]
         elif w == l:
-            opts = [f"Went {r} {when}.", f"Broke even {when} at {r}."]
+            opts = [f"Went {r} {when}.", f"Broke even {when} at {r_end}"]
         else:
-            opts = [f"Rough one {yday}, went {r}.", f"Went {r} {when}. Not our night."]
-        line += " " + opts[salt % len(opts)]
+            opts = [f"Rough one {yday}, went {r_end}", f"Went {r} {when}."]
+        text = opts[salt % len(opts)]
+        u = float(last.get("units") or 0)
+        if round(u, 2):
+            text += f" **({'+' if u > 0 else '-'}{abs(u):.2f}u)** {'✅' if u > 0 else '❌'}"
+        line += "\n\n" + text
     return line
 
 
 def props(cs: list[dict], notes: dict, day_label: str, rec_line: str | None = None) -> dict:
-    lines = [f"**{pick_line(c)}**\n\n{why(c, notes.get(c['key']))}" for c in cs]      # bold play, then the why
+    lines = [f"**{pick_line(c)}**  \n{why(c, notes.get(c['key']))}" for c in cs]      # bold play, the why right under it
     body = "\n\n".join(lines)
     reddit = ((f"{rec_line}\n\n" if rec_line else "")
               + f"Props for {day_label}. I left out anything with an injury or minutes question hanging over it."
@@ -281,10 +288,20 @@ def finalize(text: str | None, platform: str, name: str = "") -> str | None:
     if platform == "reddit" and name not in ("props", "potd"):
         t = t.replace("**", "")                   # parlay: its bold block is Unicode bold, so no ** anywhere
     if platform == "reddit" and name in ("potd", "props"):
-        # bold only the POTD info block or whole-line pick headers (props); everything else plain
+        # bold only the POTD info block; props: whole-line pick headers, plus bold numbers (record, units, ROI, %:
+        # user 2026-11-14); everything else plain
         keep = (lambda ln: ln.lstrip("*").startswith(HEADER_KEYS)) if name == "potd" else \
                (lambda ln: re.fullmatch(r"\*\*[^*]+\*\*", ln.strip()) is not None)
-        t = "\n".join(ln if keep(ln) else ln.replace("**", "") for ln in t.splitlines())
+        num = lambda seg: (name == "props" and re.search(r"\d", seg) is not None
+                           and re.fullmatch(r"[\s0-9+\-−.,%()u]*(for [0-9]+\.?|units|ROI)?", seg) is not None)
+        t = "\n".join(ln if keep(ln) else
+                      re.sub(r"\*\*([^*\n]+)\*\*", lambda m: "\0" + m.group(1) + "\0" if num(m.group(1)) else m.group(1), ln)
+                      .replace("**", "").replace("\0", "**")
+                      if "**" in ln else ln for ln in t.splitlines())
+    if platform == "reddit" and name == "props":
+        # pick header with its write-up right under it (two-space line break, no blank line), as the user posts;
+        # the bold Record line keeps its blank line
+        t = re.sub(r"(?m)^(\*\*(?!Record)[^*\n]+\*\*)[ \t]*\n[ \t]*\n(?=[^*\s])", r"\1  \n", t)
     # keep a trailing two-space hard break (POTD info block); drop other trailing whitespace
     t = "\n".join(ln.rstrip() + ("  " if ln.endswith("  ") and ln.strip() else "") for ln in t.splitlines())
     return re.sub(r"\n{3,}", "\n\n", t).strip()

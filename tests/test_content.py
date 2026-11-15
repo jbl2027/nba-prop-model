@@ -169,14 +169,16 @@ def test_finalize_and_props_record_line():
     assert "**" in cap.finalize("**x**", "x")                       # bold only stripped on Reddit
     rec = lambda w, l, p=0, u=0.0: {"wins": w, "losses": l, "pushes": p, "units": u, "streak": ""}
     assert cap.props_record_line(rec(0, 0), None) is None
-    assert cap.props_record_line(rec(12, 8, u=3.14), rec(3, 1)) == "Season record: 12-8. Solid day yesterday, went 3-1."
-    assert cap.props_record_line(rec(5, 5), rec(1, 3), salt=1) == "Season record: 5-5. Went 1-3 last night. Not our night."
-    assert "Swept on 10/27, 4 for 4." in cap.props_record_line(rec(5, 5), rec(4, 0), "Last slate (10/27)")
-    assert "Went 2-2 last night." in cap.props_record_line(rec(5, 5), rec(2, 2))
-    assert "(+" not in cap.props_record_line(rec(12, 8, u=3.14), rec(3, 1))                       # no units
-    assert cap.props_record_line(rec(12, 8), rec(3, 1), since="Nov 8").startswith("Record since Nov 8: 12-8.")
+    # the user's posted format (2026-11-14): bold record line, blank line, last night with bold record + units + mark
+    assert cap.props_record_line(rec(12, 8, u=3.14), rec(3, 1, u=1.97)) == \
+        "**Record: 12-8**\n\nSolid day yesterday, went **3-1.** **(+1.97u)** ✅"
+    assert cap.props_record_line(rec(5, 5), rec(1, 3, u=-2.1), salt=1) == "**Record: 5-5**\n\nWent **1-3** last night. **(-2.10u)** ❌"
+    assert "Swept on 10/27, **4 for 4.**" in cap.props_record_line(rec(5, 5), rec(4, 0), "Last slate (10/27)")
+    assert cap.props_record_line(rec(5, 5), rec(2, 2)).endswith("Went **2-2** last night.")     # 0 units: no units, no mark
+    assert cap.props_record_line(rec(12, 8), None, since="Nov 8") == "**Record: 12-8**"
     f = cap.props_footer({"picks": 492, "wins": 279, "losses": 213, "pushes": 0, "units": 32.7, "roi": 0.0665, "clv_beat": 0.6592})
-    assert f.endswith("This season that's 279-213, +32.7 units, +6.7% ROI, and we've beaten the closing line 66% of the time.")
+    assert f.endswith("This season that's **279-213**, **+32.7 units**, **+6.7% ROI**, and we've beaten the closing line **66%** of the time.")
+    assert cap.finalize(f, "reddit", "props") == f                                  # number bold survives finalize
     assert cap.props_footer({"picks": 0}) is None
     from nbaprops.content import slop
     assert not slop.hits(f)
@@ -215,8 +217,10 @@ def test_props_bold_and_rotowire_scrub():
     from nbaprops.content import captions as cap
     body = "Overall record: 1-0.\n\n**Tatum Under 28.5 PTS (-115 BetMGM)**\n\nPer Rotowire, he sits late. (Rotowire lineups)"
     out = cap.finalize(body, "reddit", "props")
-    assert "**Tatum Under 28.5 PTS (-115 BetMGM)**" in out and "rotowire" not in out.lower()
-    assert "He sits late." in out
+    assert "**Tatum Under 28.5 PTS (-115 BetMGM)**  \nPer" not in out and "rotowire" not in out.lower()
+    assert "**Tatum Under 28.5 PTS (-115 BetMGM)**  \nHe sits late." in out      # write-up right under the header
+    assert cap.finalize("Denver's a **12-point** favorite, he's **great**, went **3-1.**", "reddit", "props") == \
+        "Denver's a 12-point favorite, he's great, went **3-1.**"                 # only bare numbers stay bold
     assert "**" not in cap.finalize("**POTD** line", "reddit", "potd")
     assert cap.scrub_sources("The Rotowire projected lineup has him at the four.") == "The projected lineup has him at the four."
     assert cap.scrub_sources("Rotowire lineup notes have him starting.") == "Projected lineup notes have him starting."

@@ -148,14 +148,14 @@ added for you (NBA Pick of the Day, Record, Sport, Game, Pick, Odds), so start s
 your write-up.
 
 **Daily props Reddit post (r/sportsbook NBA props thread): 150-300 words total.** Each pick is a bold line with the
-play, a blank line, then its explanation (2-4 sentences, its own angle, never the same sentence shape twice):
+play, then its explanation on the very next line (2-4 sentences, its own angle, never the same sentence shape twice),
+then a blank line before the next pick (the code puts the explanation right under the bold line either way):
 
     **Josh Hart Over 6.5 REB (-145 BetMGM)**
-
     Detroit is without Jalen Duren...
 
 Bold is used only for those pick lines (and nowhere in the other Reddit posts). Lead the post with one line that sets up tonight's slate (a theme,
-a big injury, a matchup to target). The overall-record line is added above it for you.
+a big injury, a matchup to target). The bold record line and last night's result (record, units) are added above it for you, and the model's season record paragraph (numbers in bold) after the last pick: don't write records yourself.
 
 **X** (one post per pick, spread through the day): the system builds each post's bold headline (player, pick, odds,
 book), call to action and hashtags. You write ONLY the 2-3 short bullet lines under the headline, each starting with
