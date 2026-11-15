@@ -241,6 +241,8 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   per day, no links / hype words / **, re-checked server-side by `content_agent_submit_replies` -> `content_replies`
   (admins read; `content_mark_reply_posted`). The user posts them by hand from the Content page.
   Never our own accounts (X @PropPredictorAI, Reddit u/No-pressure-1044): rejected server-side by `sql/030`.
+  Plus up to 3 X replies a day to trending sports-betting discussion posts (1,000+ views, no prop check; `sql/038`,
+  `agent_rpc talk`, doc section 6, user 2026-11-14): content_replies rows with market 'discussion', player_key '-'.
 - Local: `python -m scripts.content shortlist|picks|results [--date D] [--picks-file F] [--weekly]` -> `data/content/<date>/`.
 
 ## Frontend (separate repo; hosted on Cloudflare Workers since 2026-11-09, Lovable being retired)
