@@ -82,6 +82,17 @@ def delete(table: str, filters: dict[str, str]) -> int:
     return int(r.headers.get("Content-Range", "*/0").split("/")[-1])
 
 
+def update(table: str, filters: dict[str, str], fields: dict) -> None:
+    """PATCH the rows matching PostgREST filters with `fields`."""
+    if not filters:
+        raise ValueError("refusing to update without filters")
+    url, h = _cfg()
+    r = requests.patch(f"{url}/rest/v1/{table}", params=filters, data=json.dumps(fields, default=str),
+                       headers={**h, "Prefer": "return=minimal"}, timeout=120)
+    if r.status_code >= 300:
+        raise RuntimeError(f"update {table}: {r.status_code} {r.text[:500]}")
+
+
 def storage_put(bucket: str, path: str, data: bytes, content_type: str = "application/octet-stream") -> None:
     url, h = _cfg()
     r = requests.post(f"{url}/storage/v1/object/{bucket}/{path}", data=data, timeout=300,

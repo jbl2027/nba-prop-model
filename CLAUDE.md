@@ -243,7 +243,18 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   Never our own accounts (X @PropPredictorAI, Reddit u/No-pressure-1044): rejected server-side by `sql/030`.
   Plus up to 3 X replies a day to trending sports-betting discussion posts (1,000+ views, no prop check; `sql/038`,
   `agent_rpc talk`, doc section 6, user 2026-11-14): content_replies rows with market 'discussion', player_key '-'.
-- Local: `python -m scripts.content shortlist|picks|results [--date D] [--picks-file F] [--weekly]` -> `data/content/<date>/`.
+- **Buffer (X only, `sql/039`, `nbaprops/content/buffer.py`, 2026-11-15, user)**: every X post (sheet, cashed, weekly, picks,
+  parlay, X Studio) becomes a Buffer **draft** with its caption, card and suggested time (tags Picks / Results / Studio);
+  the user approves in Buffer. `buffer.AUTO = False`: never schedule/publish without approval; flip only on the user's go.
+  Pushed at the end of the results and picks runs, and by content.yml task `buffer` (ops.content_tick: X Studio posts
+  waiting, max 3 a day). Dedupe = content_posts.buffer_id (created once; edited while draft/scheduled; a post deleted in
+  Buffer is never recreated; a rebuild that drops a post removes its open Buffer draft). Status / tweet link synced back
+  (one list request per run; free plan: 10 scheduled per channel, ~1,000 requests per channel per 30 days). Cards are
+  copied to the PUBLIC bucket `content-x` (random names; Buffer has no upload API) and deleted after 30 days. "Cashed"
+  recaps (max 2 a day, biggest wins) quote the original tweet once Buffer has sent it, else post with the card. X Studio
+  posts get a code-rendered card from the agent's `card` spec (`cards.studio_card`; default = season numbers). Key
+  BUFFER_API_KEY (.env + GitHub secret; never print). Reddit unchanged (Content page).
+- Local: `python -m scripts.content shortlist|picks|results|buffer [--date D] [--picks-file F] [--weekly]` -> `data/content/<date>/`.
 
 ## Frontend (separate repo; hosted on Cloudflare Workers since 2026-11-09, Lovable being retired)
 - `jbl2027/hardwood-projection-keeper`, cloned at `C:\Users\lasal\Projects\hardwood-projection-keeper` (readable via

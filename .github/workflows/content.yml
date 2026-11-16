@@ -9,13 +9,14 @@ name: content
 # secret CLAUDE_CODE_OAUTH_TOKEN from `claude setup-token`; docs/CONTENT_AGENT.md), then builds the picks: no
 # timing gap and no routine scheduler (2026-10-27: the routine fired 15 min late, then not at all).
 # Run it by hand from the Actions tab (task + optional date).
+# X posts go to Buffer as DRAFTS at the end of results / picks, and in `buffer` (dispatched for late X Studio posts).
 on:
   workflow_dispatch:
     inputs:
       task:
-        description: "results (+ cleanup), shortlist, picks, agent-test (login + shortlist read) or agent-dry (full agent run, prints, no submit)"
+        description: "results (+ cleanup), shortlist, picks, buffer (X Studio cards + X posts -> Buffer drafts), agent-test (login + shortlist read) or agent-dry (full agent run, prints, no submit)"
         type: choice
-        options: [results, shortlist, picks, agent-test, agent-dry]
+        options: [results, shortlist, picks, buffer, agent-test, agent-dry]
         default: picks
       date:
         description: "ET date (YYYY-MM-DD); blank = today (results: yesterday)"
@@ -40,6 +41,7 @@ jobs:
     env:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}     # X posts -> Buffer drafts (sql/039); unset = skipped
       PYTHONIOENCODING: utf-8
     steps:
       - uses: actions/checkout@v4

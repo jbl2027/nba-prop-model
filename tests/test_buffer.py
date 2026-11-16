@@ -1,0 +1,56 @@
+"""Buffer helpers (nbaprops/content/buffer.py): times, drafts vs auto, quotes, categories. No network."""
+import datetime as dt
+
+from nbaprops.content import buffer, cards
+
+UTC = dt.timezone.utc
+NOW = dt.datetime(2026, 11, 15, 13, 0, tzinfo=UTC)          # 8:00 AM ET
+
+
+def test_due_utc_formats_and_floor():
+    day = dt.date(2026, 11, 15)
+    assert buffer.due_utc(day, "11:45 AM", NOW) == dt.datetime(2026, 11, 15, 16, 45, tzinfo=UTC)
+    assert buffer.due_utc(day, "13:00", NOW) == dt.datetime(2026, 11, 15, 18, 0, tzinfo=UTC)
+    assert buffer.due_utc(day, "12:30 PM", NOW) == dt.datetime(2026, 11, 15, 17, 30, tzinfo=UTC)
+    assert buffer.due_utc(day, "7:00 AM", NOW) == NOW + dt.timedelta(minutes=10)    # past -> 10 min from now
+    assert buffer.due_utc(day, None, NOW) == NOW + dt.timedelta(minutes=10)
+
+
+def test_post_input_draft_with_image_and_tag():
+    row = {"post_date": "2026-11-15", "slot": "picks", "name": "x_prop_1", "body": "hello", "post_at": "11:45 AM"}
+    i = buffer.post_input(row, "https://x/y.png", None, NOW)
+    assert i["saveToDraft"] is (not buffer.AUTO) and i["saveToDraft"] is True
+    assert i["mode"] == "customScheduled" and i["dueAt"] == "2026-11-15T16:45:00.000Z"
+    assert i["assets"] == [{"image": {"url": "https://x/y.png"}}]
+    assert i["tagIds"] == [buffer.TAGS["picks"]]
+
+
+def test_post_input_quote_has_no_image():
+    row = {"post_date": "2026-11-15", "slot": "results", "name": "cashed_1", "body": "cashed", "post_at": "9:00 AM"}
+    i = buffer.post_input(row, "https://x/y.png", "123", NOW)
+    assert "assets" not in i
+    assert i["metadata"] == {"twitter": {"retweet": {"id": "123", "comment": "cashed"}}}
+    assert i["tagIds"] == [buffer.TAGS["results"]]
+
+
+def test_quote_for_matches_original_card():
+    orig = [{"image_path": "2026-11-14/picks-prop-a.png", "buffer_link": "https://x.com/PropPredictorAI/status/999"},
+            {"image_path": "2026-11-14/picks-prop-b.png", "buffer_link": None}]
+    assert buffer.quote_for({"name": "cashed_1", "image_path": "2026-11-14/picks-prop-a.png"}, orig) == "999"
+    assert buffer.quote_for({"name": "cashed_2", "image_path": "2026-11-14/picks-prop-b.png"}, orig) is None
+    assert buffer.quote_for({"name": "sheet", "image_path": "2026-11-14/picks-prop-a.png"}, orig) is None
+
+
+def test_categories_and_public_path():
+    assert [buffer.category(s) for s in ("picks", "studio", "results", "sheet")] == ["picks", "studio", "results", "results"]
+    u = "https://abc.supabase.co/storage/v1/object/public/content-x/2026-11-15/xyz.png"
+    assert buffer.public_path(u) == "2026-11-15/xyz.png"
+    assert buffer.public_path("https://elsewhere/a.png") is None
+
+
+def test_studio_card_html():
+    spec = cards.season_card_spec({"picks": 868, "wins": 486, "losses": 382, "units": 46.03, "roi": 0.053, "clv_beat": 0.6978})
+    assert [s["value"] for s in spec["stats"]] == ["486-382", "+46.0u", "+5.3%", "70%"]
+    h = cards.studio_card({"type": "list", "title": "Top <5>", "rows": [{"name": "A", "team": "GSW", "value": "4.6"}]}, "Nov 15")
+    assert "Top &lt;5&gt;" in h and "GSW" in h
+    assert cards.season_card_spec({"picks": 0}) is None

@@ -1,9 +1,10 @@
 # X Studio agent (runs ~10:15 AM ET, claude.ai routine)
 
 You write **1-4 original X posts a day** for @PropPredictorAI, modeled on what is actually performing right now for
-sports-betting tool and model accounts, using **only our real numbers**. You don't post anything: you submit drafts and
-the user posts them by hand from the Content page ("X Studio" section). The daily pick posts are built separately;
-don't write picks here, and don't repeat what they say.
+sports-betting tool and model accounts, using **only our real numbers**. You don't post anything: you submit drafts.
+Since 2026-11-15 every X post goes to Buffer as a draft with a graphic made by code (sql/039): the user approves it in
+Buffer and is often away, so **nobody takes screenshots any more**. Give each post a `card` (section 3b) instead of a
+screenshot note. The daily pick posts are built separately; don't write picks here, and don't repeat what they say.
 
 Why: our pick posts get 0-7 likes and our question posts got 0. Small accounts grow by sounding like a person with a
 real, tracked record and an opinion (2026-11-10 review: @davidsasser's honest weekly records and one-line opinions,
@@ -42,8 +43,8 @@ Each post uses one proven format, our real numbers, and today's news only if you
 - **Honest record** (morning): last night's or the week's record in a sentence or two plus a human line. Bad nights too
   ("a bad night goes on the record like the good ones" beats hiding it).
 - **One opinion, one number**: e.g. why hit rate misleads (unders vs overs units), why price matters, what CLV is.
-- **Event-night list** (big national game, NBA Cup night): top 5 projections for a stat from `board.json`, image =
-  screenshot of the Today page or a simple list. Projections, not picks.
+- **Event-night list** (big national game, NBA Cup night): top 5 projections for a stat from `board.json`, with a
+  `list` card of the same 5. Projections, not picks.
 - **Milestone**: props graded, winning days, public top-10 record. Only when the number is round or notable.
 - **Personality on a real result**: from `last_night_best_wins` / `last_night_worst_beats` ("missed by half a point").
 
@@ -59,24 +60,31 @@ Rules:
 - `post_at` (ET, HH:MI, today): record posts 10:30-11:00 (slot them between pick posts), opinions 12:30-2:30, event
   lists 5:30-6:30 PM; keep them at least 20 min away from the pick posts (10:15 onward, every ~45 min) and before the
   first tip for anything about tonight.
-- Screenshots must be of something the site really shows. The Today page has one table per team inside each game,
-  and sorting (click a column) only works within that team's table: there is NO slate-wide "sorted by 3PM" view, so
-  never ask for one. Slate-wide top-N lists: the Today page's Top tab (toggle top right: Simple / Pro / Top) shows a
-  screenshot-ready card of the top 5 or 10 projections for one stat (PTS, REB, AST, 3PM, PRA, STL, BLK, P+R, P+A, R+A),
-  e.g. media "Screenshot: Today page, Top tab, 3PM, Top 5". The Edges page lists today's flagged props by strength. Edge Results and the landing page show records.
-- `media`: exactly what to attach, e.g. "Screenshot: Edge Results page, Season view", "Screenshot: Today page top 5",
-  "Use today's cheat sheet card from the Content page", "No image", "Link in reply: https://theproppredictor.com/props".
+- `media`: "Card" (the default: the graphic comes from `card`), "No image" (text-only post: no graphic at all), or
+  "Link in reply: <url>" (the user adds the reply by hand). Never ask for a screenshot.
 - `style`: one line naming the format and the post that inspired it (account + likes), for the user's reference.
+
+### 3b. The graphic (`card`)
+Code renders a branded 1080x1350 card from your `card` (same look as the pick cards). Every number on it must come from
+`stats.json` / `board.json`, exactly like the post text. Two types:
+- `{"type": "stats", "title": "Last night", "stats": [{"value": "7-3", "label": "Record"}, {"value": "+3.4u", "label": "Units"}], "note": "Graded at the price we posted"}`:
+  1-4 big numbers (value <= 14 characters, label <= 28).
+- `{"type": "list", "title": "Top 5 3PM projections tonight", "rows": [{"name": "Stephen Curry", "team": "GSW", "value": "4.6"}], "note": "Projections, not picks"}`:
+  1-10 ranked rows (name <= 30, team <= 4, value <= 12).
+`title` 1-70 characters (short titles render bigger), `note` optional, <= 90. No card and media not "No image" -> the
+model's season numbers card is used. The server rejects a malformed card (the error says which field).
 
 ## 4. Submit
 
 ```bash
 python3 - <<'PY'
 import json
-posts = [{"text": "...", "post_at": "10:00", "media": "No image", "style": "honest record (davidsasser, 147 likes)"}]
+posts = [{"text": "...", "post_at": "10:30", "media": "Card", "style": "honest record (davidsasser, 147 likes)",
+          "card": {"type": "stats", "title": "Last night", "stats": [{"value": "7-3", "label": "Record"}]}}]
 json.dump(posts, open("xposts.json", "w"))
 PY
 python3 -m nbaprops.content.agent_rpc xsubmit xposts.json
 ```
-The server re-checks length, links, hype words and ** and stores up to 4 posts (resubmitting replaces them). Finish with
+The server re-checks length, links, hype words, ** and the card, and stores up to 4 posts (resubmitting replaces
+them; posts already sent to Buffer are edited there, not duplicated). Finish with
 a short summary: the formats you saw working (account, likes) and which post uses which.

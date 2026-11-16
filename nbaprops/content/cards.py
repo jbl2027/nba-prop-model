@@ -412,6 +412,57 @@ def weekly_card(week_label: str, days: list[dict], wk: dict, props: dict, site7:
     return page(body)
 
 
+def season_card_spec(season: dict | None) -> dict | None:
+    """Default X Studio graphic when the agent sent no card: the model's season numbers (v_public_summary 'season')."""
+    if not season or not season.get("picks"):
+        return None
+    u, roi, beat = float(season.get("units") or 0), season.get("roi"), season.get("clv_beat")
+    stats = [{"value": f"{int(season['wins'])}-{int(season['losses'])}", "label": "Record"},
+             {"value": f"{'+' if u >= 0 else '-'}{abs(u):.1f}u", "label": "Units"}]
+    if roi is not None:
+        stats.append({"value": f"{'+' if roi >= 0 else '-'}{abs(float(roi)) * 100:.1f}%", "label": "ROI"})
+    if beat is not None:
+        stats.append({"value": f"{round(float(beat) * 100)}%", "label": "Lines moved our way"})
+    return {"type": "stats", "title": "Every pick, graded at the price we posted",
+            "stats": stats, "note": f"{int(season['picks']):,} props since Nov 8 · losses included"}
+
+
+def studio_card(spec: dict, day_label: str) -> str:
+    """X Studio graphic (sql/039): `stats` = up to 4 big numbers, `list` = up to 10 ranked rows (name, team, value)."""
+    title = _e(str(spec.get("title", ""))[:70])
+    note = spec.get("note")
+    note_html = (f'<div class="muted" style="font-size:26px;margin-top:26px;line-height:1.35">{_e(str(note)[:90])}</div>'
+                 if note else "")
+    if spec.get("type") == "list":
+        rows = spec.get("rows") or []
+        size = 40 if len(rows) <= 5 else 30
+        pad = "22px 28px" if len(rows) <= 5 else "12px 24px"
+        items = "".join(
+            f'<div class="panel" style="display:flex;align-items:center;gap:22px;padding:{pad};margin-top:12px">'
+            f'<div class="mono lime" style="font-size:{size}px;width:52px">{k + 1}</div>'
+            f'<div style="flex:1;font-family:\'Barlow Condensed\';font-weight:700;font-size:{size + 4}px;text-transform:uppercase">'
+            f'{_e(str(r.get("name", ""))[:30])}'
+            + (f' <span class="muted" style="font-size:{size - 8}px">{_e(str(r.get("team"))[:4])}</span>' if r.get("team") else "")
+            + f'</div><div class="mono" style="font-size:{size + 4}px">{_e(str(r.get("value", ""))[:12])}</div></div>'
+            for k, r in enumerate(rows[:10]))
+        main = f'<div style="margin-top:30px">{items}</div>'
+    else:
+        stats = (spec.get("stats") or [])[:4]
+        cols = 2 if len(stats) in (2, 4) else max(len(stats), 1)
+        tiles = "".join(
+            f'<div class="panel" style="padding:30px 30px"><div class="label">{_e(str(s.get("label", ""))[:28])}</div>'
+            f'<div class="mono lime" style="font-size:{86 if cols <= 2 else 64}px;margin-top:8px">{_e(str(s.get("value", ""))[:14])}</div></div>'
+            for s in stats)
+        main = f'<div style="display:grid;grid-template-columns:repeat({cols},1fr);gap:18px;margin-top:44px">{tiles}</div>'
+    body = f"""
+{header(None, day_label)}
+<div style="font-family:'Barlow Condensed';font-weight:800;font-size:{84 if len(title) <= 34 else 66}px;line-height:1;margin-top:56px;text-transform:uppercase">{title}</div>
+{main}
+{note_html}
+{footer()}"""
+    return page(body)
+
+
 def chrome_path() -> str:
     for c in (os.environ.get("CHROME"), shutil.which("google-chrome"), shutil.which("chromium"),
               shutil.which("chromium-browser"), r"C:\Program Files\Google\Chrome\Application\chrome.exe",

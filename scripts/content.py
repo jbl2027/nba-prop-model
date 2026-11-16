@@ -4,6 +4,7 @@
     python -m scripts.content picks [--date D] [--picks-file F] [--store local|supabase] [--force]
     python -m scripts.content results [--date D] [--store ...]          D = the slate being graded (default yesterday ET)
     python -m scripts.content cleanup                                   delete posts + images older than KEEP_DAYS
+    python -m scripts.content buffer [--date D]                         X Studio cards + every X post -> Buffer drafts
 
 picks: POTD card, one card per highlighted prop, the alt-line parlay, captions per platform (no Instagram); on X one post
 per pick (bold headline, bullets, call to action, hashtags) plus a question post, each with a suggested ET time.
@@ -12,12 +13,15 @@ results: also the morning model cheat sheet (slot `sheet`) and "cashed" X recaps
 key = "<player_key>|<market>|<side>"; without one the rules-only default_selection is used. Picks are recorded in
 content_picks (before tip, never overwritten) and graded by `results`, so the posted record can't be cherry-picked.
 Images: Supabase Storage bucket `content` (private, admins read), deleted after KEEP_DAYS. Local: data/content/<date>/.
+X posts also go to Buffer as drafts after results / picks / buffer runs (nbaprops/content/buffer.py, sql/039); their
+cards are copied to the public bucket `content-x` for Buffer. Reddit stays on the Content page.
 """
 from __future__ import annotations
 
 import argparse
 import datetime as dt
 import json
+import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -26,7 +30,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 from nbaprops import db
-from nbaprops.content import captions, cards, parlay as altp, xposts
+from nbaprops.content import buffer, captions, cards, parlay as altp, xposts
 from nbaprops.content.picks import (MARKET_LABEL, build_candidates, default_selection, grade, key_absences, pick_key,
                                     units)
 
@@ -261,6 +265,7 @@ def store_posts(day: dt.date, slot: str, posts: list[dict], images: dict[str, Pa
                 r["posted_at"] = done[(r["name"], r["platform"])]
     except Exception:                            # noqa: BLE001 - before sql/026
         pass
+    carry_buffer(day, slot, rows)
     db.delete("content_posts", {"post_date": f"eq.{day}", "slot": f"eq.{slot}"})
     try:
         db.upsert("content_posts", pd.DataFrame(rows), "post_date,slot,name,platform")
@@ -270,6 +275,37 @@ def store_posts(day: dt.date, slot: str, posts: list[dict], images: dict[str, Pa
         print("content_posts.post_at missing (run sql/023); stored without posting times")
         db.upsert("content_posts", pd.DataFrame(rows).drop(columns="post_at"), "post_date,slot,name,platform")
     print(f"stored {len(rows)} posts for {day} {slot}")
+
+
+def carry_buffer(day: dt.date, slot: str, rows: list[dict]) -> None:
+    """A rebuilt slot keeps each X post's Buffer state (sql/039: one Buffer post per row, edited if the text changed);
+    a post the rebuild dropped is removed from Buffer unless it already went out."""
+    try:
+        old = db.select("content_posts", "name,platform," + ",".join(buffer.COLS),
+                        {"post_date": f"eq.{day}", "slot": f"eq.{slot}", "buffer_id": "not.is.null"})
+    except Exception:                            # noqa: BLE001 - before sql/039
+        return
+    if old.empty:
+        return
+    old = {(r["name"], r["platform"]): {k: (None if isinstance(v, float) and v != v else v) for k, v in r.items()}
+           for r in old.to_dict("records")}
+    keep = set()
+    for r in rows:
+        o = old.get((r["name"], r["platform"]))
+        if o:
+            keep.add((r["name"], r["platform"]))
+            r.update({k: o[k] for k in buffer.COLS})
+    for k, o in old.items():
+        if k not in keep and buffer.enabled():
+            try:
+                buffer.discard(o["buffer_id"], o.get("buffer_status"))
+            except Exception as e:               # noqa: BLE001
+                print(f"buffer: could not remove {k}: {e}")
+
+
+def push_buffer(day: dt.date, store: str) -> None:
+    if store == "supabase":
+        buffer.run(day)
 
 
 def cmd_picks(day: dt.date, picks_file: str | None, store: str, force: bool) -> int:
@@ -357,6 +393,12 @@ def cmd_picks(day: dt.date, picks_file: str | None, store: str, force: bool) -> 
         db.insert_ignore("content_picks", pd.DataFrame(rows), "pick_date,kind,player_key,market")
     store_posts(day, "picks", posts, images, store)
     print(f"{chosen_by} picks: POTD {potd['key'] if potd else None}; {len(props)} props; alt parlay {parlay_line(ap)}")
+    if store == "supabase":
+        try:
+            studio_cards(day)                    # X Studio posts already in get their graphics too
+        except Exception as e:                   # noqa: BLE001 - never blocks the picks
+            print(f"studio cards failed: {e}")
+    push_buffer(day, store)
     return 0
 
 
@@ -542,12 +584,16 @@ def cmd_sheet(today: dt.date, store: str) -> None:
                 images, store)
 
 
+MAX_CASHED = 2                           # "cashed" recaps a day incl. the parlay, biggest wins first (user 2026-11-15; was 4 + parlay)
+
+
 def recap_posts(allp: pd.DataFrame, day: dt.date) -> list[dict]:
     """'Cashed' X posts for the slate's winning POTD and props, with that day's card (quote the original tweet)."""
     if allp.empty:
         return []
     wins = allp[(allp["pick_date"] == str(day)) & (allp["result"] == "win") & allp["kind"].isin(["potd", "prop"])]
-    wins = wins.sort_values("kind", key=lambda k: k != "potd").drop_duplicates(["player_key", "market"]).head(4)
+    wins = wins.assign(_potd=wins["kind"] != "potd", _u=-pd.to_numeric(wins.get("units"), errors="coerce").fillna(0))
+    wins = wins.sort_values(["_potd", "_u"]).drop_duplicates(["player_key", "market"]).head(MAX_CASHED)  # biggest first
     start = 30 if day.weekday() == 6 else 0        # Mondays: after the weekly recap
     stored = db.select("content_posts", "image_path", {"post_date": f"eq.{day}", "slot": "eq.picks"})
     stored = set(stored["image_path"].dropna()) if len(stored) else set()
@@ -557,7 +603,8 @@ def recap_posts(allp: pd.DataFrame, day: dt.date) -> list[dict]:
         out.append({"name": f"cashed_{i + 1}", "platform": "x", "body": xposts.recap_post(r, today_et(), i),
                     "image_path": path if path in stored else None, "post_at": at_least(dt.time(9, 0), 20 * i + start)})
     legs = allp[(allp["pick_date"] == str(day)) & (allp["kind"] == "parlay")]
-    if len(legs) and dt.date.fromisoformat(str(day)[:10]) >= altp.PARLAY_START and altp.result(legs) == "win":
+    if (len(out) < MAX_CASHED and len(legs) and dt.date.fromisoformat(str(day)[:10]) >= altp.PARLAY_START
+            and altp.result(legs) == "win"):
         path = f"{day}/picks-parlay.png"
         out.append({"name": "cashed_parlay", "platform": "x", "body": xposts.parlay_recap(legs.to_dict("records"), today_et()),
                     "image_path": path if path in stored else None, "post_at": at_least(dt.time(9, 0), 20 * len(out) + start)})
@@ -591,8 +638,49 @@ def cmd_results(day: dt.date, store: str, weekly: bool | None = None) -> int:
     posts += recap_posts(allp, day)
     if not posts:
         print(f"no results posts for {day} (no winners to recap, not a Monday)")
+    else:
+        store_posts(today_et(), "results", posts, images, store)
+    push_buffer(today_et(), store)               # cheat sheet + cashed + weekly -> Buffer drafts
+    return 0
+
+
+def studio_cards(day: dt.date) -> int:
+    """Render a card for each X Studio post without one (sql/039): the agent's `card` spec, else the season-numbers
+    card, unless its media note says no image."""
+    try:
+        rows = db.select("content_posts", "*", {"post_date": f"eq.{day}", "slot": "eq.studio", "platform": "eq.x",
+                                                "image_path": "is.null"})
+    except Exception as e:                       # noqa: BLE001 - before sql/039
+        print(f"studio cards skipped: {e}")
         return 0
-    store_posts(today_et(), "results", posts, images, store)
+    n, season = 0, None
+    for r in rows.to_dict("records") if len(rows) else []:
+        spec = r.get("card") if isinstance(r.get("card"), dict) else None
+        if spec is None:
+            if re.search(r"\bno (image|media)\b", str(r.get("title") or ""), re.I):
+                continue
+            if season is None:
+                s = db.select("v_public_summary", "*", {"period": "eq.season"})
+                season = s.iloc[0].to_dict() if len(s) else {}
+            spec = cards.season_card_spec(season)
+            if spec is None:
+                continue
+        img = f"{r['name']}.png"
+        png = cards.render(cards.studio_card(spec, label(day)), out_dir(day) / img)
+        path = f"{day}/studio-{img}"
+        db.storage_put(BUCKET, path, png.read_bytes(), "image/png")
+        db.update("content_posts", {"post_date": f"eq.{day}", "slot": "eq.studio", "name": f"eq.{r['name']}",
+                                    "platform": "eq.x"}, {"image_path": path, "image_url": None, "buffer_body": None})
+        n += 1
+    print(f"studio cards: {n} rendered")
+    return n
+
+
+def cmd_buffer(day: dt.date, store: str) -> int:
+    """X Studio graphics, then every X post of the day -> Buffer (ops.content_tick dispatches it for late Studio posts)."""
+    if store == "supabase":
+        studio_cards(day)
+    push_buffer(day, store)
     return 0
 
 
@@ -601,6 +689,13 @@ def cmd_cleanup() -> int:
     old = db.select("content_posts", "image_path", {"post_date": f"lt.{cutoff}", "image_path": "not.is.null"})
     for p in sorted(set(old["image_path"])) if len(old) else []:
         db.storage_delete(BUCKET, p)
+    try:                                         # public copies of the X cards (sql/039)
+        pub = db.select("content_posts", "image_url", {"post_date": f"lt.{cutoff}", "image_url": "not.is.null"})
+        for u in sorted(set(pub["image_url"])) if len(pub) else []:
+            if buffer.public_path(u):
+                db.storage_delete(buffer.PUBLIC_BUCKET, buffer.public_path(u))
+    except Exception as e:                       # noqa: BLE001 - before sql/039
+        print(f"public image cleanup skipped: {e}")
     n = db.delete("content_posts", {"post_date": f"lt.{cutoff}"})
     print(f"deleted {n} posts and {0 if old.empty else old['image_path'].nunique()} images before {cutoff}")
     return 0
@@ -608,7 +703,7 @@ def cmd_cleanup() -> int:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("task", choices=["shortlist", "picks", "results", "cleanup"])
+    ap.add_argument("task", choices=["shortlist", "picks", "results", "cleanup", "buffer"])
     ap.add_argument("--date", type=dt.date.fromisoformat)
     ap.add_argument("--picks-file")
     ap.add_argument("--store", choices=["local", "supabase"], default="local")
@@ -621,6 +716,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_picks(a.date or today_et(), a.picks_file, a.store, a.force)
     if a.task == "results":
         return cmd_results(a.date or today_et() - dt.timedelta(days=1), a.store, True if a.weekly else None)
+    if a.task == "buffer":
+        return cmd_buffer(a.date or today_et(), a.store)
     return cmd_cleanup()
 
 

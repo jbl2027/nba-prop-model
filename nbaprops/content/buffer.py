@@ -1,0 +1,224 @@
+"""Buffer (publish.buffer.com) for the X posts: every stored X post becomes a Buffer post with its caption, its card
+(public image URL) and its suggested time (sql/039, user 2026-11-15).
+
+AUTO = False: posts go in as DRAFTS (custom time kept); the user reviews and schedules them in Buffer. Nothing is
+published without the user. AUTO = True (only on the user's go) schedules them directly at their time.
+
+GraphQL API, https://api.buffer.com, personal key BUFFER_API_KEY (never print it). Free plan: 10 scheduled posts per
+channel at a time (drafts don't count), 1,000 requests per channel per 30 days, so one sync + one create per post.
+Dedupe: content_posts.buffer_id; a post is created once and only edited (while still draft/scheduled) after that.
+"Cashed" recaps quote the original tweet (metadata.twitter.retweet) once Buffer has sent it (buffer_link).
+Reddit is untouched (posted by hand from the Content page).
+"""
+from __future__ import annotations
+
+import datetime as dt
+import os
+import re
+import secrets
+from zoneinfo import ZoneInfo
+
+import requests
+
+from nbaprops import db
+
+AUTO = False
+API = "https://api.buffer.com"
+ORG_ID = "6af9496bd5b4ae0adbd47e93"          # "My organization" (ids are not secrets)
+CHANNEL_ID = "6afa59ceece6dfde5fdc7295"      # X @PropPredictorAI
+TAGS = {"picks": "6afa5bcbff465c57dac57e77", "results": "6afa5bcc8e87c256a3a48587",
+        "studio": "6afa5bcc60a910801c5e879b"}
+PUBLIC_BUCKET = "content-x"                  # public: Buffer fetches the image at publish time (no upload API)
+PRIVATE_BUCKET = "content"
+ET = ZoneInfo("America/New_York")
+OPEN = ("draft", "scheduled", "needs_approval")
+COLS = ("buffer_id", "buffer_status", "buffer_error", "buffer_link", "buffer_body", "buffer_due", "buffer_synced_at",
+        "image_url")
+
+
+def enabled() -> bool:
+    return bool(os.environ.get("BUFFER_API_KEY", "").strip())
+
+
+def gql(query: str, variables: dict | None = None) -> dict:
+    key = os.environ["BUFFER_API_KEY"].strip()
+    r = requests.post(API, json={"query": query, "variables": variables or {}}, timeout=60,
+                      headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+    if r.status_code == 429:
+        raise RuntimeError(f"Buffer rate limit (retry after {r.headers.get('Retry-After')} s)")
+    r.raise_for_status()
+    j = r.json()
+    if j.get("errors"):
+        raise RuntimeError(f"Buffer: {j['errors'][0].get('message', '')[:300]}")
+    return j["data"]
+
+
+POST_FIELDS = "id status dueAt externalLink error { message }"
+CREATE = ("mutation($i: CreatePostInput!){ createPost(input:$i){ __typename ... on PostActionSuccess { post { "
+          + POST_FIELDS + " } } ... on MutationError { message } } }")
+EDIT = ("mutation($i: EditPostInput!){ editPost(input:$i){ __typename ... on PostActionSuccess { post { "
+        + POST_FIELDS + " } } ... on MutationError { message } } }")
+DELETE = "mutation($i: DeletePostInput!){ deletePost(input:$i){ __typename } }"
+LIST = ("query($o: OrganizationId!, $c: [ChannelId!], $s: DateTime){ posts(first: 100, input:{organizationId:$o, "
+        "filter:{channelIds:$c, createdAt:{start:$s}}}){ edges { node { " + POST_FIELDS + " } } } }")
+
+
+def category(slot: str) -> str:
+    return {"picks": "picks", "studio": "studio"}.get(slot, "results")      # results / sheet / weekly / cashed
+
+
+def due_utc(day: dt.date, post_at: str | None, now: dt.datetime | None = None) -> dt.datetime:
+    """'11:45 AM' or '13:00' (ET) on day -> UTC; never earlier than 10 min from now (Buffer refuses the past)."""
+    now = now or dt.datetime.now(dt.timezone.utc)
+    t = None
+    if post_at:
+        m = re.fullmatch(r"\s*(\d{1,2}):(\d{2})\s*([AaPp][Mm])?\s*", post_at)
+        if m:
+            h, mi = int(m.group(1)), int(m.group(2))
+            if m.group(3):
+                h = h % 12 + (12 if m.group(3).lower() == "pm" else 0)
+            t = dt.datetime.combine(day, dt.time(h, mi), ET).astimezone(dt.timezone.utc)
+    floor = now + dt.timedelta(minutes=10)
+    return max(t or floor, floor)
+
+
+def public_image(row: dict) -> str | None:
+    """Public URL for the post's card: copy it from the private bucket once (random name, so it can't be guessed)."""
+    if row.get("image_url"):
+        return row["image_url"]
+    if not row.get("image_path"):
+        return None
+    data = db.storage_get(PRIVATE_BUCKET, row["image_path"])
+    if not data:
+        return None
+    path = f"{row['post_date']}/{secrets.token_urlsafe(12)}.png"
+    db.storage_put(PUBLIC_BUCKET, path, data, "image/png")
+    return f"{os.environ['SUPABASE_URL'].strip().rstrip('/')}/storage/v1/object/public/{PUBLIC_BUCKET}/{path}"
+
+
+def public_path(url: str | None) -> str | None:
+    marker = f"/object/public/{PUBLIC_BUCKET}/"
+    return url.split(marker, 1)[1] if url and marker in url else None
+
+
+def tweet_id(link: str | None) -> str | None:
+    m = re.search(r"/status/(\d+)", link or "")
+    return m.group(1) if m else None
+
+
+def post_input(row: dict, image: str | None, quote: str | None, now: dt.datetime | None = None) -> dict:
+    day = dt.date.fromisoformat(str(row["post_date"])[:10])
+    i = {"text": row["body"], "schedulingType": "automatic", "mode": "customScheduled",
+         "dueAt": due_utc(day, row.get("post_at"), now).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+         "saveToDraft": not AUTO, "tagIds": [TAGS[category(row["slot"])]]}
+    if quote:                                    # quote tweet: the original already shows the card
+        i["metadata"] = {"twitter": {"retweet": {"id": quote, "comment": row["body"]}}}
+    elif image:
+        i["assets"] = [{"image": {"url": image}}]
+    return i
+
+
+def _save(row: dict, fields: dict) -> None:
+    db.update("content_posts", {"post_date": f"eq.{row['post_date']}", "slot": f"eq.{row['slot']}",
+                                "name": f"eq.{row['name']}", "platform": "eq.x"}, fields)
+
+
+def _post_fields(p: dict) -> dict:
+    return {"buffer_id": p["id"], "buffer_status": p.get("status"), "buffer_link": p.get("externalLink"),
+            "buffer_error": (p.get("error") or {}).get("message"), "buffer_due": p.get("dueAt"),
+            "buffer_synced_at": dt.datetime.now(dt.timezone.utc).isoformat()}
+
+
+def sync(days: int = 3) -> int:
+    """One request: status, tweet link and error of every Buffer post created in the last few days."""
+    start = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    nodes = [e["node"] for e in gql(LIST, {"o": ORG_ID, "c": [CHANNEL_ID], "s": start})["posts"]["edges"]]
+    by_id = {n["id"]: n for n in nodes}
+    since = (dt.datetime.now(ET).date() - dt.timedelta(days=days)).isoformat()
+    rows = db.select("content_posts", "post_date,slot,name,buffer_id,buffer_status,buffer_link",
+                     {"platform": "eq.x", "post_date": f"gte.{since}", "buffer_id": "not.is.null"})
+    n = 0
+    for r in rows.to_dict("records") if len(rows) else []:
+        p = by_id.get(r["buffer_id"])
+        if p is None:                            # deleted in Buffer by the user: never recreate it
+            if r.get("buffer_status") != "deleted":
+                _save(r, {"buffer_status": "deleted"})
+            continue
+        if (p.get("status"), p.get("externalLink")) != (r.get("buffer_status"), r.get("buffer_link")):
+            _save(r, _post_fields(p))
+            n += 1
+    return n
+
+
+def quote_for(row: dict, originals: list[dict]) -> str | None:
+    """A cashed recap reuses the original pick's card (image_path): quote that tweet once it is live."""
+    if not str(row["name"]).startswith("cashed") or not row.get("image_path"):
+        return None
+    for o in originals:
+        if o.get("image_path") == row["image_path"] and o.get("buffer_link"):
+            return tweet_id(o["buffer_link"])
+    return None
+
+
+def push(day: dt.date) -> dict:
+    """Create (once) or update (while open) a Buffer post for every X post stored for `day`."""
+    rows = db.select("content_posts", "*", {"platform": "eq.x", "post_date": f"eq.{day}"}, order="sort")
+    if rows.empty:
+        return {"created": 0, "edited": 0, "failed": 0}
+    rows = rows.to_dict("records")
+    prev = (day - dt.timedelta(days=1)).isoformat()
+    originals = db.select("content_posts", "image_path,buffer_link",
+                          {"platform": "eq.x", "post_date": f"eq.{prev}", "slot": "eq.picks"})
+    originals = originals.to_dict("records") if len(originals) else []
+    out = {"created": 0, "edited": 0, "failed": 0}
+    for r in rows:
+        r = {k: (None if v != v else v) if isinstance(v, float) else v for k, v in r.items()}   # NaN -> None
+        if r.get("posted_at") or r.get("buffer_status") in ("deleted", "sent", "sending"):
+            continue                             # posted by hand, removed in Buffer, or already out
+        try:
+            if r.get("buffer_id") and r.get("buffer_body") == r["body"]:
+                continue
+            img = public_image(r)
+            quote = quote_for(r, originals)
+            inp = post_input(r, img, quote)
+            if r.get("buffer_id"):
+                if r.get("buffer_status") not in OPEN:
+                    continue
+                inp = {"id": r["buffer_id"], **inp}
+                res = gql(EDIT, {"i": inp})["editPost"]
+                key = "edited"
+            else:
+                res = gql(CREATE, {"i": inp})["createPost"]
+                key = "created"
+            if res.get("__typename") != "PostActionSuccess":
+                raise RuntimeError(f"{res.get('__typename')}: {res.get('message', '')[:200]}")
+            _save(r, {**_post_fields(res["post"]), "buffer_body": r["body"], "image_url": img})
+            out[key] += 1
+        except Exception as e:                   # noqa: BLE001 - one bad post never blocks the others
+            out["failed"] += 1
+            print(f"buffer: {r['slot']}/{r['name']} failed: {e}")
+            try:
+                _save(r, {"buffer_error": str(e)[:500], "image_url": r.get("image_url")})
+            except Exception:                    # noqa: BLE001
+                pass
+    return out
+
+
+def discard(buffer_id: str, status: str | None) -> None:
+    """A rebuilt slot dropped this post: remove it from Buffer if it hasn't gone out."""
+    if status in OPEN or status is None:
+        res = gql(DELETE, {"i": {"id": buffer_id}})["deletePost"]
+        print(f"buffer: removed dropped post {buffer_id} ({res.get('__typename')})")
+
+
+def run(day: dt.date) -> None:
+    """Sync, then push; never raises (Buffer trouble must not block the content jobs)."""
+    if not enabled():
+        print("buffer: BUFFER_API_KEY not set; skipped")
+        return
+    try:
+        n = sync()
+        res = push(day)
+        print(f"buffer {'auto' if AUTO else 'drafts'} {day}: synced {n}, {res}")
+    except Exception as e:                       # noqa: BLE001
+        print(f"buffer skipped: {e}")
