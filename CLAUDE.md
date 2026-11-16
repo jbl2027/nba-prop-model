@@ -254,6 +254,9 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   recaps (max 2 a day, biggest wins) quote the original tweet once Buffer has sent it, else post with the card. X Studio
   posts get a code-rendered card from the agent's `card` spec (`cards.studio_card`; default = season numbers). Key
   BUFFER_API_KEY (.env + GitHub secret; never print). Reddit unchanged (Content page).
+  Every request is checked against a snapshot of Buffer's input schema first (`buffer.check_input`; a live test compares
+  the snapshot with Buffer's schema); any post that misses Buffer fails content.yml's last step (GitHub email) and is
+  retried by the next picks / buffer run (2026-11-16: channelId was missing and all 4 morning posts failed silently).
 - Local: `python -m scripts.content shortlist|picks|results|buffer [--date D] [--picks-file F] [--weekly]` -> `data/content/<date>/`.
 
 ## Frontend (separate repo; hosted on Cloudflare Workers since 2026-11-09, Lovable being retired)

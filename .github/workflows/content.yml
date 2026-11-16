@@ -159,6 +159,11 @@ jobs:
           args=(--store supabase)
           [ -n "$DATE" ] && args+=(--date "$DATE")
           python -m scripts.content picks "${args[@]}"
+      - name: Buffer check
+        if: always()
+        run: |
+          # buffer.run leaves this file when an X post did not reach Buffer: fail the run so GitHub emails the user
+          if [ -f data/buffer_failed.txt ]; then cat data/buffer_failed.txt; exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:

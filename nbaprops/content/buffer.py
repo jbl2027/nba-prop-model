@@ -63,6 +63,30 @@ def gql(query: str, variables: dict | None = None) -> dict:
     return j["data"]
 
 
+# Buffer's input types (introspected 2026-11-16): required = non-null without a default. check_input() refuses anything
+# else before a request is spent, so a missing / unknown field fails loudly in tests and runs (channelId was missing
+# on 2026-11-16 and every post failed). tests/test_buffer.py compares against the live schema when the key is set.
+CREATE_FIELDS = {"aiAssisted", "assets", "channelId", "draftId", "dueAt", "ideaId", "metadata", "mode", "needsApproval",
+                 "saveToDraft", "schedulingType", "source", "tagIds", "text"}
+CREATE_REQUIRED = {"channelId", "mode", "schedulingType"}
+EDIT_FIELDS = {"id", "aiAssisted", "approvalChange", "assets", "draftId", "dueAt", "ideaId", "metadata", "mode",
+               "saveToDraft", "schedulingType", "source", "tagIds", "text"}
+EDIT_REQUIRED = {"id"}
+FAILED_FILE = os.path.join(os.path.dirname(__file__), "..", "..", "data", "buffer_failed.txt")
+
+
+def check_input(inp: dict, edit: bool = False) -> dict:
+    fields, req = (EDIT_FIELDS, EDIT_REQUIRED) if edit else (CREATE_FIELDS, CREATE_REQUIRED)
+    bad, missing = set(inp) - fields, {k for k in req if inp.get(k) in (None, "")}
+    if bad or missing:
+        raise ValueError(f"Buffer {'edit' if edit else 'create'} input: unknown {sorted(bad)}, missing {sorted(missing)}")
+    return inp
+
+
+def edit_input(buffer_id: str, inp: dict) -> dict:
+    return check_input({"id": buffer_id, **{k: v for k, v in inp.items() if k != "channelId"}}, edit=True)
+
+
 POST_FIELDS = "id status dueAt externalLink error { message }"
 CREATE = ("mutation($i: CreatePostInput!){ createPost(input:$i){ __typename ... on PostActionSuccess { post { "
           + POST_FIELDS + " } } ... on MutationError { message } } }")
@@ -194,10 +218,11 @@ def push(day: dt.date) -> dict:
             if r.get("buffer_id"):
                 if r.get("buffer_status") not in OPEN:
                     continue
-                inp = {"id": r["buffer_id"], **inp}
+                inp = edit_input(r["buffer_id"], inp)
                 res = gql(EDIT, {"i": inp})["editPost"]
                 key = "edited"
             else:
+                check_input(inp)
                 res = gql(CREATE, {"i": inp})["createPost"]
                 key = "created"
             if res.get("__typename") != "PostActionSuccess":
@@ -221,14 +246,30 @@ def discard(buffer_id: str, status: str | None) -> None:
         print(f"buffer: removed dropped post {buffer_id} ({res.get('__typename')})")
 
 
-def run(day: dt.date) -> None:
-    """Sync, then push; never raises (Buffer trouble must not block the content jobs)."""
+def _flag_failure(msg: str) -> None:
+    """Never raises, but leaves a marker: content.yml's last step fails the run on it (GitHub emails the user), and
+    the next picks / buffer run retries every post without a buffer_id."""
+    print(f"::error title=Buffer::{msg}")
+    try:
+        os.makedirs(os.path.dirname(FAILED_FILE), exist_ok=True)
+        with open(FAILED_FILE, "a", encoding="utf-8") as f:
+            f.write(msg + "\n")
+    except OSError:
+        pass
+
+
+def run(day: dt.date) -> int:
+    """Sync, then push; never raises (Buffer trouble must not block the content jobs). Returns the failure count."""
     if not enabled():
-        print("buffer: BUFFER_API_KEY not set; skipped")
-        return
+        _flag_failure("BUFFER_API_KEY not set; X posts were not sent to Buffer")
+        return 1
     try:
         n = sync()
         res = push(day)
         print(f"buffer {'auto' if AUTO else 'drafts'} {day}: synced {n}, {res}")
     except Exception as e:                       # noqa: BLE001
-        print(f"buffer skipped: {e}")
+        _flag_failure(f"Buffer run failed for {day}: {e}"[:400])
+        return 1
+    if res["failed"]:
+        _flag_failure(f"{res['failed']} X post(s) for {day} did not reach Buffer (see buffer_error in content_posts)")
+    return res["failed"]

@@ -1,4 +1,4 @@
-"""Buffer helpers (nbaprops/content/buffer.py): times, drafts vs auto, quotes, categories. No network."""
+"""Buffer helpers (nbaprops/content/buffer.py): times, drafts vs auto, quotes, categories, input schema."""
 import datetime as dt
 
 from nbaprops.content import buffer, cards
@@ -55,3 +55,30 @@ def test_studio_card_html():
     h = cards.studio_card({"type": "list", "title": "Top <5>", "rows": [{"name": "A", "team": "GSW", "value": "4.6"}]}, "Nov 15")
     assert "Top &lt;5&gt;" in h and "GSW" in h
     assert cards.season_card_spec({"picks": 0}) is None
+
+
+def test_inputs_match_buffer_schema():
+    """Every create / edit input passes check_input (2026-11-16: channelId missing, all posts failed)."""
+    import pytest
+    for slot, name, quote in [("picks", "x_prop_1", None), ("results", "cashed_1", "123"), ("studio", "x_studio_1", None)]:
+        row = {"post_date": "2026-11-15", "slot": slot, "name": name, "body": "b", "post_at": "11:45 AM"}
+        inp = buffer.check_input(buffer.post_input(row, "https://x/y.png", quote, NOW))
+        e = buffer.edit_input("abc", inp)
+        assert "channelId" not in e and e["id"] == "abc"
+    with pytest.raises(ValueError, match="missing"):
+        buffer.check_input({"text": "x", "mode": "customScheduled", "schedulingType": "automatic"})
+    with pytest.raises(ValueError, match="unknown"):
+        buffer.check_input({"id": "a", "channelId": "c"}, edit=True)
+
+
+def test_schema_snapshot_is_current():
+    """Live: Buffer's introspected input types still match our snapshot (skipped without BUFFER_API_KEY)."""
+    import pytest
+    if not buffer.enabled():
+        pytest.skip("no BUFFER_API_KEY")
+    q = "query($n:String!){ __type(name:$n){ inputFields { name defaultValue type { kind } } } }"
+    for name, fields, req in [("CreatePostInput", buffer.CREATE_FIELDS, buffer.CREATE_REQUIRED),
+                              ("EditPostInput", buffer.EDIT_FIELDS, buffer.EDIT_REQUIRED)]:
+        f = buffer.gql(q, {"n": name})["__type"]["inputFields"]
+        assert {x["name"] for x in f} == fields, name
+        assert {x["name"] for x in f if x["type"]["kind"] == "NON_NULL" and x["defaultValue"] is None} == req, name
