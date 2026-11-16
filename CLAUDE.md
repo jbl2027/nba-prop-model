@@ -245,7 +245,9 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   `agent_rpc talk`, doc section 6, user 2026-11-14): content_replies rows with market 'discussion', player_key '-'.
 - **Buffer (X only, `sql/039`, `nbaprops/content/buffer.py`, 2026-11-15, user)**: every X post (sheet, cashed, weekly, picks,
   parlay, X Studio) becomes a Buffer **draft** with its caption, card and suggested time (tags Picks / Results / Studio);
-  the user approves in Buffer. `buffer.AUTO = False`: never schedule/publish without approval; flip only on the user's go.
+  the user approved them in Buffer until 11/16. **Auto mode from 2026-11-17 (user's go)**: `buffer.AUTO_FROM` = posts dated
+  then on are SCHEDULED and publish without review (rollback: `AUTO_FROM = None`); scheduled-limit hit -> saved as draft +
+  run fails (email); a tweet X rejects (status error) also fails the run.
   Pushed at the end of the results and picks runs, and by content.yml task `buffer` (ops.content_tick: X Studio posts
   waiting, max 3 a day; sql/040: on the first 15-min tick after the picks run, or from 12:00). Dedupe = content_posts.buffer_id (created once; edited while draft/scheduled; a post deleted in
   Buffer is never recreated; a rebuild that drops a post removes its open Buffer draft). Status / tweet link synced back

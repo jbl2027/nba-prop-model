@@ -1,8 +1,10 @@
 """Buffer (publish.buffer.com) for the X posts: every stored X post becomes a Buffer post with its caption, its card
 (public image URL) and its suggested time (sql/039, user 2026-11-15).
 
-AUTO = False: posts go in as DRAFTS (custom time kept); the user reviews and schedules them in Buffer. Nothing is
-published without the user. AUTO = True (only on the user's go) schedules them directly at their time.
+Posts dated before AUTO_FROM go in as DRAFTS (custom time kept; the user approves them in Buffer). From AUTO_FROM
+(user's go, 2026-11-16: "turn it onto automatic posting for tmrw") they are SCHEDULED at their time and publish
+without review. Rollback: AUTO_FROM = None. If the free plan's 10-scheduled limit is hit, the post is saved as a
+draft instead and the run fails loudly; a tweet X rejects at publish time (status "error") fails the run too.
 
 GraphQL API, https://api.buffer.com, personal key BUFFER_API_KEY (never print it). Free plan: 10 scheduled posts per
 channel at a time (drafts don't count), 1,000 requests per channel per 30 days, so one sync + one create per post.
@@ -22,7 +24,7 @@ import requests
 
 from nbaprops import db
 
-AUTO = False
+AUTO_FROM: dt.date | None = dt.date(2026, 11, 17)
 API = "https://api.buffer.com"
 ORG_ID = "6af9496bd5b4ae0adbd47e93"          # "My organization" (ids are not secrets)
 CHANNEL_ID = "6afa59ceece6dfde5fdc7295"      # X @PropPredictorAI
@@ -140,11 +142,15 @@ def tweet_id(link: str | None) -> str | None:
     return m.group(1) if m else None
 
 
+def auto(day: dt.date) -> bool:
+    return AUTO_FROM is not None and day >= AUTO_FROM
+
+
 def post_input(row: dict, image: str | None, quote: str | None, now: dt.datetime | None = None) -> dict:
     day = dt.date.fromisoformat(str(row["post_date"])[:10])
     i = {"text": row["body"], "channelId": CHANNEL_ID, "schedulingType": "automatic", "mode": "customScheduled",
          "dueAt": due_utc(day, row.get("post_at"), now).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
-         "saveToDraft": not AUTO, "tagIds": [TAGS[category(row["slot"])]]}
+         "saveToDraft": not auto(day), "tagIds": [TAGS[category(row["slot"])]]}
     if quote:                                    # quote tweet: the original already shows the card
         i["metadata"] = {"twitter": {"retweet": {"id": quote, "comment": row["body"]}}}
     elif image:
@@ -181,6 +187,9 @@ def sync(days: int = 3) -> int:
         if (p.get("status"), p.get("externalLink")) != (r.get("buffer_status"), r.get("buffer_link")):
             _save(r, _post_fields(p))
             n += 1
+            if p.get("status") == "error":       # X refused it at publish time: tell the user (once, on the change)
+                _flag_failure(f"{r['slot']}/{r['name']} ({r['post_date']}) failed to publish: "
+                              f"{(p.get('error') or {}).get('message', '')}"[:400])
     return n
 
 
@@ -225,6 +234,12 @@ def push(day: dt.date) -> dict:
                 check_input(inp)
                 res = gql(CREATE, {"i": inp})["createPost"]
                 key = "created"
+            if res.get("__typename") == "LimitReachedError" and inp.get("saveToDraft") is False:
+                inp["saveToDraft"] = True                # 10 scheduled at once (free plan): keep it as a draft
+                edit = key == "edited"
+                res = gql(EDIT if edit else CREATE, {"i": inp})["editPost" if edit else "createPost"]
+                if res.get("__typename") == "PostActionSuccess":
+                    _flag_failure(f"Buffer scheduled limit: {r['slot']}/{r['name']} saved as a DRAFT, approve it by hand")
             if res.get("__typename") != "PostActionSuccess":
                 raise RuntimeError(f"{res.get('__typename')}: {res.get('message', '')[:200]}")
             _save(r, {**_post_fields(res["post"]), "buffer_body": r["body"], "image_url": img})
@@ -266,7 +281,7 @@ def run(day: dt.date) -> int:
     try:
         n = sync()
         res = push(day)
-        print(f"buffer {'auto' if AUTO else 'drafts'} {day}: synced {n}, {res}")
+        print(f"buffer {'auto' if auto(day) else 'drafts'} {day}: synced {n}, {res}")
     except Exception as e:                       # noqa: BLE001
         _flag_failure(f"Buffer run failed for {day}: {e}"[:400])
         return 1

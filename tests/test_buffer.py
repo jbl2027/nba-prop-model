@@ -19,7 +19,7 @@ def test_due_utc_formats_and_floor():
 def test_post_input_draft_with_image_and_tag():
     row = {"post_date": "2026-11-15", "slot": "picks", "name": "x_prop_1", "body": "hello", "post_at": "11:45 AM"}
     i = buffer.post_input(row, "https://x/y.png", None, NOW)
-    assert i["saveToDraft"] is (not buffer.AUTO) and i["saveToDraft"] is True
+    assert i["saveToDraft"] is True                 # before AUTO_FROM: draft
     assert i["channelId"] == buffer.CHANNEL_ID      # required by CreatePostInput (missed 2026-11-16)
     assert i["mode"] == "customScheduled" and i["dueAt"] == "2026-11-15T16:45:00.000Z"
     assert i["assets"] == [{"image": {"url": "https://x/y.png"}}]
@@ -82,3 +82,13 @@ def test_schema_snapshot_is_current():
         f = buffer.gql(q, {"n": name})["__type"]["inputFields"]
         assert {x["name"] for x in f} == fields, name
         assert {x["name"] for x in f if x["type"]["kind"] == "NON_NULL" and x["defaultValue"] is None} == req, name
+
+
+def test_auto_from_schedules_directly():
+    """From AUTO_FROM (user's go 2026-11-16) posts are scheduled, not drafts; earlier dates stay drafts."""
+    assert buffer.AUTO_FROM == dt.date(2026, 11, 17)
+    now = dt.datetime(2026, 11, 17, 13, 0, tzinfo=UTC)
+    row = {"post_date": "2026-11-17", "slot": "picks", "name": "x_prop_1", "body": "b", "post_at": "11:45 AM"}
+    i = buffer.check_input(buffer.post_input(row, None, None, now))
+    assert i["saveToDraft"] is False and i["mode"] == "customScheduled" and i["dueAt"] == "2026-11-17T16:45:00.000Z"
+    assert buffer.auto(dt.date(2026, 11, 17)) and not buffer.auto(dt.date(2026, 11, 16))
