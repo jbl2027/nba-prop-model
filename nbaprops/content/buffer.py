@@ -118,7 +118,7 @@ def tweet_id(link: str | None) -> str | None:
 
 def post_input(row: dict, image: str | None, quote: str | None, now: dt.datetime | None = None) -> dict:
     day = dt.date.fromisoformat(str(row["post_date"])[:10])
-    i = {"text": row["body"], "schedulingType": "automatic", "mode": "customScheduled",
+    i = {"text": row["body"], "channelId": CHANNEL_ID, "schedulingType": "automatic", "mode": "customScheduled",
          "dueAt": due_utc(day, row.get("post_at"), now).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
          "saveToDraft": not AUTO, "tagIds": [TAGS[category(row["slot"])]]}
     if quote:                                    # quote tweet: the original already shows the card

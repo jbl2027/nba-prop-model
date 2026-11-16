@@ -20,6 +20,7 @@ def test_post_input_draft_with_image_and_tag():
     row = {"post_date": "2026-11-15", "slot": "picks", "name": "x_prop_1", "body": "hello", "post_at": "11:45 AM"}
     i = buffer.post_input(row, "https://x/y.png", None, NOW)
     assert i["saveToDraft"] is (not buffer.AUTO) and i["saveToDraft"] is True
+    assert i["channelId"] == buffer.CHANNEL_ID      # required by CreatePostInput (missed 2026-11-16)
     assert i["mode"] == "customScheduled" and i["dueAt"] == "2026-11-15T16:45:00.000Z"
     assert i["assets"] == [{"image": {"url": "https://x/y.png"}}]
     assert i["tagIds"] == [buffer.TAGS["picks"]]
