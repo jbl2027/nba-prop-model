@@ -36,11 +36,21 @@ COLS = ("buffer_id", "buffer_status", "buffer_error", "buffer_link", "buffer_bod
         "image_url")
 
 
+def _env() -> None:
+    try:                                         # local runs: .env (Actions passes the secret as an env var)
+        from dotenv import load_dotenv
+        load_dotenv(os.path.join(os.path.dirname(__file__), "..", "..", ".env"))
+    except ImportError:
+        pass
+
+
 def enabled() -> bool:
+    _env()
     return bool(os.environ.get("BUFFER_API_KEY", "").strip())
 
 
 def gql(query: str, variables: dict | None = None) -> dict:
+    _env()
     key = os.environ["BUFFER_API_KEY"].strip()
     r = requests.post(API, json={"query": query, "variables": variables or {}}, timeout=60,
                       headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
