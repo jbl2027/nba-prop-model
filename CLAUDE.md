@@ -247,7 +247,7 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   parlay, X Studio) becomes a Buffer **draft** with its caption, card and suggested time (tags Picks / Results / Studio);
   the user approves in Buffer. `buffer.AUTO = False`: never schedule/publish without approval; flip only on the user's go.
   Pushed at the end of the results and picks runs, and by content.yml task `buffer` (ops.content_tick: X Studio posts
-  waiting, max 3 a day). Dedupe = content_posts.buffer_id (created once; edited while draft/scheduled; a post deleted in
+  waiting, max 3 a day; sql/040: on the first 15-min tick after the picks run, or from 12:00). Dedupe = content_posts.buffer_id (created once; edited while draft/scheduled; a post deleted in
   Buffer is never recreated; a rebuild that drops a post removes its open Buffer draft). Status / tweet link synced back
   (one list request per run; free plan: 10 scheduled per channel, ~1,000 requests per channel per 30 days). Cards are
   copied to the PUBLIC bucket `content-x` (random names; Buffer has no upload API) and deleted after 30 days. "Cashed"
