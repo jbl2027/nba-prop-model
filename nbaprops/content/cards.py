@@ -472,6 +472,22 @@ def chrome_path() -> str:
     raise RuntimeError("no Chrome/Chromium found (set CHROME)")
 
 
+STORY_W, STORY_H = 1080, 1920
+
+
+def story_frame(card_png: bytes) -> str:
+    """Instagram Story (9:16): the 4:5 card shrunk a little and centered on the brand background, so the phone shows
+    the whole card instead of zooming/cropping it (user 2026-11-17) and Story UI (top bar, reply box) stays clear of it."""
+    import base64
+    src = "data:image/png;base64," + base64.b64encode(card_png).decode()
+    css = BASE_CSS % {"w": STORY_W, "h": STORY_H}
+    return (f'<!doctype html><html><head><meta charset="utf-8"><style>{css}'
+            '.story{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}'
+            '.story img{width:1000px;height:1250px;border-radius:28px;border:1px solid #2a343e;'
+            'box-shadow:0 30px 90px rgba(0,0,0,.55),0 0 60px rgba(173,231,78,.10)}</style></head>'
+            f'<body><div class="bg"></div><div class="grid"></div><div class="story"><img src="{src}"></div></body></html>')
+
+
 def render(html_doc: str, out_png: Path, w: int = W, h: int = H) -> Path:
     """Screenshot an HTML document with headless Chrome (fonts load from Google Fonts)."""
     out_png.parent.mkdir(parents=True, exist_ok=True)

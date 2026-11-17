@@ -263,7 +263,7 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   content_posts rows with platform `threads` = a copy of every X post (one topic tag instead of the hashtag line; cashed =
   card post, no quote), and `instagram` (lighter, research-based: carousels > single images): `ig_picks` ONE carousel per
   slate (cover list + pick cards + parlay + season card, slides in `card.slides`/`card.urls`, caption "link in bio",
-  5 hashtags), Mondays `ig_weekly` (weekly + season card), Stories `ig_story` (cheat sheet) and `ig_story_cashed_N`.
+  5 hashtags), Mondays `ig_weekly` (weekly + season card), Stories `ig_story` (cheat sheet) and `ig_story_cashed_N`. Stories are 9:16 (1080x1920, `cards.story_frame`: the 4:5 card centered; 4:5 got zoomed/cropped on phones, user 2026-11-17).
   `buffer.CHANNELS` maps platform -> channel; same AUTO_FROM. Buffer IG type is `post` (several images = carousel;
   `carousel` is refused). The Content page still shows Reddit + X only. A Facebook group channel is connected but locked.
 - Local: `python -m scripts.content shortlist|picks|results|buffer [--date D] [--picks-file F] [--weekly]` -> `data/content/<date>/`.

@@ -637,15 +637,28 @@ def cmd_sheet(today: dt.date, store: str) -> None:
     images = {img: cards.render(cards.sheet_card(rows, label(today), streak_only), out_dir(today) / img)}
     cp = xposts.sheet_post(rows, today, streak_only)
     t = at_least(dt.time(8, 30))
+    story = story_image(images, "story-sheet.png", images[img].read_bytes(), today) or img
     store_posts(today, "sheet", [{"name": "sheet", "platform": "x", "body": cp["x"], "image": img, "post_at": t},
                                  {"name": "ig_story", "platform": "instagram", "body": social.story_text("sheet"),
-                                  "image": img, "post_at": t}], images, store)
+                                  "image": story, "post_at": t}], images, store)
+
+
+def story_image(images: dict, name: str, card_png: bytes | None, day: dt.date) -> str | None:
+    """9:16 Instagram Story version of a card (cards.story_frame); None if it can't be made (the caller falls back)."""
+    if not card_png:
+        return None
+    try:
+        images[name] = cards.render(cards.story_frame(card_png), out_dir(day) / name, cards.STORY_W, cards.STORY_H)
+        return name
+    except Exception as e:                       # noqa: BLE001 - never blocks the X / Threads posts
+        print(f"story image {name} failed: {e}")
+        return None
 
 
 MAX_CASHED = 2                           # "cashed" recaps a day incl. the parlay, biggest wins first (user 2026-11-15; was 4 + parlay)
 
 
-def recap_posts(allp: pd.DataFrame, day: dt.date) -> list[dict]:
+def recap_posts(allp: pd.DataFrame, day: dt.date, images: dict | None = None) -> list[dict]:
     """'Cashed' X posts for the slate's winning POTD and props, with that day's card (quote the original tweet)."""
     if allp.empty:
         return []
@@ -666,8 +679,16 @@ def recap_posts(allp: pd.DataFrame, day: dt.date) -> list[dict]:
         path = f"{day}/picks-parlay.png"
         out.append({"name": "cashed_parlay", "platform": "x", "body": xposts.parlay_recap(legs.to_dict("records"), today_et()),
                     "image_path": path if path in stored else None, "post_at": at_least(dt.time(9, 0), 20 * len(out) + start)})
-    out += [{"name": f"ig_story_{o['name']}", "platform": "instagram", "body": social.story_text("cashed"),
-             "image_path": o["image_path"], "post_at": o["post_at"]} for o in list(out) if o.get("image_path")]
+    for o in [o for o in out if o.get("image_path")]:   # Instagram Stories: 9:16 frame around the same card
+        s = {"name": f"ig_story_{o['name']}", "platform": "instagram", "body": social.story_text("cashed"),
+             "post_at": o["post_at"]}
+        name = None
+        if images is not None:
+            try:
+                name = story_image(images, f"story-{o['name']}.png", db.storage_get(BUCKET, o["image_path"]), today_et())
+            except Exception as e:                     # noqa: BLE001
+                print(f"story card for {o['name']} failed: {e}")
+        out.append({**s, "image": name} if name else {**s, "image_path": o["image_path"]})
     return out
 
 
@@ -698,7 +719,7 @@ def cmd_results(day: dt.date, store: str, weekly: bool | None = None) -> int:
             last = season_slide(images, today_et())
             posts.append({"name": "ig_weekly", "platform": "instagram", "body": social.weekly_caption(cw["instagram"]),
                           "image": img, "slides": [img] + ([last] if last else []), "post_at": t})
-    posts += recap_posts(allp, day)
+    posts += recap_posts(allp, day, images)
     if not posts:
         print(f"no results posts for {day} (no winners to recap, not a Monday)")
     else:

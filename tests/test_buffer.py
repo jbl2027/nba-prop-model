@@ -139,3 +139,11 @@ def test_live_channels_connected():
     by = {c["id"]: c for c in d}
     for p, cid in buffer.CHANNELS.items():
         assert cid in by and not by[cid]["isLocked"] and not by[cid]["isDisconnected"], p
+
+
+def test_story_frame_is_9x16_with_whole_card():
+    from nbaprops.content import cards
+    html = cards.story_frame(b"\x89PNG fake")
+    assert (cards.STORY_W, cards.STORY_H) == (1080, 1920)
+    assert "width:1080px;height:1920px" in html and "data:image/png;base64," in html
+    assert "width:1000px;height:1250px" in html          # 4:5 card kept whole (not cropped / zoomed)
