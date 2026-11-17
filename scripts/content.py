@@ -30,7 +30,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 from nbaprops import db
-from nbaprops.content import buffer, captions, cards, parlay as altp, xposts
+from nbaprops.content import buffer, captions, cards, parlay as altp, social, xposts
 from nbaprops.content.picks import (MARKET_LABEL, build_candidates, default_selection, grade, key_absences, pick_key,
                                     units)
 
@@ -232,6 +232,7 @@ def record(rec: list[dict]) -> dict:
 def store_posts(day: dt.date, slot: str, posts: list[dict], images: dict[str, Path], store: str) -> None:
     posts = [{**p, "title": captions.finalize(p.get("title"), p["platform"], p["name"]),
               "body": captions.finalize(p["body"], p["platform"], p["name"])} for p in posts]
+    posts += [social.threads_post(p) for p in posts if p["platform"] == "x"]     # Threads mirrors X (2026-11-16)
     d = out_dir(day)
     (d / f"posts_{slot}.json").write_text(json.dumps(posts, indent=1, ensure_ascii=False), encoding="utf-8")
     md = [f"# {slot} {day}\n"]
@@ -254,9 +255,17 @@ def store_posts(day: dt.date, slot: str, posts: list[dict], images: dict[str, Pa
             if p["image"] in images:
                 db.storage_put(BUCKET, path, images[p["image"]].read_bytes(), "image/png")
                 images.pop(p["image"])            # upload each image once
-        rows.append({"post_date": str(day), "slot": slot, "name": p["name"], "platform": p["platform"],
-                     "title": p.get("title"), "body": p["body"], "image_path": path, "sort": i,
-                     "post_at": p.get("post_at")})
+        row = {"post_date": str(day), "slot": slot, "name": p["name"], "platform": p["platform"],
+               "title": p.get("title"), "body": p["body"], "image_path": path, "sort": i, "post_at": p.get("post_at")}
+        if p.get("slides"):                      # Instagram carousel: every slide's private path (social.py)
+            sl = []
+            for n in p["slides"]:
+                if n in images:
+                    db.storage_put(BUCKET, f"{day}/{slot}-{n}", images[n].read_bytes(), "image/png")
+                    images.pop(n)
+                sl.append(f"{day}/{slot}-{n}")
+            row["card"] = {"slides": sl}
+        rows.append(row)
     try:                                         # keep the Content page's "posted" checkboxes across a rebuild (sql/026)
         old = db.select("content_posts", "name,platform,posted_at", {"post_date": f"eq.{day}", "slot": f"eq.{slot}"})
         done = {(r["name"], r["platform"]): r["posted_at"] for r in old.to_dict("records") if r.get("posted_at")}
@@ -267,6 +276,19 @@ def store_posts(day: dt.date, slot: str, posts: list[dict], images: dict[str, Pa
         pass
     carry_buffer(day, slot, rows)
     db.delete("content_posts", {"post_date": f"eq.{day}", "slot": f"eq.{slot}"})
+    extra = [r for r in rows if r["platform"] in ("threads", "instagram")]
+    rows = [r for r in rows if r["platform"] not in ("threads", "instagram")]
+    stored = []
+    for plat in ("threads", "instagram"):      # Threads / Instagram never block the Reddit and X posts
+        part = [r for r in extra if r["platform"] == plat]
+        if not part:
+            continue
+        try:
+            db.upsert("content_posts", pd.DataFrame(part), "post_date,slot,name,platform")
+            stored += part
+        except Exception as e:                   # noqa: BLE001 - e.g. sql/041 (platform 'threads') not run yet
+            buffer._flag_failure(f"{plat} posts for {day} {slot} not stored: {e}"[:400])
+    extra = stored
     try:
         db.upsert("content_posts", pd.DataFrame(rows), "post_date,slot,name,platform")
     except RuntimeError as e:                    # sql/023 (post_at column) not applied yet
@@ -274,7 +296,7 @@ def store_posts(day: dt.date, slot: str, posts: list[dict], images: dict[str, Pa
             raise
         print("content_posts.post_at missing (run sql/023); stored without posting times")
         db.upsert("content_posts", pd.DataFrame(rows).drop(columns="post_at"), "post_date,slot,name,platform")
-    print(f"stored {len(rows)} posts for {day} {slot}")
+    print(f"stored {len(rows)} posts (+{len(extra)} Threads/Instagram) for {day} {slot}")
 
 
 def carry_buffer(day: dt.date, slot: str, rows: list[dict]) -> None:
@@ -368,6 +390,10 @@ def cmd_picks(day: dt.date, picks_file: str | None, store: str, force: bool) -> 
     rec = (f"{potd_rec['wins']}-{potd_rec['losses']}" + (f"-{potd_rec['pushes']}" if potd_rec["pushes"] else "")
            if potd_rec["wins"] + potd_rec["losses"] else None)        # no units (user, 2026-10-28)
     posts += x_pick_posts(day, potd, props, prop_imgs, copy, when, cands["game_id"].nunique(), rec)
+    try:
+        posts += ig_pick_posts(day, props, prop_imgs, ap, images, when)
+    except Exception as e:                       # noqa: BLE001 - never blocks the picks
+        print(f"instagram carousel failed: {e}")
     posts.sort(key=lambda p: clock_key(p.get("post_at")))
     if store == "supabase":
         recorded = dt.datetime.now(dt.timezone.utc).isoformat()
@@ -428,6 +454,37 @@ def parlay_posts(day: dt.date, ap: dict, copy: dict, images: dict, post_at: str)
              **({"written_by": "agent"} if agent else {})},
             {"name": "parlay", "platform": "x", "body": xposts.parlay_post(cp["x"], day), "image": img,
              "post_at": post_at}]
+
+
+def season_row() -> dict | None:
+    s = db.select("v_public_summary", "*", {"period": "eq.season"})
+    return s.iloc[0].to_dict() if len(s) else None
+
+
+def season_slide(images: dict, day: dt.date) -> str | None:
+    """Last carousel slide: the season record card (cards.season_card_spec)."""
+    spec = cards.season_card_spec(season_row())
+    if spec is None:
+        return None
+    spec["note"] = "Every pick graded in public · link in bio"
+    img = "ig-season.png"
+    images[img] = cards.render(cards.studio_card(spec, label(day)), out_dir(day) / img)
+    return img
+
+
+def ig_pick_posts(day: dt.date, props: list[dict], prop_imgs: list[str], ap: dict | None, images: dict,
+                  when: dict[str, str]) -> list[dict]:
+    """Instagram: ONE carousel per slate (social.py): cover list, each pick card, the parlay card, the season card."""
+    if not props:
+        return []
+    img = "ig-cover.png"
+    images[img] = cards.render(cards.studio_card(social.cover_spec(props), label(day)), out_dir(day) / img)
+    names = [img] + list(prop_imgs) + (["parlay.png"] if ap else [])
+    last = season_slide(images, day)
+    names = names[:9] + ([last] if last else [])
+    return [{"name": "ig_picks", "platform": "instagram", "image": img, "slides": names,
+             "body": social.picks_caption(props, ap, label(day), season_row()),
+             "post_at": when.get("x_prop_1") or when.get("parlay")}]
 
 
 def card_name(c: dict) -> str:
@@ -580,8 +637,9 @@ def cmd_sheet(today: dt.date, store: str) -> None:
     images = {img: cards.render(cards.sheet_card(rows, label(today), streak_only), out_dir(today) / img)}
     cp = xposts.sheet_post(rows, today, streak_only)
     t = at_least(dt.time(8, 30))
-    store_posts(today, "sheet", [{"name": "sheet", "platform": "x", "body": cp["x"], "image": img, "post_at": t}],
-                images, store)
+    store_posts(today, "sheet", [{"name": "sheet", "platform": "x", "body": cp["x"], "image": img, "post_at": t},
+                                 {"name": "ig_story", "platform": "instagram", "body": social.story_text("sheet"),
+                                  "image": img, "post_at": t}], images, store)
 
 
 MAX_CASHED = 2                           # "cashed" recaps a day incl. the parlay, biggest wins first (user 2026-11-15; was 4 + parlay)
@@ -608,6 +666,8 @@ def recap_posts(allp: pd.DataFrame, day: dt.date) -> list[dict]:
         path = f"{day}/picks-parlay.png"
         out.append({"name": "cashed_parlay", "platform": "x", "body": xposts.parlay_recap(legs.to_dict("records"), today_et()),
                     "image_path": path if path in stored else None, "post_at": at_least(dt.time(9, 0), 20 * len(out) + start)})
+    out += [{"name": f"ig_story_{o['name']}", "platform": "instagram", "body": social.story_text("cashed"),
+             "image_path": o["image_path"], "post_at": o["post_at"]} for o in list(out) if o.get("image_path")]
     return out
 
 
@@ -635,6 +695,9 @@ def cmd_results(day: dt.date, store: str, weekly: bool | None = None) -> int:
             posts += [{"name": "weekly", "platform": "reddit", "title": cw["reddit_title"], "body": cw["reddit"],
                        "image": img, "post_at": t},
                       {"name": "weekly", "platform": "x", "body": cw["x"], "image": img, "post_at": t}]
+            last = season_slide(images, today_et())
+            posts.append({"name": "ig_weekly", "platform": "instagram", "body": social.weekly_caption(cw["instagram"]),
+                          "image": img, "slides": [img] + ([last] if last else []), "post_at": t})
     posts += recap_posts(allp, day)
     if not posts:
         print(f"no results posts for {day} (no winners to recap, not a Monday)")
@@ -696,6 +759,18 @@ def cmd_cleanup() -> int:
                 db.storage_delete(buffer.PUBLIC_BUCKET, buffer.public_path(u))
     except Exception as e:                       # noqa: BLE001 - before sql/039
         print(f"public image cleanup skipped: {e}")
+    try:                                         # Instagram carousel slides + public copies (card.slides / card.urls)
+        cs = db.select("content_posts", "card", {"post_date": f"lt.{cutoff}", "platform": "eq.instagram",
+                                                 "card": "not.is.null"})
+        for c in cs["card"] if len(cs) else []:
+            c = c if isinstance(c, dict) else {}
+            for sp in c.get("slides") or []:
+                db.storage_delete(BUCKET, sp)
+            for u in c.get("urls") or []:
+                if buffer.public_path(u):
+                    db.storage_delete(buffer.PUBLIC_BUCKET, buffer.public_path(u))
+    except Exception as e:                       # noqa: BLE001
+        print(f"carousel cleanup skipped: {e}")
     n = db.delete("content_posts", {"post_date": f"lt.{cutoff}"})
     print(f"deleted {n} posts and {0 if old.empty else old['image_path'].nunique()} images before {cutoff}")
     return 0

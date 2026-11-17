@@ -92,3 +92,50 @@ def test_auto_from_schedules_directly():
     i = buffer.check_input(buffer.post_input(row, None, None, now))
     assert i["saveToDraft"] is False and i["mode"] == "customScheduled" and i["dueAt"] == "2026-11-17T16:45:00.000Z"
     assert buffer.auto(dt.date(2026, 11, 17)) and not buffer.auto(dt.date(2026, 11, 16))
+
+
+def test_threads_mirror_and_inputs():
+    """Threads (2026-11-16): X text minus the hashtag line (first tag kept), card post instead of a quote tweet."""
+    from nbaprops.content import social
+    x = {"post_date": "2026-11-17", "slot": "results", "name": "cashed_1", "platform": "x", "post_at": "9:00 AM",
+         "body": "✅ CASHED\n\nTatum Over 7.5 Rebounds\n\n#NBAProps #PlayerProps #GamblingX", "image_path": "a/b.png"}
+    t = social.threads_post(x)
+    assert t["platform"] == "threads" and t["body"].endswith("Rebounds\n\n#NBAProps") and t["image_path"] == "a/b.png"
+    i = buffer.check_input(buffer.post_input(t, "https://x/y.png", "123", NOW))
+    assert i["channelId"] == buffer.CHANNELS["threads"] and "metadata" not in i
+    assert i["assets"] == [{"image": {"url": "https://x/y.png"}}]
+
+
+def test_instagram_carousel_and_story_inputs():
+    from nbaprops.content import social
+    row = {"post_date": "2026-11-17", "slot": "picks", "name": "ig_picks", "platform": "instagram", "body": "b",
+           "post_at": "11:00 AM"}
+    i = buffer.check_input(buffer.post_input(row, "https://x/0.png", None, NOW, images=[f"https://x/{k}.png" for k in range(12)]))
+    assert i["channelId"] == buffer.CHANNELS["instagram"] and len(i["assets"]) == 10
+    assert i["metadata"] == {"instagram": {"type": "post", "shouldShareToFeed": True}}
+    s = buffer.post_input({**row, "slot": "sheet", "name": "ig_story"}, "https://x/0.png", None, NOW)
+    assert s["metadata"] == {"instagram": {"type": "story", "shouldShareToFeed": False}}
+    assert len(social.picks_caption([], None, "Nov 17", None).split("#")) - 1 == 5        # 5 hashtags max
+
+
+def test_social_captions_clean():
+    from nbaprops.content import social, slop
+    c = {"player_name": "Jayson Tatum", "team": "BOS", "side": "over", "market": "reb", "stat_label": "REB",
+         "line": 7.5, "best_line": 7.5, "best_price": -110, "best_book": "fanduel"}
+    cap = social.picks_caption([c], {"legs": [1, 2, 3], "odds": 125, "book": "draftkings"}, "Nov 17",
+                               {"picks": 10, "wins": 6, "losses": 4, "units": 1.5})
+    assert "1. Jayson Tatum Over 7.5 REB" in cap and "+125" in cap and "link in bio" in cap and "—" not in cap
+    assert not any(w in cap.lower() for w in ("lock", "guarantee", "21+"))
+    assert social.cover_spec([c])["rows"][0]["value"] == "O 7.5 REB"
+
+
+def test_live_channels_connected():
+    """Live: the three channel ids are connected and unlocked (skipped without BUFFER_API_KEY)."""
+    import pytest
+    if not buffer.enabled():
+        pytest.skip("no BUFFER_API_KEY")
+    d = buffer.gql("query($o:OrganizationId!){ channels(input:{organizationId:$o}){ id service isLocked isDisconnected } }",
+                   {"o": buffer.ORG_ID})["channels"]
+    by = {c["id"]: c for c in d}
+    for p, cid in buffer.CHANNELS.items():
+        assert cid in by and not by[cid]["isLocked"] and not by[cid]["isDisconnected"], p

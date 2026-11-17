@@ -259,6 +259,13 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   Every request is checked against a snapshot of Buffer's input schema first (`buffer.check_input`; a live test compares
   the snapshot with Buffer's schema); any post that misses Buffer fails content.yml's last step (GitHub email) and is
   retried by the next picks / buffer run (2026-11-16: channelId was missing and all 4 morning posts failed silently).
+- **Threads + Instagram via Buffer (2026-11-16, user: automate straight away, no drafts; `nbaprops/content/social.py`, `sql/041`)**:
+  content_posts rows with platform `threads` = a copy of every X post (one topic tag instead of the hashtag line; cashed =
+  card post, no quote), and `instagram` (lighter, research-based: carousels > single images): `ig_picks` ONE carousel per
+  slate (cover list + pick cards + parlay + season card, slides in `card.slides`/`card.urls`, caption "link in bio",
+  5 hashtags), Mondays `ig_weekly` (weekly + season card), Stories `ig_story` (cheat sheet) and `ig_story_cashed_N`.
+  `buffer.CHANNELS` maps platform -> channel; same AUTO_FROM. Buffer IG type is `post` (several images = carousel;
+  `carousel` is refused). The Content page still shows Reddit + X only. A Facebook group channel is connected but locked.
 - Local: `python -m scripts.content shortlist|picks|results|buffer [--date D] [--picks-file F] [--weekly]` -> `data/content/<date>/`.
 
 ## Frontend (separate repo; hosted on Cloudflare Workers since 2026-11-09, Lovable being retired)

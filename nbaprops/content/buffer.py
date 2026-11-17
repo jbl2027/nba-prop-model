@@ -10,7 +10,9 @@ GraphQL API, https://api.buffer.com, personal key BUFFER_API_KEY (never print it
 channel at a time (drafts don't count), 1,000 requests per channel per 30 days, so one sync + one create per post.
 Dedupe: content_posts.buffer_id; a post is created once and only edited (while still draft/scheduled) after that.
 "Cashed" recaps quote the original tweet (metadata.twitter.retweet) once Buffer has sent it (buffer_link).
-Reddit is untouched (posted by hand from the Content page).
+Threads + Instagram (2026-11-16, user: automate straight away): content_posts rows with platform 'threads' (a copy of
+every X post, nbaprops/content/social.py) and 'instagram' (one daily carousel, a Monday carousel, Stories), same flow,
+same AUTO_FROM, one Buffer channel each. Reddit is untouched (posted by hand from the Content page).
 """
 from __future__ import annotations
 
@@ -28,6 +30,10 @@ AUTO_FROM: dt.date | None = dt.date(2026, 11, 17)
 API = "https://api.buffer.com"
 ORG_ID = "6af9496bd5b4ae0adbd47e93"          # "My organization" (ids are not secrets)
 CHANNEL_ID = "6afa59ceece6dfde5fdc7295"      # X @PropPredictorAI
+CHANNELS = {"x": CHANNEL_ID,
+            "threads": "6afb31a3ece6dfde5fe6d360",       # Threads prop.predictor
+            "instagram": "6afb31cdece6dfde5fe6d4d3"}     # Instagram prop.predictor (business)
+PLATFORMS = tuple(CHANNELS)
 TAGS = {"picks": "6afa5bcbff465c57dac57e77", "results": "6afa5bcc8e87c256a3a48587",
         "studio": "6afa5bcc60a910801c5e879b"}
 PUBLIC_BUCKET = "content-x"                  # public: Buffer fetches the image at publish time (no upload API)
@@ -118,18 +124,42 @@ def due_utc(day: dt.date, post_at: str | None, now: dt.datetime | None = None) -
     return max(t or floor, floor)
 
 
-def public_image(row: dict) -> str | None:
-    """Public URL for the post's card: copy it from the private bucket once (random name, so it can't be guessed)."""
-    if row.get("image_url"):
-        return row["image_url"]
-    if not row.get("image_path"):
+def public_copy(post_date, private_path: str | None, known: dict | None = None) -> str | None:
+    """Public URL for a card: copied from the private bucket once (random name, so it can't be guessed); `known` maps
+    private path -> public URL already made (X and Threads share one copy)."""
+    if not private_path:
         return None
-    data = db.storage_get(PRIVATE_BUCKET, row["image_path"])
+    if known is not None and known.get(private_path):
+        return known[private_path]
+    data = db.storage_get(PRIVATE_BUCKET, private_path)
     if not data:
         return None
-    path = f"{row['post_date']}/{secrets.token_urlsafe(12)}.png"
+    path = f"{post_date}/{secrets.token_urlsafe(12)}.png"
     db.storage_put(PUBLIC_BUCKET, path, data, "image/png")
-    return f"{os.environ['SUPABASE_URL'].strip().rstrip('/')}/storage/v1/object/public/{PUBLIC_BUCKET}/{path}"
+    url = f"{os.environ['SUPABASE_URL'].strip().rstrip('/')}/storage/v1/object/public/{PUBLIC_BUCKET}/{path}"
+    if known is not None:
+        known[private_path] = url
+    return url
+
+
+def public_image(row: dict, known: dict | None = None) -> str | None:
+    if row.get("image_url"):
+        return row["image_url"]
+    return public_copy(row["post_date"], row.get("image_path"), known)
+
+
+def slides(row: dict) -> list[str]:
+    card = row.get("card")
+    return list(card.get("slides") or []) if isinstance(card, dict) else []
+
+
+def public_slides(row: dict, known: dict | None = None) -> list[str]:
+    """Carousel slides (social.py: card.slides); public copies are kept in card.urls."""
+    card = row["card"] if isinstance(row.get("card"), dict) else {}
+    urls = card.get("urls") or []
+    if urls and len(urls) == len(card.get("slides") or []):
+        return urls
+    return [u for u in (public_copy(row["post_date"], p, known) for p in card.get("slides") or []) if u]
 
 
 def public_path(url: str | None) -> str | None:
@@ -146,21 +176,28 @@ def auto(day: dt.date) -> bool:
     return AUTO_FROM is not None and day >= AUTO_FROM
 
 
-def post_input(row: dict, image: str | None, quote: str | None, now: dt.datetime | None = None) -> dict:
+def post_input(row: dict, image: str | None, quote: str | None, now: dt.datetime | None = None,
+               images: list[str] | None = None) -> dict:
+    """Buffer CreatePostInput for one content_posts row; `images` = carousel slides (Instagram)."""
     day = dt.date.fromisoformat(str(row["post_date"])[:10])
-    i = {"text": row["body"], "channelId": CHANNEL_ID, "schedulingType": "automatic", "mode": "customScheduled",
+    platform = row.get("platform") or "x"
+    i = {"text": row["body"], "channelId": CHANNELS[platform], "schedulingType": "automatic", "mode": "customScheduled",
          "dueAt": due_utc(day, row.get("post_at"), now).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
          "saveToDraft": not auto(day), "tagIds": [TAGS[category(row["slot"])]]}
-    if quote:                                    # quote tweet: the original already shows the card
+    imgs = images or ([image] if image else [])
+    if quote and platform == "x":                # quote tweet: the original already shows the card
         i["metadata"] = {"twitter": {"retweet": {"id": quote, "comment": row["body"]}}}
-    elif image:
-        i["assets"] = [{"image": {"url": image}}]
+    elif imgs:
+        i["assets"] = [{"image": {"url": u}} for u in imgs[:10]]
+    if platform == "instagram":
+        from .social import ig_meta
+        i["metadata"] = {"instagram": ig_meta(row["name"], len(imgs[:10]))}
     return i
 
 
 def _save(row: dict, fields: dict) -> None:
     db.update("content_posts", {"post_date": f"eq.{row['post_date']}", "slot": f"eq.{row['slot']}",
-                                "name": f"eq.{row['name']}", "platform": "eq.x"}, fields)
+                                "name": f"eq.{row['name']}", "platform": f"eq.{row.get('platform') or 'x'}"}, fields)
 
 
 def _post_fields(p: dict) -> dict:
@@ -172,11 +209,13 @@ def _post_fields(p: dict) -> dict:
 def sync(days: int = 3) -> int:
     """One request: status, tweet link and error of every Buffer post created in the last few days."""
     start = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
-    nodes = [e["node"] for e in gql(LIST, {"o": ORG_ID, "c": [CHANNEL_ID], "s": start})["posts"]["edges"]]
-    by_id = {n["id"]: n for n in nodes}
+    by_id = {}
+    for ch in CHANNELS.values():                 # one request per channel (100 posts each)
+        by_id.update({e["node"]["id"]: e["node"]
+                      for e in gql(LIST, {"o": ORG_ID, "c": [ch], "s": start})["posts"]["edges"]})
     since = (dt.datetime.now(ET).date() - dt.timedelta(days=days)).isoformat()
-    rows = db.select("content_posts", "post_date,slot,name,buffer_id,buffer_status,buffer_link",
-                     {"platform": "eq.x", "post_date": f"gte.{since}", "buffer_id": "not.is.null"})
+    rows = db.select("content_posts", "post_date,slot,name,platform,buffer_id,buffer_status,buffer_link",
+                     {"platform": f"in.({','.join(PLATFORMS)})", "post_date": f"gte.{since}", "buffer_id": "not.is.null"})
     n = 0
     for r in rows.to_dict("records") if len(rows) else []:
         p = by_id.get(r["buffer_id"])
@@ -187,8 +226,8 @@ def sync(days: int = 3) -> int:
         if (p.get("status"), p.get("externalLink")) != (r.get("buffer_status"), r.get("buffer_link")):
             _save(r, _post_fields(p))
             n += 1
-            if p.get("status") == "error":       # X refused it at publish time: tell the user (once, on the change)
-                _flag_failure(f"{r['slot']}/{r['name']} ({r['post_date']}) failed to publish: "
+            if p.get("status") == "error":       # refused at publish time: tell the user (once, on the change)
+                _flag_failure(f"{r.get('platform') or 'x'} {r['slot']}/{r['name']} ({r['post_date']}) failed to publish: "
                               f"{(p.get('error') or {}).get('message', '')}"[:400])
     return n
 
@@ -203,12 +242,41 @@ def quote_for(row: dict, originals: list[dict]) -> str | None:
     return None
 
 
+def mirror_threads(day: dt.date) -> int:
+    """X posts with no Threads copy yet (X Studio rows come from the agent's SQL submit, not store_posts) get one; an
+    unsent copy follows its X post's text and card. Needs sql/041 (platform 'threads')."""
+    import pandas as pd
+    from .social import threads_post
+    rows = db.select("content_posts", "*", {"platform": "in.(x,threads)", "post_date": f"eq.{day}"})
+    if rows.empty:
+        return 0
+    rows = [{k: (None if isinstance(v, float) and v != v else v) for k, v in r.items()} for r in rows.to_dict("records")]
+    th = {(r["slot"], r["name"]): r for r in rows if r["platform"] == "threads"}
+    new = []
+    for x in (r for r in rows if r["platform"] == "x"):
+        t, want = th.get((x["slot"], x["name"])), threads_post(x)
+        if t is None:
+            new.append({k: v for k, v in want.items() if k != "card"})
+        elif not t.get("buffer_id") and (t["body"], t.get("image_path")) != (want["body"], x.get("image_path")):
+            _save(t, {"body": want["body"], "image_path": x.get("image_path"), "image_url": None})
+    if new:
+        db.upsert("content_posts", pd.DataFrame(new), "post_date,slot,name,platform")
+    return len(new)
+
+
 def push(day: dt.date) -> dict:
-    """Create (once) or update (while open) a Buffer post for every X post stored for `day`."""
-    rows = db.select("content_posts", "*", {"platform": "eq.x", "post_date": f"eq.{day}"}, order="sort")
+    """Create (once) or update (while open) a Buffer post for every X / Threads / Instagram post stored for `day`."""
+    try:
+        mirror_threads(day)
+    except Exception as e:                       # noqa: BLE001 - e.g. sql/041 not run yet: X still goes out
+        _flag_failure(f"Threads copies for {day} not made: {e}"[:400])
+    rows = db.select("content_posts", "*", {"platform": f"in.({','.join(PLATFORMS)})", "post_date": f"eq.{day}"},
+                     order="sort")
     if rows.empty:
         return {"created": 0, "edited": 0, "failed": 0}
     rows = rows.to_dict("records")
+    known = {r["image_path"]: r["image_url"] for r in rows
+             if isinstance(r.get("image_path"), str) and isinstance(r.get("image_url"), str)}
     prev = (day - dt.timedelta(days=1)).isoformat()
     originals = db.select("content_posts", "image_path,buffer_link",
                           {"platform": "eq.x", "post_date": f"eq.{prev}", "slot": "eq.picks"})
@@ -221,9 +289,14 @@ def push(day: dt.date) -> dict:
         try:
             if r.get("buffer_id") and r.get("buffer_body") == r["body"]:
                 continue
-            img = public_image(r)
-            quote = quote_for(r, originals)
-            inp = post_input(r, img, quote)
+            img = public_image(r, known)
+            quote = quote_for(r, originals) if (r.get("platform") or "x") == "x" else None
+            urls = public_slides(r, known) if slides(r) else None
+            if r.get("platform") == "instagram" and not (img or urls):
+                continue                         # Instagram needs an image
+            if urls:
+                r["card"] = {**r["card"], "urls": urls}
+            inp = post_input(r, img, quote, images=urls)
             if r.get("buffer_id"):
                 if r.get("buffer_status") not in OPEN:
                     continue
@@ -242,7 +315,8 @@ def push(day: dt.date) -> dict:
                     _flag_failure(f"Buffer scheduled limit: {r['slot']}/{r['name']} saved as a DRAFT, approve it by hand")
             if res.get("__typename") != "PostActionSuccess":
                 raise RuntimeError(f"{res.get('__typename')}: {res.get('message', '')[:200]}")
-            _save(r, {**_post_fields(res["post"]), "buffer_body": r["body"], "image_url": img})
+            _save(r, {**_post_fields(res["post"]), "buffer_body": r["body"], "image_url": img,
+                      **({"card": r["card"]} if urls else {})})
             out[key] += 1
         except Exception as e:                   # noqa: BLE001 - one bad post never blocks the others
             out["failed"] += 1
@@ -276,7 +350,7 @@ def _flag_failure(msg: str) -> None:
 def run(day: dt.date) -> int:
     """Sync, then push; never raises (Buffer trouble must not block the content jobs). Returns the failure count."""
     if not enabled():
-        _flag_failure("BUFFER_API_KEY not set; X posts were not sent to Buffer")
+        _flag_failure("BUFFER_API_KEY not set; posts were not sent to Buffer")
         return 1
     try:
         n = sync()
@@ -286,5 +360,5 @@ def run(day: dt.date) -> int:
         _flag_failure(f"Buffer run failed for {day}: {e}"[:400])
         return 1
     if res["failed"]:
-        _flag_failure(f"{res['failed']} X post(s) for {day} did not reach Buffer (see buffer_error in content_posts)")
+        _flag_failure(f"{res['failed']} post(s) for {day} did not reach Buffer (see buffer_error in content_posts)")
     return res["failed"]
