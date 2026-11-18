@@ -228,3 +228,5 @@ smoke_results.json
 
 # Email list exports (personal data, never commit)
 users_*.csv
+research/**/*.parquet
+research/**/*.pkl

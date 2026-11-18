@@ -1,0 +1,19 @@
+{
+ "frozen": "2026-11-18, fit on 2026-10-25..2026-11-17 morning offers",
+ "sim": "champion simulation WITHOUT the 2026-06 recal map (raw draws)",
+ "center_by_market": {
+  "ast": -0.1599,
+  "fg3m": -0.0642,
+  "pa": -0.1875,
+  "pr": -0.1852,
+  "pra": -0.2112,
+  "pts": -0.136,
+  "ra": -0.197,
+  "reb": -0.1579
+ },
+ "c_fitted": 0.1943,
+ "shrink": 0.6,
+ "c_used": 0.1166,
+ "p_over": "expit(logit(consensus fair P at the offer line) + c_used * (logit(sim P) - logit(consensus) - center[market]))",
+ "bet": "EV at the offer's own price >= 4% (PrizePicks at -119); best offer per prop by EV; max 1 bet per player per game; never bet at Pinnacle (reference only)"
+}
