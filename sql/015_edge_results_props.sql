@@ -32,7 +32,8 @@ with x as not materialized (   -- inlined per use, so a game_date filter reaches
 best as (
   select x.*, 'best' as scope, x.n_books as book_count,
          row_number() over (partition by x.game_date, x.game_id, x.player_key, x.market, x.version
-                            order by (x.is_dfs and x.has_book), x.edge_ratio desc nulls last, x.dec desc nulls last,
+                            order by coalesce(x.best_play, false) desc,   -- v2: the best-play offer (sql/042)
+                                     (x.is_dfs and x.has_book), x.edge_ratio desc nulls last, x.dec desc nulls last,
                                      x.book)                                                       as rn
   from x
 ),
