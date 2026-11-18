@@ -19,7 +19,8 @@ drop view if exists v_public_prop_days;
 drop materialized view if exists v_public_daily_props;
 
 create materialized view v_public_daily_props as
-with c as (
+with cfg as (select coalesce((select public_from from edge_rule_config where id = 1), date '2100-01-01') as public_from),
+c as (
   select r.*, g.tip_utc,
          row_number() over (partition by r.game_date, r.player_key
                             order by r.edge_ratio desc nulls last, r.market)                     as per_player
@@ -32,6 +33,7 @@ with c as (
     and coalesce(r.p_play, 1) >= 0.9
     and coalesce(r.confidence, 'normal') <> 'low'
     and g.season_type in ('regular', 'playin', 'playoffs')
+    and r.game_date >= (select public_from from cfg)   -- earlier dates: the picks we posted (archive, sql/043)
 ),
 ranked as (
   select c.*, row_number() over (partition by c.game_date order by c.edge_ratio desc, c.player_name) as rank
@@ -42,7 +44,28 @@ select game_date, rank::int as rank, game_id, tip_utc, matchup, player_name, mar
        flag_line as line, flag_price as price, projection, round(edge_ratio::numeric, 2) as edge_ratio, flagged_at,
        result, actual, closing_line, line_clv, profit
 from ranked
-where rank <= 10;
+where rank <= 10
+union all
+select a.game_date, a.rank, a.game_id, a.tip_utc, a.matchup, a.player_name, a.market, a.stat, a.side, a.book, a.line, a.price,
+       a.projection, a.edge_ratio, a.flagged_at,
+       case when gr.played is null then 'pending' when not gr.played then 'void' when gr.dq_excluded then 'no result'
+            when gr.actual = a.line then 'push'
+            when (a.side = 'over' and gr.actual > a.line) or (a.side = 'under' and gr.actual < a.line) then 'win'
+            else 'loss' end                                                                       as result,
+       gr.actual, a.closing_line, a.line_clv,
+       case when gr.played is null or gr.dq_excluded or not gr.played then null when gr.actual = a.line then 0.0
+            when (a.side = 'over' and gr.actual > a.line) or (a.side = 'under' and gr.actual < a.line)
+            then round((case when a.price < 0 then 100.0 / -a.price else a.price / 100.0 end)::numeric, 3)
+            else -1.0 end                                                                         as profit
+from public_daily_props_archive a
+left join lateral (
+  select g.played, g.dq_excluded,
+         case a.market when 'pts' then g.act_pts when 'reb' then g.act_reb when 'ast' then g.act_ast
+                       when 'fg3m' then g.act_fg3m when 'pra' then g.act_pra when 'pr' then g.act_pr
+                       when 'pa' then g.act_pa when 'ra' then g.act_ra end as actual
+  from grades g where g.game_id = a.game_id and g.player_key = a.player_key order by g.run_id limit 1
+) gr on true
+where a.game_date < (select public_from from cfg);
 
 create unique index v_public_daily_props_key on v_public_daily_props (game_date, rank);   -- concurrent refresh
 

@@ -63,7 +63,12 @@ def _units(u) -> str:
 def record_line(season: dict | None) -> str | None:
     if not season or not season.get("picks"):
         return None
-    return f"Model record since Nov 8: {int(season['wins'])}-{int(season['losses'])}, {_units(season.get('units'))}"
+    rec = f"{int(season['wins'])}-{int(season['losses'])}, {_units(season.get('units'))}"
+    if season.get("kind") == "backtest":          # edge rule v2: label backtested numbers (marketing_record)
+        return f"New model backtest ({season['card_label'].split('backtest ')[-1]} lines): {rec}. Live record from {season['live_start']}"
+    if season.get("kind") == "live":
+        return f"New model record {season['label']}: {rec}"
+    return f"Model record since Nov 8: {rec}"
 
 
 def cover_spec(props: list[dict]) -> dict:

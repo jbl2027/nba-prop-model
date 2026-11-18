@@ -45,7 +45,7 @@ POTD_ON = False
 AGENT_ON = True
 AGENT_DEADLINE_ET = dt.time(11, 55)    # picks wait for the agent (runs 10:40 and 11:40 ET) until then, then use rules
 SHORTLIST_COLS = ["key", "player_key", "player_name", "team", "matchup", "tip_utc", "market", "stat_label", "side",
-                  "line", "projection", "edge_ratio", "edge_type", "model_prob", "book_prob", "proj_min", "l5_min",
+                  "line", "projection", "edge_ratio", "edge_type", "best_play", "model_prob", "book_prob", "proj_min", "l5_min",
                   "season_avg", "season_avg_label",
                   "season_games", "season_hits", "l10_avg", "l10_hits", "l10_n", "book_count", "sb_book", "sb_line",
                   "sb_price", "best_book", "best_line", "best_price", "p_play", "injury_status", "confidence",
@@ -457,8 +457,9 @@ def parlay_posts(day: dt.date, ap: dict, copy: dict, images: dict, post_at: str)
 
 
 def season_row() -> dict | None:
-    s = db.select("v_public_summary", "*", {"period": "eq.season"})
-    return s.iloc[0].to_dict() if len(s) else None
+    """The record posts may cite: live best plays since the model upgrade, else the labelled backtest (captions.marketing_record)."""
+    s = db.select("v_public_summary", "*")
+    return captions.marketing_record(s.to_dict("records")) if len(s) else None
 
 
 def season_slide(images: dict, day: dt.date) -> str | None:
@@ -551,11 +552,11 @@ def props_footer() -> str | None:
     """Whole-model record paragraph for the end of the props Reddit post (v_public_summary 'season', as the landing
     page); None if the view can't be read."""
     try:
-        s = db.select("v_public_summary", "*", {"period": "eq.season"})
+        s = db.select("v_public_summary", "*")
     except Exception as e:                  # never block the posts over the footer
         print(f"props footer skipped: {e}")
         return None
-    return captions.props_footer(s.iloc[0].to_dict()) if len(s) else None
+    return captions.props_footer(captions.marketing_record(s.to_dict("records"))) if len(s) else None
 
 
 def grade_open(store: str, through: dt.date) -> None:
@@ -607,7 +608,10 @@ def weekly_parts(allp: pd.DataFrame, day: dt.date, s: pd.DataFrame) -> dict | No
     if not wk_rows and site7 is None:
         return None
     alltime = record(picks[picks["kind"] == "potd"].to_dict("records"))
-    season = next(iter(s[s["period"] == "season"].to_dict("records")), None) if len(s) else None
+    season = captions.marketing_record(s.to_dict("records")) if len(s) else None
+    live = next(iter(s[s["period"] == "model_live"].to_dict("records")), None) if len(s) else None
+    if site7 is not None and live:             # edge rule v2: best plays; say so when the week includes backtest days
+        site7 = {**site7, "label": "Best plays · last 7 days" + (" (incl. backtest)" if str(site7["from_date"]) < str(live["from_date"]) else "")}
     return {"week_label": f"{label(start)}-{label(day)}", "days": days, "wk": record(wk_rows),
             "props": record(pr_rows), "site7": site7, "alltime": alltime, "season": season}
 
@@ -744,8 +748,7 @@ def studio_cards(day: dt.date) -> int:
             if re.search(r"\bno (image|media)\b", str(r.get("title") or ""), re.I):
                 continue
             if season is None:
-                s = db.select("v_public_summary", "*", {"period": "eq.season"})
-                season = s.iloc[0].to_dict() if len(s) else {}
+                season = season_row() or {}
             spec = cards.season_card_spec(season)
             if spec is None:
                 continue

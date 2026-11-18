@@ -30,6 +30,7 @@ d as (
          case when max(game_date) >= date '2026-11-08' then date '2026-11-08' end as model_start   -- Monte Carlo (M8) live
   from e
 ),
+cfg as (select live_from, public_from from edge_rule_config where id = 1),   -- sql/042 / 043
 p as (
   select 'last_night' as period, 1 as sort, last_date as from_date, last_date as to_date from d
   union all
@@ -37,6 +38,11 @@ p as (
   union all
   select 'season', 3, greatest(make_date(cast(extract(year from last_date) as int) - case when extract(month from last_date) < 8
                                 then 1 else 0 end, 8, 1), coalesce(model_start, date '1900-01-01')), last_date from d
+  union all   -- edge rule v2: backtest (live_from .. public_from - 1, never posted at the time) and live (public_from on)
+  select 'model_backtest', 4, cfg.live_from, cfg.public_from - 1 from cfg
+  where cfg.live_from is not null and cfg.public_from is not null and cfg.public_from > cfg.live_from
+  union all
+  select 'model_live', 5, cfg.public_from, greatest(d.last_date, cfg.public_from) from d, cfg where cfg.public_from is not null
 ),
 r as (
   select p.period,

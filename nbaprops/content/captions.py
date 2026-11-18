@@ -4,6 +4,7 @@ Reddit: no links in r/sportsbook (POTD rules) and no hype; X: short, one image; 
 """
 from __future__ import annotations
 
+import datetime as dt
 import re
 
 from . import slop
@@ -71,18 +72,51 @@ def potd(c: dict, record: dict, day_label: str, note: str | None) -> dict:
 RECORD_OPENERS = ("Season record:", "Overall record:", "Record since", "Record:")
 
 
+def md(d) -> str:
+    """'2026-11-19' -> 'Nov 19'."""
+    d = dt.date.fromisoformat(str(d)[:10])
+    return f"{d:%b} {d.day}"
+
+
+def marketing_record(rows: list[dict]) -> dict | None:
+    """The record posts and cards may cite (edge rule v2, sql/042-043, user 2026-11-18): the LIVE best-play record since
+    the upgrade (v_public_summary 'model_live') once it has a graded pick, else the BACKTEST (Nov 8-18 lines, never
+    posted at the time; always labelled), else the 'season' row (before the upgrade). Adds kind / label / card_label."""
+    by = {r.get("period"): r for r in rows or []}
+    live, bt, season = by.get("model_live"), by.get("model_backtest"), by.get("season")
+    if live and live.get("picks"):
+        return {**live, "kind": "live", "label": f"since our model upgrade on {md(live['from_date'])}",
+                "card_label": f"New model · live since {md(live['from_date'])}"}
+    if bt and bt.get("picks"):
+        rng = f"{md(bt['from_date'])}-{md(bt['to_date'])}"
+        start = md(dt.date.fromisoformat(str(bt["to_date"])[:10]) + dt.timedelta(days=1))
+        return {**bt, "kind": "backtest", "label": f"backtest on the {rng} lines", "live_start": start,
+                "card_label": f"New model · backtest {rng}"}
+    if season:
+        return {**season, "kind": "season", "label": "this season", "card_label": "Season so far"}
+    return None
+
+
 def props_footer(season: dict | None) -> str | None:
     """Closing paragraph of the daily props Reddit post (user 2026-11-12): the whole model's record, not just these
-    picks. `season` = v_public_summary's 'season' row (every morning edge once per prop, since 2026-11-08)."""
+    picks. `season` = marketing_record(v_public_summary rows): live best plays since the upgrade, else the labelled
+    backtest, else the season row."""
     if not season or not season.get("picks"):
         return None
     w, l, p = int(season["wins"]), int(season["losses"]), int(season.get("pushes") or 0)
     u, roi = float(season["units"] or 0), season.get("roi")
     sign = lambda x: "+" if x >= 0 else "-"
     # numbers in bold (user 2026-11-14, from the format they posted)
-    text = (f"These are a handful from a much bigger list. Every pick the model flags gets graded at the price we "
-            f"posted it at, losses included. This season that's **{w}-{l}" + (f"-{p}" if p else "") + "**" +
-            f", **{sign(u)}{abs(u):.1f} units**" + (f", **{sign(float(roi))}{abs(float(roi)) * 100:.1f}% ROI**" if roi is not None else ""))
+    nums = (f"**{w}-{l}" + (f"-{p}" if p else "") + "**" + f", **{sign(u)}{abs(u):.1f} units**"
+            + (f", **{sign(float(roi))}{abs(float(roi)) * 100:.1f}% ROI**" if roi is not None else ""))
+    if season.get("kind") == "backtest":
+        return (f"These are a handful from a much bigger list. We upgraded the model on {season['live_start']}. Run on "
+                f"the lines we had {md(season['from_date'])}-{md(season['to_date'])}, the new model's best plays went "
+                f"{nums} (a backtest, not picks we posted then). From here every best play gets graded at the price we "
+                f"post it at, losses included.")
+    when = "Since our model upgrade that's" if season.get("kind") == "live" else "This season that's"
+    text = (f"These are a handful from a much bigger list. Every best play the model flags gets graded at the price we "
+            f"posted it at, losses included. {when} {nums}")
     beat = season.get("clv_beat")
     return text + (f", and we've beaten the closing line **{round(float(beat) * 100)}%** of the time." if beat is not None else ".")
 

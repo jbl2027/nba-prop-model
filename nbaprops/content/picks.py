@@ -27,6 +27,7 @@ MIN_RECENT_GAMES = 5
 FORM_GAP_REL = 0.15                          # last-10 average on the other side of the line by > 15%
 MAX_EDGE_RATIO = 4.0                         # bigger "edges" than this are usually news the model hasn't seen
 MAX_PROB_EDGE_RATIO = 3.0   # same screen for M8 probability edges (2026-11-07: 3x ~ the top 1.5% of flags, as 4x was)
+MAX_V2_EDGE_RATIO = 5.0     # edge rule v2 (sql/042): strength = EV / 3%, so 5x = 15% EV (the shrink already discounts the sim)
 MIN_SEASON_GAMES = 2
 
 
@@ -81,7 +82,9 @@ def red_flags(c: dict) -> list[str]:
         f.append("low confidence (few games / new team / return)")
     if (c.get("book_count") or 0) < MIN_BOOKS:
         f.append(f"thin market ({c.get('book_count') or 0} books)")
-    if (c.get("edge_ratio") or 0) > (MAX_PROB_EDGE_RATIO if c.get("edge_type") == "probability" else MAX_EDGE_RATIO):
+    cap = (MAX_V2_EDGE_RATIO if c.get("edge_rule") == "v2" else
+           MAX_PROB_EDGE_RATIO if c.get("edge_type") == "probability" else MAX_EDGE_RATIO)
+    if (c.get("edge_ratio") or 0) > cap:
         f.append(f"edge {c['edge_ratio']:.1f}x: books likely know something (role/injury)")
     pm, l5 = c.get("proj_min"), c.get("l5_min")
     if pm is not None and l5 is not None:
@@ -137,6 +140,8 @@ def build_candidates(day: dt.date, edges: pd.DataFrame, proj: pd.DataFrame, logs
         c["injury_status"] = None if pd.isna(c["injury_status"]) else c["injury_status"]
         c["side"] = side
         c["edge_type"] = e.get("edge_type")
+        c["edge_rule"] = e.get("edge_rule") or "v1"
+        c["best_play"] = bool(e.get("best_play")) if e.get("best_play") is not None and not pd.isna(e.get("best_play")) else False
         pm_, nv_ = (e.get("model_p_over"), e.get("no_vig_over")) if side == "over" else (e.get("model_p_under"), e.get("no_vig_under"))
         c["model_prob"] = None if pm_ is None or pd.isna(pm_) else round(float(pm_), 3)     # M8: ours (blended) for the side
         c["book_prob"] = None if nv_ is None or pd.isna(nv_) else round(float(nv_), 3)      # the book's no-vig for the side
@@ -154,7 +159,7 @@ def build_candidates(day: dt.date, edges: pd.DataFrame, proj: pd.DataFrame, logs
     if out.empty:
         return out
     hit = out["l10_hits"] / out["l10_n"].where(out["l10_n"] > 0)
-    out["score"] = out["edge_ratio"].clip(upper=3.0) + hit.fillna(0.5)
+    out["score"] = out["edge_ratio"].clip(upper=3.0) + hit.fillna(0.5) + 10.0 * out["best_play"].astype(float)   # best plays first
     return out.sort_values(["clean", "score"], ascending=False).reset_index(drop=True)
 
 

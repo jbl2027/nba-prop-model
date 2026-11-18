@@ -320,7 +320,7 @@ def results_card(day_label: str, potd: dict | None, potd_record: dict, props: di
         clv = (f'{stat("Lines moved our way", f"{season["clv_beat"] * 100:.0f}%", "#ADE74E", 46)}'
                if season.get("clv_beat") is not None else "")
         site_html += f"""
-<div class="label" style="margin-top:30px">Season so far · {season["picks"]:,} picks graded</div>
+<div class="label" style="margin-top:30px">{season.get("card_label", "Season so far")} · {season["picks"]:,} picks graded</div>
 <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-top:12px">
  {stat("Record", f'{season["wins"]}-{season["losses"]}', size=46)}{stat("Hit rate", f'{season["hit_rate"] * 100:.1f}%', "#ADE74E" if season["hit_rate"] >= BREAK_EVEN else "#FC4F4E", 46)}{stat("Units", u(season["units"]), "#ADE74E" if season["units"] >= 0 else "#FC4F4E", 46)}
 </div>
@@ -377,7 +377,7 @@ def weekly_card(week_label: str, days: list[dict], wk: dict, props: dict, site7:
         sc = "#ADE74E" if site7["units"] >= 0 else "#FC4F4E"
         rec7 = f'{site7["wins"]}-{site7["losses"]}'
         hit7 = f'{site7["hit_rate"] * 100:.1f}%'
-        site_html = (f'<div class="label" style="margin-top:28px">Every morning edge · last 7 days · {site7["picks"]:,} picks</div>'
+        site_html = (f'<div class="label" style="margin-top:28px">{site7.get("label", "Every morning edge · last 7 days")} · {site7["picks"]:,} picks</div>'
                      f'<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-top:12px">'
                      f'{stat("Record", rec7)}{stat("Hit rate", hit7, "#ADE74E" if site7["hit_rate"] >= BREAK_EVEN else "#FC4F4E")}{stat("Units", u(site7["units"]), sc)}</div>')
     # without the POTD (2026-11-02, user): no highlighted-picks block; closing line value and the season instead
@@ -394,7 +394,7 @@ def weekly_card(week_label: str, days: list[dict], wk: dict, props: dict, site7:
         hc2 = "#ADE74E" if season["hit_rate"] >= BREAK_EVEN else "#FC4F4E"
         rec_s = str(season["wins"]) + "-" + str(season["losses"])
         hit_s = "{:.1f}%".format(season["hit_rate"] * 100)
-        site_html += (f'<div class="label" style="margin-top:28px">Season · every morning edge · {season["picks"]:,} picks</div>'
+        site_html += (f'<div class="label" style="margin-top:28px">{season.get("card_label", "Season · every morning edge")} · {season["picks"]:,} picks</div>'
                       f'<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-top:12px">'
                       f'{stat("Record", rec_s)}{stat("Hit rate", hit_s, hc2)}{stat("Units", u(season["units"]), sc2)}</div>')
     wc = "#ADE74E" if wk["units"] >= 0 else "#FC4F4E"
@@ -417,12 +417,19 @@ def season_card_spec(season: dict | None) -> dict | None:
     if not season or not season.get("picks"):
         return None
     u, roi, beat = float(season.get("units") or 0), season.get("roi"), season.get("clv_beat")
-    stats = [{"value": f"{int(season['wins'])}-{int(season['losses'])}", "label": "Record"},
+    stats = [{"value": f"{int(season['wins'])}-{int(season['losses'])}", "label": "Record"},  # marketing_record row
              {"value": f"{'+' if u >= 0 else '-'}{abs(u):.1f}u", "label": "Units"}]
     if roi is not None:
         stats.append({"value": f"{'+' if roi >= 0 else '-'}{abs(float(roi)) * 100:.1f}%", "label": "ROI"})
     if beat is not None:
         stats.append({"value": f"{round(float(beat) * 100)}%", "label": "Lines moved our way"})
+    kind = season.get("kind")
+    if kind == "backtest":      # edge rule v2 (2026-11-18): backtested numbers are always labelled as such
+        return {"type": "stats", "title": "Upgraded model · backtest", "stats": stats,
+                "note": f"{int(season['picks']):,} best plays on {season['card_label'].split('backtest ')[-1]} lines · live from {season['live_start']}"}
+    if kind == "live":
+        return {"type": "stats", "title": "Every best play, graded at the price we posted", "stats": stats,
+                "note": f"{int(season['picks']):,} best plays {season['label']} · losses included"}
     return {"type": "stats", "title": "Every pick, graded at the price we posted",
             "stats": stats, "note": f"{int(season['picks']):,} props since Nov 8 · losses included"}
 

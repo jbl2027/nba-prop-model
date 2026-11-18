@@ -23,6 +23,7 @@ create table if not exists edge_rule_config (
   best_shrink   double precision not null,
   best_ev_min   double precision not null,
   live_from     date,                        -- null = v2 off
+  public_from   date,                        -- first slate published live with v2 (sql/043; earlier v2 dates = backtest)
   fit_through   date,
   updated_at    timestamptz not null default now()
 );

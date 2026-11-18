@@ -17,6 +17,10 @@ picks" lists with hashtags get nothing.
 python3 -m nbaprops.content.agent_rpc stats stats.json     # records as of today (games before today)
 python3 -m nbaprops.content.agent_rpc board board.json     # today's projections (players, minutes, per-stat projections)
 ```
+**Upgraded model (2026-11-19):** records count BEST PLAYS only. `new_model_live` = the live record since
+`new_model_live_since`; `new_model_backtest` = the new rule run on the Nov 8-18 lines (never posted then). Lead with the
+live record; if you cite the backtest, say "backtest" in the same sentence, and never present it as live results.
+
 `stats.json`: `season`, `last_night_record`, `last_7_days`, `monte_carlo_since_nov_8`, `season_by_side`,
 `monte_carlo_by_side`, `monte_carlo_by_market`, `props_graded_season`, `winning_days_season`, `last_night_best_wins`,
 `last_night_worst_beats`, `public_top10` and `definitions` (read it: it says exactly what each number means). Each
