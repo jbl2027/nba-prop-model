@@ -140,4 +140,9 @@ def test_public_views(con):
         assert (k["hit_rate"] is None) == (w + l == 0)
     d = q(con, "select * from v_clv_daily where game_date = date '2026-01-09'")[0]
     assert s["last_night"]["to_date"] == dt.date(2026, 1, 9) and s["season"]["from_date"] == dt.date(2025, 8, 1)
-    assert s["last_night"]["clv_props"] == d["with_closing"] and float(s["last_night"]["clv_beat"]) == d["toward_model"] / d["with_closing"]
+    # beat-the-close = Edge Results' rule (2026-11-18): best / final props with a closing line, line or price moved our way
+    k = q(con, "select line_clv, price_clv from v_edge_results_props where scope = 'best' and is_final and line_clv is not null "
+               "and game_date = date '2026-01-09'")
+    tw = sum(1 for r in k if float(r["line_clv"]) > 0 or (float(r["line_clv"]) == 0 and float(r["price_clv"] or 0) > 0))
+    assert s["last_night"]["clv_props"] == len(k) and float(s["last_night"]["clv_beat"]) == pytest.approx(tw / len(k), abs=1e-4)
+    assert d["with_closing"] >= 1
