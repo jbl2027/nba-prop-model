@@ -67,7 +67,8 @@ r as (
   select o.*, g.book_count, g.offers,
          row_number() over (
            partition by o.game_id, o.player_key, o.market, o.model_side
-           order by (o.is_dfs and g.has_book), o.suspended, o.edge_ratio desc nulls last, o.ev desc nulls last,
+           order by (o.is_dfs and g.has_book), o.suspended, (o.edge_rule = 'v2' and not o.flagged),   -- v2: a flagged offer
+                    o.edge_ratio desc nulls last, o.ev desc nulls last,                              -- (never Pinnacle) leads
                     case o.model_side when 'under' then -o.line else o.line end,
                     case when o.side_price is null then null when o.side_price < 0 then 1 + 100.0 / (-o.side_price)
                          else 1 + o.side_price / 100.0 end desc nulls last,
