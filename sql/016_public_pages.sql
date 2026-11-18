@@ -54,9 +54,15 @@ r as (
   from p left join e on e.game_date between p.from_date and p.to_date
   group by p.period
 ),
+k as (   -- the same props and rule as Edge Results' "Beat the close" (2026-11-18: the two pages must agree)
+  select game_date, line_clv, price_clv from v_edge_results_props
+  where scope = 'best' and is_final and line_clv is not null and (edge_rule = 'v1' or best_play)
+),
 c as (
-  select p.period, sum(v.toward_model) as clv_toward, sum(v.with_closing) as clv_props
-  from p left join v_clv_daily v on v.game_date between p.from_date and p.to_date
+  select p.period,
+         count(k.line_clv) filter (where k.line_clv > 0 or (k.line_clv = 0 and coalesce(k.price_clv, 0) > 0)) as clv_toward,
+         count(k.line_clv)                                                                                as clv_props
+  from p left join k on k.game_date between p.from_date and p.to_date
   group by p.period
 )
 select p.period, p.sort, p.from_date, p.to_date,
