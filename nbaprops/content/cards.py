@@ -426,10 +426,10 @@ def season_card_spec(season: dict | None) -> dict | None:
     kind = season.get("kind")
     if kind == "backtest":      # edge rule v2 (2026-11-18): backtested numbers are always labelled as such
         return {"type": "stats", "title": "Upgraded model · backtest", "stats": stats,
-                "note": f"{int(season['picks']):,} best plays on {season['card_label'].split('backtest ')[-1]} lines · live from {season['live_start']}"}
+                "note": f"{int(season['picks']):,} edges on {season['card_label'].split('backtest ')[-1]} lines · live from {season['live_start']}"}
     if kind == "live":
-        return {"type": "stats", "title": "Every best play, graded at the price we posted", "stats": stats,
-                "note": f"{int(season['picks']):,} best plays {season['label']} · losses included"}
+        return {"type": "stats", "title": "Every edge, graded at the price we posted", "stats": stats,
+                "note": f"{int(season['picks']):,} edges {season['label']} · losses included"}
     return {"type": "stats", "title": "Every pick, graded at the price we posted",
             "stats": stats, "note": f"{int(season['picks']):,} props since Nov 8 · losses included"}
 

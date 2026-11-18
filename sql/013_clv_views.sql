@@ -57,7 +57,7 @@ with f as (
   from v_edge_flags f
   join games g on g.game_id = f.game_id
   where f.version = 'morning' and g.season_type in ('regular', 'playin', 'playoffs')
-    and (f.edge_rule = 'v1' or f.best_play)   -- v2 dates: best plays only (sql/042)
+    -- v2 dates: every flag on the board counts (edge tier + best plays; user 2026-11-18, was best plays only)
 ),
 j as (
   select f.*,

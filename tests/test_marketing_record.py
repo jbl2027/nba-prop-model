@@ -23,7 +23,7 @@ def test_live_record_once_graded():
     assert r["kind"] == "live" and "since our model upgrade on Nov 19" in r["label"]
     f = captions.props_footer(r)
     assert "backtest" not in f and "**6-4**" in f
-    assert "best plays" in cards.season_card_spec(r)["note"]
+    assert "edges" in cards.season_card_spec(r)["note"]
 
 
 def test_before_the_upgrade_season_row():

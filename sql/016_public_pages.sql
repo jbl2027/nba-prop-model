@@ -23,7 +23,7 @@ create materialized view v_public_summary as
 with e as (
   select game_date, result, profit from v_edge_results_props
   where scope = 'best' and is_final and result in ('win', 'loss', 'push')
-    and (edge_rule = 'v1' or best_play)   -- v2 dates: the record counts best plays only (sql/042)
+    -- v2 dates: the record counts the full board (edge tier + best plays; user 2026-11-18, was best plays only)
 ),
 d as (
   select max(game_date) as last_date,
@@ -56,7 +56,7 @@ r as (
 ),
 k as (   -- the same props and rule as Edge Results' "Beat the close" (2026-11-18: the two pages must agree)
   select game_date, line_clv, price_clv from v_edge_results_props
-  where scope = 'best' and is_final and line_clv is not null and (edge_rule = 'v1' or best_play)
+  where scope = 'best' and is_final and line_clv is not null
 ),
 c as (
   select p.period,

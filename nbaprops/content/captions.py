@@ -79,8 +79,8 @@ def md(d) -> str:
 
 
 def marketing_record(rows: list[dict]) -> dict | None:
-    """The record posts and cards may cite (edge rule v2, sql/042-043, user 2026-11-18): the LIVE best-play record since
-    the upgrade (v_public_summary 'model_live') once it has a graded pick, else the BACKTEST (Nov 8-18 lines, never
+    """The record posts and cards may cite (edge rule v2, sql/042-043, user 2026-11-18): the LIVE record (every edge on the
+    board, user 2026-11-18) since the upgrade (v_public_summary 'model_live') once it has a graded pick, else the BACKTEST (Nov 8-18 lines, never
     posted at the time; always labelled), else the 'season' row (before the upgrade). Adds kind / label / card_label."""
     by = {r.get("period"): r for r in rows or []}
     live, bt, season = by.get("model_live"), by.get("model_backtest"), by.get("season")
@@ -99,7 +99,7 @@ def marketing_record(rows: list[dict]) -> dict | None:
 
 def props_footer(season: dict | None) -> str | None:
     """Closing paragraph of the daily props Reddit post (user 2026-11-12): the whole model's record, not just these
-    picks. `season` = marketing_record(v_public_summary rows): live best plays since the upgrade, else the labelled
+    picks. `season` = marketing_record(v_public_summary rows): live edges since the upgrade, else the labelled
     backtest, else the season row."""
     if not season or not season.get("picks"):
         return None
@@ -111,11 +111,11 @@ def props_footer(season: dict | None) -> str | None:
             + (f", **{sign(float(roi))}{abs(float(roi)) * 100:.1f}% ROI**" if roi is not None else ""))
     if season.get("kind") == "backtest":
         return (f"These are a handful from a much bigger list. We upgraded the model on {season['live_start']}. Run on "
-                f"the lines we had {md(season['from_date'])}-{md(season['to_date'])}, the new model's best plays went "
-                f"{nums} (a backtest, not picks we posted then). From here every best play gets graded at the price we "
+                f"the lines we had {md(season['from_date'])}-{md(season['to_date'])}, the new model's edges went "
+                f"{nums} (a backtest, not picks we posted then). From here every edge gets graded at the price we "
                 f"post it at, losses included.")
     when = "Since our model upgrade that's" if season.get("kind") == "live" else "This season that's"
-    text = (f"These are a handful from a much bigger list. Every best play the model flags gets graded at the price we "
+    text = (f"These are a handful from a much bigger list. Every edge the model flags gets graded at the price we "
             f"posted it at, losses included. {when} {nums}")
     beat = season.get("clv_beat")
     return text + (f", and we've beaten the closing line **{round(float(beat) * 100)}%** of the time." if beat is not None else ".")

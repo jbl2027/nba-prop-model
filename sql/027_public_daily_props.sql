@@ -23,11 +23,11 @@ with cfg as (select coalesce((select public_from from edge_rule_config where id 
 c as (
   select r.*, g.tip_utc,
          row_number() over (partition by r.game_date, r.player_key
-                            order by r.edge_ratio desc nulls last, r.market)                     as per_player
+                            order by coalesce(r.best_play, false) desc, r.edge_ratio desc nulls last, r.market)                     as per_player
   from v_edge_results_props r
   join games g on g.game_id = r.game_id
   where r.scope = 'best' and r.is_final
-    and (r.edge_rule = 'v1' or r.best_play)   -- v2 dates: best plays only (sql/042)
+    -- v2 dates: any flag on the board; best plays rank first (user 2026-11-18)
     and r.book not in ('prizepicks', 'underdog')
     and r.edge_ratio >= 1 and r.edge_ratio <= 4
     and coalesce(r.p_play, 1) >= 0.9
@@ -36,7 +36,7 @@ c as (
     and r.game_date >= (select public_from from cfg)   -- earlier dates: the picks we posted (archive, sql/043)
 ),
 ranked as (
-  select c.*, row_number() over (partition by c.game_date order by c.edge_ratio desc, c.player_name) as rank
+  select c.*, row_number() over (partition by c.game_date order by coalesce(c.best_play, false) desc, c.edge_ratio desc, c.player_name) as rank
   from c
   where c.per_player = 1
 )

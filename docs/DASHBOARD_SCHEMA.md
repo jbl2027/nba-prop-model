@@ -405,8 +405,9 @@ Sample:
 
 ## `v_edge_results_props` (sql/015; Edge Results page, signed-in users)
 
-Also on `v_edge_flags`, `v_edge_results` and here: `edge_rule`, `best_play`, `ev` (see `v_edges`). On v2 dates Edge Results, the
-landing record (v_public_summary), the CLV views and the public top 10 count best plays only; the board shows every flag.
+Also on `v_edge_flags`, `v_edge_results` and here: `edge_rule`, `best_play`, `ev` (see `v_edges`). On v2 dates every flag counts
+(user 2026-11-18): Edge Results, the landing record (v_public_summary), the CLV views and the public top 10 (best plays
+ranked first); best_play marks the tagged subset.
 
 `v_edge_results` once per prop: it has one row per flag (every book x every version), so one pick at six books in
 both versions counts up to 12 times. Same columns as `v_edge_results`, plus:

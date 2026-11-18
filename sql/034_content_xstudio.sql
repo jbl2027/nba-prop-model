@@ -32,7 +32,7 @@ as $$
     'median_price', percentile_disc(0.5) within group (order by flag_price))
   from v_edge_results_props
   where scope = 'best' and is_final and result in ('win', 'loss', 'push')
-    and (edge_rule = 'v1' or best_play)        -- edge rule v2 (sql/042): the record counts best plays only
+    -- edge rule v2: the record counts the full board (edge tier + best plays; user 2026-11-18)
     and game_date between p_from and p_to
     and (p_side is null or model_side = p_side) and (p_market is null or market = p_market);
 $$;
@@ -80,21 +80,21 @@ begin
                                               'under', public.content_record(mc, p_date - 1, 'under')),
     'monte_carlo_by_market', (select jsonb_object_agg(m, public.content_record(mc, p_date - 1, null, m))
                               from unnest(array['pts', 'reb', 'ast', 'fg3m', 'pra', 'pr', 'pa', 'ra']) m),
-    'props_graded_season', (select count(*) from v_edge_results_props where scope = 'best' and is_final and (edge_rule = 'v1' or best_play)
+    'props_graded_season', (select count(*) from v_edge_results_props where scope = 'best' and is_final
                               and result in ('win', 'loss', 'push') and game_date < p_date),
     'winning_days_season', (select jsonb_build_object('up', count(*) filter (where u > 0), 'days', count(*))
                             from (select game_date, sum(profit) u from v_edge_results_props
-                                  where scope = 'best' and is_final and (edge_rule = 'v1' or best_play) and result in ('win', 'loss')
+                                  where scope = 'best' and is_final and result in ('win', 'loss')
                                     and game_date < p_date group by 1) d),
     'last_night_best_wins', (select coalesce(jsonb_agg(x order by (x->>'price')::numeric desc), '[]') from (
         select jsonb_build_object('player', player_name, 'pick', model_side || ' ' || flag_line || ' ' || stat,
                                   'price', flag_price, 'book', book, 'actual', actual) x
-        from v_edge_results_props where scope = 'best' and is_final and (edge_rule = 'v1' or best_play) and game_date = last_d and result = 'win'
+        from v_edge_results_props where scope = 'best' and is_final and game_date = last_d and result = 'win'
         order by flag_price desc, abs(actual - flag_line) desc limit 6) w),
     'last_night_worst_beats', (select coalesce(jsonb_agg(x), '[]') from (
         select jsonb_build_object('player', player_name, 'pick', model_side || ' ' || flag_line || ' ' || stat,
                                   'price', flag_price, 'actual', actual, 'missed_by', abs(actual - flag_line)) x
-        from v_edge_results_props where scope = 'best' and is_final and (edge_rule = 'v1' or best_play) and game_date = last_d and result = 'loss'
+        from v_edge_results_props where scope = 'best' and is_final and game_date = last_d and result = 'loss'
         order by abs(actual - flag_line) asc limit 4) l),
     'public_top10', (select jsonb_build_object(
         'last_night', (select jsonb_build_object('wins', wins, 'losses', losses, 'pushes', pushes)

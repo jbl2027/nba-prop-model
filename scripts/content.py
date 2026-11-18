@@ -457,7 +457,7 @@ def parlay_posts(day: dt.date, ap: dict, copy: dict, images: dict, post_at: str)
 
 
 def season_row() -> dict | None:
-    """The record posts may cite: live best plays since the model upgrade, else the labelled backtest (captions.marketing_record)."""
+    """The record posts may cite: live edges since the model upgrade, else the labelled backtest (captions.marketing_record)."""
     s = db.select("v_public_summary", "*")
     return captions.marketing_record(s.to_dict("records")) if len(s) else None
 
@@ -610,8 +610,8 @@ def weekly_parts(allp: pd.DataFrame, day: dt.date, s: pd.DataFrame) -> dict | No
     alltime = record(picks[picks["kind"] == "potd"].to_dict("records"))
     season = captions.marketing_record(s.to_dict("records")) if len(s) else None
     live = next(iter(s[s["period"] == "model_live"].to_dict("records")), None) if len(s) else None
-    if site7 is not None and live:             # edge rule v2: best plays; say so when the week includes backtest days
-        site7 = {**site7, "label": "Best plays · last 7 days" + (" (incl. backtest)" if str(site7["from_date"]) < str(live["from_date"]) else "")}
+    if site7 is not None and live:             # edge rule v2: the full board; say so when the week includes backtest days
+        site7 = {**site7, "label": "Edges · last 7 days" + (" (incl. backtest)" if str(site7["from_date"]) < str(live["from_date"]) else "")}
     return {"week_label": f"{label(start)}-{label(day)}", "days": days, "wk": record(wk_rows),
             "props": record(pr_rows), "site7": site7, "alltime": alltime, "season": season}
 
