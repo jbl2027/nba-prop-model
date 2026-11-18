@@ -137,11 +137,14 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
 - Old rule (v1, 0.4 sim + 0.6 that offer's no-vig, 5 pp): walk-forward 11/1-11/17 -1.4% EV vs the close (sim leans under
   ~3.5 pp: the 2026-06 recal map + sim shape; and is over-weighted). v2 per offer: consensus fair P (all sportsbooks, moved
   to the line with the sim shape) + c x shrink x (centered sim gap) in logit; EV at the offer's price; not Pinnacle; 1 per
-  player-game. Tiers: edge (0.75, EV >= 3%, ~22/day, the board) and best play (0.6, EV >= 4%, ~9/day: Edge Results, landing
+  player-game. Tiers: edge (0.75, EV >= 3%, ~22/day, the board) and best play (0.6, EV >= 4%, ~5/day with frozen params, ~9 walk-forward: Edge Results, landing
   record, CLV, public top 10). Backtest: best +5.5% vs close (139 bets), edge +3.5% (359).
 - Parameters in `edge_rule_config` / `edge_rule_centers` (service role only). live_from null = v1 everywhere, v2 columns
   computed alongside (edge_calc: v2_flag, v2_flag_best, v2_ev ...). Switch = UPDATE live_from, ONLY on the user's go
   (user 2026-11-18: best plays for Edge Results / landing, edges on the board). Refit c / centers: research exp9.py.
+- LIVE since 2026-11-18 (live_from 2026-11-08, public_from 2026-11-19: 11/8-11/18 = labelled backtest; sql/043 froze the
+  posted daily top 10 before 11/19). Frozen-param backtest 11/8-11/17: 46 best plays 22-21-3, -0.2u, +4.2% EV vs close.
+  refresh_dashboard_store over the API times out (8 s) on big dates: run full refreshes in the SQL editor.
 
 ## Dashboard data layer (`sql/003_dashboard_views.sql`, `docs/DASHBOARD_SCHEMA.md`)
 - Lovable reads read-only views: `v_projections_latest`, `v_projection_versions`,

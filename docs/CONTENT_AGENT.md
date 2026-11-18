@@ -27,7 +27,7 @@ without one they fall back to rules at 11:55 ET. Pick posts are scheduled from 1
 Never sit in one long sleep; wait in short background loops.
 Each candidate: `key` (`player_key|market|side`), player, team, `opponent`, `home`, matchup, tip, side, line,
 projection, `edge_ratio`, `edge_type`, `best_play` (from 2026-11-19, upgraded edge model: true = one of the day's best
-plays, the ~9 a day the public record tracks; prefer them), `model_prob` / `book_prob` (from 2026-11-08: our probability for the
+plays, the ~5 a day the public record tracks; prefer them), `model_prob` / `book_prob` (from 2026-11-08: our probability for the
 side, from 10,000 simulations blended with the market, and the book's no-vig probability; null on projection edges),
 projected vs last-5 minutes, this-season and last-10 form (`season_hits`/`season_games`,
 `l10_hits`/`l10_n`, `l10_avg`, `season_avg`), `recent` (his last 6 games, newest first: date, opponent, minutes, the
