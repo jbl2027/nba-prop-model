@@ -81,7 +81,8 @@ select r.game_date, r.game_id, r.tip_utc, r.matchup, r.team, r.opponent, r.playe
        r.no_vig_over, r.no_vig_under, r.projection, r.proj_minus_line, r.model_side, r.model_p_over, r.model_p_under,
        r.model_p_push, r.prob_edge, r.edge_type, r.edge_ratio, r.flagged, r.best_line, r.best_price, r.best_book,
        r.confidence, r.p_play, r.injury_status, r.projection_version, r.projected_at, r.model_version,
-       r.book_count, r.offers, round(r.ev::numeric, 4) as ev, round(r.break_even::numeric, 4) as break_even
+       r.book_count, r.offers, round(r.ev::numeric, 4) as ev, round(r.break_even::numeric, 4) as break_even,
+       r.edge_rule, r.best_play, r.rule_ev   -- sql/042 (v2 dates: best_play = highlighted best play)
 from r
 where r.rn = 1;
 create view prop_edges_grouped as select * from edges_grouped_live;
