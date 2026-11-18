@@ -282,6 +282,9 @@ Today's board (ET date): one row per player, market and book, using the latest p
 | projection_version | text | `early` / `morning` / `pre-tip` |
 | projected_at | timestamptz | when the projection was made |
 | model_version | text | model version |
+| edge_rule | text | `v1` (0.4 sim + 0.6 no-vig, 5 pp) or `v2` (sql/042, game dates >= edge_rule_config.live_from) |
+| best_play | bool | v2 only: a best play (shrink 0.6, EV >= 4%); flagged = edge tier (EV >= 3%) or best play |
+| rule_ev | numeric | v2 only: expected return per unit of the side at this offer's price |
 
 Sample (test data):
 ```json
@@ -401,6 +404,9 @@ Sample:
 ```
 
 ## `v_edge_results_props` (sql/015; Edge Results page, signed-in users)
+
+Also on `v_edge_flags`, `v_edge_results` and here: `edge_rule`, `best_play`, `ev` (see `v_edges`). On v2 dates Edge Results, the
+landing record (v_public_summary), the CLV views and the public top 10 count best plays only; the board shows every flag.
 
 `v_edge_results` once per prop: it has one row per flag (every book x every version), so one pick at six books in
 both versions counts up to 12 times. Same columns as `v_edge_results`, plus:

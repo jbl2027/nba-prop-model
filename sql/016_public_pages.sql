@@ -23,6 +23,7 @@ create materialized view v_public_summary as
 with e as (
   select game_date, result, profit from v_edge_results_props
   where scope = 'best' and is_final and result in ('win', 'loss', 'push')
+    and (edge_rule = 'v1' or best_play)   -- v2 dates: the record counts best plays only (sql/042)
 ),
 d as (
   select max(game_date) as last_date,

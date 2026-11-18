@@ -26,6 +26,7 @@ with c as (
   from v_edge_results_props r
   join games g on g.game_id = r.game_id
   where r.scope = 'best' and r.is_final
+    and (r.edge_rule = 'v1' or r.best_play)   -- v2 dates: best plays only (sql/042)
     and r.book not in ('prizepicks', 'underdog')
     and r.edge_ratio >= 1 and r.edge_ratio <= 4
     and coalesce(r.p_play, 1) >= 0.9

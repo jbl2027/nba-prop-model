@@ -20,7 +20,7 @@ def con():
             c.execute(s)
     c.execute("alter table prop_lines add column change_kind text")
     c.execute(PROJECTION_DISTS)
-    for f in ("007_edge_views.sql", "010_closing_fallback.sql", "007_edge_views.sql"):   # either order
+    for f in ("042_edge_rule_v2.sql", "007_edge_views.sql", "010_closing_fallback.sql", "007_edge_views.sql"):   # either order
         for s in statements(f):
             c.execute(s)
     load_fixture(c)

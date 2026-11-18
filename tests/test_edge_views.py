@@ -50,7 +50,7 @@ def con():
             c.execute(s)
     c.execute("alter table prop_lines add column change_kind text")
     c.execute(PROJECTION_DISTS)
-    for f in ("007_edge_views.sql", "015_edge_results_props.sql"):
+    for f in ("042_edge_rule_v2.sql", "007_edge_views.sql", "015_edge_results_props.sql"):
         for s in statements(f):
             c.execute(s)
     load_fixture(c)
@@ -230,8 +230,9 @@ def test_projection_edges_off_from_monte_carlo_switch():
             c.execute(st)
     c.execute("alter table prop_lines add column change_kind text")
     c.execute(PROJECTION_DISTS)
-    for st in statements("007_edge_views.sql"):
-        c.execute(st)
+    for f in ("042_edge_rule_v2.sql", "007_edge_views.sql"):
+        for st in statements(f):
+            c.execute(st)
     tip = "timestamptz '2026-11-13 00:30:00+00'"
     for gdate, gid in (("2026-11-07", "old"), ("2026-11-12", "new")):
         c.execute(f"insert into prop_events values ('{gid}', 'pe_{gid}', date '{gdate}', {tip}, 'NYK', 'PHI', {tip})")
@@ -245,3 +246,63 @@ def test_projection_edges_off_from_monte_carlo_switch():
     r = {x[0]: x[1:] for x in c.execute("select game_id, edge_type, edge_ratio, flagged from edge_calc where purpose = 'flag'").fetchall()}
     assert r["old"][0] == "projection" and r["old"][2] is True                 # history keeps its projection edges
     assert r["new"][0] == "projection" and r["new"][1] is None and r["new"][2] is False
+
+
+def _v2_db():
+    c = duckdb.connect()
+    for f in ("001_backfill_schema.sql", "002_daily_pipeline.sql", "003_dashboard_views.sql", "004_prop_lines.sql",
+              "005_prop_prune.sql"):
+        for st in statements(f):
+            c.execute(st)
+    c.execute("alter table prop_lines add column change_kind text")
+    c.execute(PROJECTION_DISTS)
+    for f in ("042_edge_rule_v2.sql", "007_edge_views.sql"):
+        for st in statements(f):
+            c.execute(st)
+    tip = "timestamptz '2026-11-21 00:30:00+00'"
+    c.execute(f"insert into prop_events values ('v2g', 'pe_v2', date '2026-11-20', {tip}, 'NYK', 'PHI', {tip})")
+    c.execute("insert into projections (run_id, run_kind, mode, model_version, game_id, game_date, tip_utc, asof_utc, team, opp, "
+              "is_home, player_key, player_name, p_play, confidence, proj_pts, proj_reb) values ('rv2', 'live', 'morning', 'x', "
+              f"'v2g', date '2026-11-20', {tip}, timestamptz '2026-11-20 15:00:00+00', 'PHI', 'NYK', false, '1', 'P', 0.95, "
+              "'normal', 27, 6)")
+    # distribution: PTS P(X >= 25) = 0.85 (window k = 24, 25), REB P(X >= 6) = 0.52 (window k = 6)
+    lo, n = [0] * 12, [0] * 12
+    lo[1], n[1], lo[2], n[2] = 24, 2, 6, 1
+    off = [0, 0, 2] + [3] * 9
+    c.execute("insert into projection_dists values ('rv2', 'v2g', '1', ?, ?, ?, ?, ?, ?, ?, 'test')",
+              [[20] * 60, [200] * 12, lo, n, off, [8800, 8500, 5200], [300, 320, 360]])
+    for book, mk, ln, o, u in (("draftkings", "pts", 24.5, -110, -110), ("fanduel", "pts", 24.5, -115, -105),
+                               ("pinnacle", "pts", 24.5, 105, -125), ("prizepicks", "pts", 24.5, 100, 100),
+                               ("draftkings", "reb", 5.5, -110, -110), ("fanduel", "reb", 5.5, -110, -110)):
+        c.execute("insert into prop_lines (game_id, book, market, propline_player_id, player_key, line, over_price, under_price, "
+                  f"line_type, suspended, is_closing, fetched_at) values ('v2g', '{book}', '{mk}', 'nba:1', '1', {ln}, {o}, {u}, "
+                  "'main', false, false, timestamptz '2026-11-20 14:00:00+00')")
+    return c
+
+
+def test_edge_rule_v2():
+    """sql/042 v2: consensus fair P + shrunk, centered sim gap; EV at the offer's price; no Pinnacle bets; 1 per player-game;
+    off until edge_rule_config.live_from (v1 untouched), then flags / probabilities / strength follow v2."""
+    import math
+    c = _v2_db()
+    q = ("select book, market, edge_rule, flagged, best_play, model_side, p_over, v2_ev, v2_flag, v2_flag_best, v2_rank, "
+         "edge_ratio, v2_pe from edge_calc where purpose = 'flag' order by market, book")
+    rows = {(r[1], r[0]): r for r in c.execute(q).fetchall()}
+    assert {r[2] for r in rows.values()} == {"v1"}                    # live_from null: the v1 rule everywhere
+    nv = lambda o, u: (lambda a, b: a / (a + b))(*(100 / (x + 100) if x > 0 else -x / (100 - x) for x in (o, u)))
+    lg = lambda p: math.log(p / (1 - p))
+    fair = (nv(-110, -110) + nv(-115, -105) + nv(105, -125)) / 3      # sc is the same for every book (same line)
+    pe = 1 / (1 + math.exp(-(lg(fair) + 0.2135 * 0.75 * (lg(0.85) - lg(fair) + 0.1682))))
+    dk = rows[("pts", "draftkings")]
+    assert dk[12] == pytest.approx(pe, abs=1e-6)
+    assert dk[7] == pytest.approx(pe * (1 + 100 / 110) - 1, abs=1e-6)  # EV over at -110
+    assert rows[("pts", "pinnacle")][8] is False                       # Pinnacle: reference price only
+    assert dk[10] == 1 and rows[("reb", "draftkings")][10] == 2         # player's top prop = PTS (higher EV)
+    assert rows[("reb", "draftkings")][8] is False
+    c.execute("update edge_rule_config set live_from = date '2026-11-19'")
+    rows = {(r[1], r[0]): r for r in c.execute(q).fetchall()}
+    dk = rows[("pts", "draftkings")]
+    assert dk[2] == "v2" and dk[5] == "over" and dk[6] == pytest.approx(pe, abs=1e-6)   # half line: no push
+    assert dk[3] is (dk[7] >= 0.03 or dk[9]) and dk[11] == pytest.approx(dk[7] / 0.03, abs=1e-6)
+    assert dk[3] is True and dk[7] > 0.05 and dk[4] is True                          # EV ~8.7%: edge + best play
+    assert rows[("pts", "pinnacle")][3] is False and rows[("reb", "draftkings")][3] is False

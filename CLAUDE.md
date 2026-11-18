@@ -133,6 +133,16 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
 - Overnight also writes the season-average baseline (`baseline_preds`, method `season_avg`: earlier games
   this season, last season's average before a player's first game) for the dashboard accuracy view.
 
+## Edge rule v2 (`sql/042`, research `reports/model_fix_2026_11.md`, 2026-11-18)
+- Old rule (v1, 0.4 sim + 0.6 that offer's no-vig, 5 pp): walk-forward 11/1-11/17 -1.4% EV vs the close (sim leans under
+  ~3.5 pp: the 2026-06 recal map + sim shape; and is over-weighted). v2 per offer: consensus fair P (all sportsbooks, moved
+  to the line with the sim shape) + c x shrink x (centered sim gap) in logit; EV at the offer's price; not Pinnacle; 1 per
+  player-game. Tiers: edge (0.75, EV >= 3%, ~22/day, the board) and best play (0.6, EV >= 4%, ~9/day: Edge Results, landing
+  record, CLV, public top 10). Backtest: best +5.5% vs close (139 bets), edge +3.5% (359).
+- Parameters in `edge_rule_config` / `edge_rule_centers` (service role only). live_from null = v1 everywhere, v2 columns
+  computed alongside (edge_calc: v2_flag, v2_flag_best, v2_ev ...). Switch = UPDATE live_from, ONLY on the user's go
+  (user 2026-11-18: best plays for Edge Results / landing, edges on the board). Refit c / centers: research exp9.py.
+
 ## Dashboard data layer (`sql/003_dashboard_views.sql`, `docs/DASHBOARD_SCHEMA.md`)
 - Lovable reads read-only views: `v_projections_latest`, `v_projection_versions`,
   `v_results`, `v_daily_accuracy`, `v_games`, `v_pipeline_health` (+ the edge/CLV views below). Signed-in users only

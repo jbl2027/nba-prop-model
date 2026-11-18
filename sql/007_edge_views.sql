@@ -166,23 +166,23 @@ c as (   -- M8 go-live (2026-11-07, reports/m8_golive_2026.md): the simulation a
          -- No market price (one side missing): raw simulation, and the edge stays a projection edge as before.
   select c0.*,
          case when c0.p_over_raw is null or c0.nv_over is null then c0.p_over_raw
-              else 0.4 * c0.p_over_raw + 0.6 * c0.nv_over * (1.0 - c0.p_push) end         as p_over,
+              else 0.4 * c0.p_over_raw + 0.6 * c0.nv_over * (1.0 - c0.p_push) end         as p_over_v1,
          case when c0.p_under_raw is null or c0.nv_under is null then c0.p_under_raw
-              else 0.4 * c0.p_under_raw + 0.6 * c0.nv_under * (1.0 - c0.p_push) end       as p_under
+              else 0.4 * c0.p_under_raw + 0.6 * c0.nv_under * (1.0 - c0.p_push) end       as p_under_v1
   from c0
 ),
 d as (
   select c.*,
-         case when c.p_over is not null and c.nv_over is not null then 'probability' else 'projection' end as edge_type,
-         c.p_over - case when c.book = 'prizepicks' then c.imp_over else c.nv_over end    as edge_over,    -- PrizePicks:
-         c.p_under - case when c.book = 'prizepicks' then c.imp_under else c.nv_under end as edge_under   -- vs break-even
+         case when c.p_over_v1 is not null and c.nv_over is not null then 'probability' else 'projection' end as edge_type_v1,
+         c.p_over_v1 - case when c.book = 'prizepicks' then c.imp_over else c.nv_over end    as edge_over,    -- PrizePicks:
+         c.p_under_v1 - case when c.book = 'prizepicks' then c.imp_under else c.nv_under end as edge_under   -- vs break-even
   from c
 ),
 e as (
   select d.*,
-         case when d.edge_type = 'probability' then case when d.edge_over >= d.edge_under then 'over' else 'under' end
-              when d.proj_minus_line > 0 then 'over' when d.proj_minus_line < 0 then 'under' end    as model_side,
-         case when d.edge_type = 'probability' then greatest(d.edge_over, d.edge_under) end          as prob_edge
+         case when d.edge_type_v1 = 'probability' then case when d.edge_over >= d.edge_under then 'over' else 'under' end
+              when d.proj_minus_line > 0 then 'over' when d.proj_minus_line < 0 then 'under' end    as model_side_v1,
+         case when d.edge_type_v1 = 'probability' then greatest(d.edge_over, d.edge_under) end       as prob_edge_v1
   from d
 ),
 f as (
@@ -190,22 +190,126 @@ f as (
          -- From the Monte Carlo switch (2026-11-08) only probability edges count (user 2026-11-12: the projection-gap
          -- fallback, player without a distribution or a one-sided price, went 9 picks / -5.5u in its first days):
          -- no edge_ratio -> never flagged, never on the board. Earlier dates keep their projection edges (history).
-         case when e.edge_type = 'probability' then e.prob_edge / e.prob_edge_min
-              when e.game_date < date '2026-11-08' then abs(e.proj_minus_line) / e.proj_edge_min end  as edge_ratio,
-         case e.model_side when 'over' then e.over_price when 'under' then e.under_price end         as side_price,
-         case e.model_side when 'over' then e.dec_over when 'under' then e.dec_under end             as side_decimal,
-         case e.model_side when 'over' then e.nv_over when 'under' then e.nv_under end               as side_no_vig,
-         case e.model_side when 'over' then e.p_over when 'under' then e.p_under end                 as side_model_p,
+         case when e.edge_type_v1 = 'probability' then e.prob_edge_v1 / e.prob_edge_min
+              when e.game_date < date '2026-11-08' then abs(e.proj_minus_line) / e.proj_edge_min end  as edge_ratio_v1,
          row_number() over (partition by e.purpose, e.run_id, e.game_id, e.book, e.market, e.propline_player_id
                             order by abs(coalesce(e.imp_over / (e.imp_over + e.imp_under), 0.5) - 0.5), e.line) as rn_main
   from e
+),
+-- ---- edge rule v2 (sql/042 for the parameters and the formula; research reports/model_fix_2026_11.md)
+g as (   -- main line per book only; sc = simulated P(over | no push) at this line
+  select f.*, r.c_fit, r.edge_shrink, r.edge_ev_min, r.best_shrink, r.best_ev_min, r.live_from,
+         coalesce(z.center, 0.0)                                                                   as v2_center,
+         case when f.p_over_raw is null or f.p_push is null or f.p_push >= 1 then null
+              else least(greatest(f.p_over_raw / (1.0 - f.p_push), 0.02), 0.98) end                as v2_sc
+  from f
+  left join edge_rule_config r on r.id = 1
+  left join edge_rule_centers z on z.market = f.market
+  where f.rn_main = 1
+),
+h as (   -- market consensus per prop, as an offset from the simulation: mean (no-vig over - sc) over sportsbooks
+  select g.*,
+         avg(case when g.book not in ('prizepicks', 'underdog') and not g.suspended and g.nv_over is not null
+                       and g.v2_sc is not null then g.nv_over - g.v2_sc end)
+           over (partition by g.purpose, g.run_id, g.game_id, g.player_key, g.market)               as v2_adj
+  from g
+),
+i as (
+  select h.*,
+         case when h.v2_adj is null or h.v2_sc is null or h.c_fit is null then null
+              else least(greatest(h.v2_sc + h.v2_adj, 0.02), 0.98) end                             as v2_fair
+  from h
+),
+j as (
+  select i.*,
+         case when i.v2_fair is not null then ln(i.v2_fair / (1 - i.v2_fair)) end                  as v2_lf,
+         case when i.v2_fair is not null
+              then ln(i.v2_sc / (1 - i.v2_sc)) - ln(i.v2_fair / (1 - i.v2_fair)) - i.v2_center end  as v2_dc
+  from i
+),
+k2 as (
+  select j.*,
+         case when j.v2_lf is not null then 1.0 / (1.0 + exp(-(j.v2_lf + j.c_fit * j.edge_shrink * j.v2_dc))) end as v2_pe,
+         case when j.v2_lf is not null then 1.0 / (1.0 + exp(-(j.v2_lf + j.c_fit * j.best_shrink * j.v2_dc))) end as v2_pb
+  from j
+),
+l2 as (   -- EV per unit at this offer's own price (push returns the stake)
+  select k2.*,
+         (1 - k2.p_push) * (k2.v2_pe * k2.dec_over - 1)                                            as v2_evo,
+         (1 - k2.p_push) * ((1 - k2.v2_pe) * k2.dec_under - 1)                                     as v2_evu,
+         (1 - k2.p_push) * (k2.v2_pb * k2.dec_over - 1)                                            as v2_evo_best,
+         (1 - k2.p_push) * ((1 - k2.v2_pb) * k2.dec_under - 1)                                     as v2_evu_best,
+         coalesce(k2.v2_pe is not null and k2.dec_over is not null and k2.dec_under is not null
+                  and k2.book <> 'pinnacle' and not k2.suspended, false)                          as v2_elig
+  from k2
+),
+m2 as (
+  select l2.*,
+         case when l2.v2_evo >= l2.v2_evu then 'over' else 'under' end                             as v2_side,
+         greatest(l2.v2_evo, l2.v2_evu)                                                            as v2_ev,
+         case when l2.v2_evo_best >= l2.v2_evu_best then 'over' else 'under' end                   as v2_side_best,
+         greatest(l2.v2_evo_best, l2.v2_evu_best)                                                  as v2_ev_best
+  from l2
+),
+n2 as (   -- each prop's best EV (eligible offers), then the player's top prop per game (1 bet per player-game)
+  select m2.*,
+         max(case when m2.v2_elig then m2.v2_ev end)
+           over (partition by m2.purpose, m2.run_id, m2.game_id, m2.player_key, m2.market)          as v2_prop_ev,
+         max(case when m2.v2_elig then m2.v2_ev_best end)
+           over (partition by m2.purpose, m2.run_id, m2.game_id, m2.player_key, m2.market)          as v2_prop_ev_best
+  from m2
+),
+o2 as (
+  select n2.*,
+         dense_rank() over (partition by n2.purpose, n2.run_id, n2.game_id, n2.player_key
+                            order by n2.v2_prop_ev desc nulls last, n2.market)                     as v2_rank,
+         dense_rank() over (partition by n2.purpose, n2.run_id, n2.game_id, n2.player_key
+                            order by n2.v2_prop_ev_best desc nulls last, n2.market)                as v2_rank_best
+  from n2
+),
+p2 as (
+  select o2.*,
+         coalesce(o2.v2_elig and o2.v2_ev >= o2.edge_ev_min and o2.v2_rank = 1, false)              as v2_flag,
+         coalesce(o2.v2_elig and o2.v2_ev_best >= o2.best_ev_min and o2.v2_rank_best = 1, false)    as v2_flag_best,
+         coalesce(o2.live_from is not null and o2.game_date >= o2.live_from, false)                 as v2_live
+  from o2
+),
+q as (   -- the rule in force: v2 from live_from (a best play the edge tier missed keeps its best-tier side / EV)
+  select p2.*,
+         case when not p2.v2_live then 'v1' else 'v2' end                                          as edge_rule,
+         case when not p2.v2_live then p2.p_over_v1 when p2.v2_pe is null then p2.p_over_raw
+              else p2.v2_pe * (1 - p2.p_push) end                                                  as p_over,
+         case when not p2.v2_live then p2.p_under_v1 when p2.v2_pe is null then p2.p_under_raw
+              else (1 - p2.v2_pe) * (1 - p2.p_push) end                                            as p_under,
+         case when not p2.v2_live then p2.edge_type_v1 when p2.v2_pe is null then 'projection'
+              else 'probability' end                                                               as edge_type,
+         case when not p2.v2_live then p2.model_side_v1 when p2.v2_pe is null then null
+              when p2.v2_flag_best and not p2.v2_flag then p2.v2_side_best else p2.v2_side end      as model_side,
+         case when not p2.v2_live then null when p2.v2_flag_best and not p2.v2_flag then p2.v2_ev_best
+              else p2.v2_ev end                                                                    as ev,
+         p2.v2_live and p2.v2_flag_best                                                            as best_play
+  from p2
+),
+r as (
+  select q.*,
+         case when q.edge_rule = 'v1' then q.prob_edge_v1 when q.model_side = 'over'
+              then q.p_over - case when q.book = 'prizepicks' then q.imp_over else q.nv_over * (1 - q.p_push) end
+              when q.model_side = 'under'
+              then q.p_under - case when q.book = 'prizepicks' then q.imp_under else q.nv_under * (1 - q.p_push) end
+              end                                                                                  as prob_edge,
+         case when q.edge_rule = 'v1' then q.edge_ratio_v1 when q.ev is not null then q.ev / q.edge_ev_min end as edge_ratio,
+         case q.model_side when 'over' then q.over_price when 'under' then q.under_price end         as side_price,
+         case q.model_side when 'over' then q.dec_over when 'under' then q.dec_under end             as side_decimal,
+         case q.model_side when 'over' then q.nv_over when 'under' then q.nv_under end               as side_no_vig,
+         case q.model_side when 'over' then q.p_over when 'under' then q.p_under end                 as side_model_p
+  from q
 )
-select f.*,
-       f.model_side is not null and not f.suspended and coalesce(f.edge_ratio >= 1, false)         as flagged,
-       case when f.edge_ratio is null or f.edge_ratio < 1 then null when f.edge_ratio < 1.5 then '1-1.5x'
-            when f.edge_ratio < 2 then '1.5-2x' when f.edge_ratio < 3 then '2-3x' else '3x+' end   as edge_bucket
-from f
-where f.rn_main = 1;
+select r.*,
+       case when r.edge_rule = 'v1' then r.model_side is not null and not r.suspended and coalesce(r.edge_ratio >= 1, false)
+            else r.model_side is not null and not r.suspended and (r.v2_flag or r.v2_flag_best) end as flagged,
+       case when r.edge_ratio is null or r.edge_ratio < 1 then null when r.edge_ratio < 1.5 then '1-1.5x'
+            when r.edge_ratio < 2 then '1.5-2x' when r.edge_ratio < 3 then '2-3x' else '3x+' end   as edge_bucket
+from r;
 
 -- ---------------------------------------------------------------- 1. v_edges: today's live board
 create view edges_live as
@@ -262,7 +366,10 @@ select
   t.injury_status,
   case t.mode when 'pretip' then 'pre-tip' else t.mode end     as projection_version,
   t.asof_utc                                                   as projected_at,
-  t.model_version
+  t.model_version,
+  t.edge_rule,
+  t.best_play,
+  round(t.ev::numeric, 3)                                      as rule_ev   -- v2 EV of the side (012 computes its own ev)
 from t;
 create view v_edges as select * from edges_live;
 
@@ -389,7 +496,10 @@ select
   cl.line                                                     as closing_line,
   case f.model_side when 'over' then cl.over_price else cl.under_price end as closing_price,
   case when cl.imp_o is null or cl.imp_u is null then null
-       when f.model_side = 'over' then cl.imp_o / (cl.imp_o + cl.imp_u) else cl.imp_u / (cl.imp_o + cl.imp_u) end as closing_no_vig
+       when f.model_side = 'over' then cl.imp_o / (cl.imp_o + cl.imp_u) else cl.imp_u / (cl.imp_o + cl.imp_u) end as closing_no_vig,
+  f.edge_rule,
+  f.best_play,
+  round(f.ev::numeric, 3)                                     as ev
 from edge_calc f
 left join cl on cl.game_id = f.game_id and cl.book = f.book and cl.market = f.market
             and cl.propline_player_id = f.propline_player_id and cl.rn = 1
@@ -449,7 +559,8 @@ select
        when result = 'win' then round((flag_decimal - 1)::numeric, 3) when result = 'loss' then -1.0 else 0.0 end as profit,
   case when closing_line is null then null when model_side = 'over' then closing_line - flag_line
        else flag_line - closing_line end                                                     as line_clv,
-  round((closing_no_vig - flag_no_vig)::numeric, 3)                                          as price_clv
+  round((closing_no_vig - flag_no_vig)::numeric, 3)                                          as price_clv,
+  edge_rule, best_play, ev
 from r;
 
 -- Summary over graded flags (win / loss / push), one row per (dimension, level): all, edge bucket, market, book,

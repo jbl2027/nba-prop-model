@@ -46,7 +46,7 @@ select
   edge_bucket, edge_ratio, prob_edge, projection, confidence, p_play, flag_line, flag_price, closing_line, actual, result,
   profit, line_clv, price_clv, scope,
   version = 'morning'                                                                              as is_final,
-  book_count
+  book_count, edge_rule, best_play, ev
 from s;
 
 revoke all on v_edge_results_props from anon;
