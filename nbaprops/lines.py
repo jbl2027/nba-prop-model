@@ -198,7 +198,7 @@ _RUNG = re.compile(r"^\s*(\d+)\+")
 def parse_alt_odds(js: dict, game: dict, fetched_at: dt.datetime, is_closing: bool, xw: dict,
                    names: dict) -> list[dict]:
     """Alt-line rows (prop_alt_lines, sql/025): sportsbook milestones ("10+ Assists" -> kind milestone, line 9.5,
-    over_price only) and alternate over/under lines (PrizePicks goblin/demon in `variant`). Same request as
+    over_price only) and alternate over/under lines (PrizePicks goblin/demon in `variant`: the OVER side's type, sql/044). Same request as
     the main lines; players mapped the same way (unmapped ones are already logged by parse_odds)."""
     rows = {}
     for b in js.get("bookmakers") or []:
@@ -232,7 +232,7 @@ def parse_alt_odds(js: dict, game: dict, fetched_at: dt.datetime, is_closing: bo
                 changed = [o.get("last_change_at") for o in outs if o.get("last_change_at")]
                 rows[(b["key"], m["key"], kind, pid, point)] = {
                     "game_id": game["game_id"], "book": b["key"], "market": MARKETS[m["key"]], "kind": kind,
-                    "variant": outs[0].get("dfs_odds_type"), "propline_player_id": pid, "player_key": key,
+                    "variant": (side.get("over") or outs[0]).get("dfs_odds_type"), "propline_player_id": pid, "player_key": key,
                     "line": point, "over_price": prices[0], "under_price": prices[1], "suspended": m.get("suspended_at") is not None,
                     "book_changed_at": _ts(max(changed)) if changed else None, "is_closing": is_closing,
                     "fetched_at": fetched_at.isoformat()}

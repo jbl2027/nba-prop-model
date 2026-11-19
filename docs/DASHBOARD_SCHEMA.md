@@ -407,7 +407,9 @@ Sample:
 
 Also on `v_edge_flags`, `v_edge_results` and here: `edge_rule`, `best_play`, `ev` (see `v_edges`). On v2 dates every flag counts
 (user 2026-11-18): Edge Results, the landing record (v_public_summary), the CLV views and the public top 10 (best plays
-ranked first); best_play marks the tagged subset.
+ranked first); best_play marks the tagged subset. sql/044: PrizePicks / Underdog rows (v2 dates) also carry `clv_basis`
+(line / consensus / pp_variant), `cons_flag_nv` (flag-time sportsbook consensus P(our side) at our line) and `cons_books`;
+their line_clv / price_clv follow that basis (consensus: closing minus flag-time no-vig, paired books).
 
 `v_edge_results` once per prop: it has one row per flag (every book x every version), so one pick at six books in
 both versions counts up to 12 times. Same columns as `v_edge_results`, plus:

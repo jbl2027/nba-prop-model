@@ -5,7 +5,7 @@ import datetime as dt
 
 import pytest
 
-from tests.test_edge_views import PROJECTION_DISTS, load_fixture, q, statements, ts
+from tests.test_edge_views import DFS_CLV, PROJECTION_DISTS, load_fixture, q, statements, ts
 
 duckdb = pytest.importorskip("duckdb")
 UTC = dt.timezone.utc
@@ -20,6 +20,8 @@ def con():
             c.execute(s)
     c.execute("alter table prop_lines add column change_kind text")
     c.execute(PROJECTION_DISTS)
+    for s in DFS_CLV:
+        c.execute(s)
     for f in ("042_edge_rule_v2.sql", "007_edge_views.sql", "010_closing_fallback.sql", "013_clv_views.sql", "007_edge_views.sql",
               "013_clv_views.sql", "015_edge_results_props.sql", "016_public_pages.sql"):
         for s in statements(f):

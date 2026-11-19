@@ -16,6 +16,20 @@ PROJECTION_DISTS = """create table projection_dists (
   mean_x10 smallint[] not null, sf_lo smallint[] not null, sf_n smallint[] not null, sf_off smallint[] not null,
   sf smallint[] not null, m6_x10 smallint[], recal text not null, primary key (run_id, game_id, player_key))"""
 
+# sql/044 objects in DuckDB form (the Postgres file has plpgsql functions)
+DFS_CLV = [
+    """create macro nv_side(o, u, side) as case when o is null or u is null then null else
+         (case when side = 'over' then (case when o < 0 then -o / (100.0 - o) else 100.0 / (o + 100.0) end)
+               else (case when u < 0 then -u / (100.0 - u) else 100.0 / (u + 100.0) end) end)
+         / ((case when o < 0 then -o / (100.0 - o) else 100.0 / (o + 100.0) end)
+            + (case when u < 0 then -u / (100.0 - u) else 100.0 / (u + 100.0) end)) end""",
+    """create table if not exists prop_alt_lines (game_id text, book text, market text, kind text, variant text,
+         propline_player_id text, player_key text, line double, over_price int, under_price int, suspended boolean,
+         book_changed_at timestamptz, is_closing boolean, change_kind text, fetched_at timestamptz)""",
+    """create table if not exists prop_alt_pp_last (game_id text, player_key text, market text, line double,
+         variant text, over_price int, under_price int, fetched_at timestamptz)""",
+]
+
 
 def statements(name):
     text = re.sub(r"--[^\n]*", "", (SQL / name).read_text(encoding="utf-8"))
@@ -50,6 +64,8 @@ def con():
             c.execute(s)
     c.execute("alter table prop_lines add column change_kind text")
     c.execute(PROJECTION_DISTS)
+    for s in DFS_CLV:
+        c.execute(s)
     for f in ("042_edge_rule_v2.sql", "007_edge_views.sql", "015_edge_results_props.sql"):
         for s in statements(f):
             c.execute(s)
@@ -248,7 +264,7 @@ def test_projection_edges_off_from_monte_carlo_switch():
     assert r["new"][0] == "projection" and r["new"][1] is None and r["new"][2] is False
 
 
-def _v2_db():
+def _v2_db(day: str = "2026-11-20"):
     c = duckdb.connect()
     for f in ("001_backfill_schema.sql", "002_daily_pipeline.sql", "003_dashboard_views.sql", "004_prop_lines.sql",
               "005_prop_prune.sql"):
@@ -259,11 +275,12 @@ def _v2_db():
     for f in ("042_edge_rule_v2.sql", "007_edge_views.sql"):
         for st in statements(f):
             c.execute(st)
-    tip = "timestamptz '2026-11-21 00:30:00+00'"
-    c.execute(f"insert into prop_events values ('v2g', 'pe_v2', date '2026-11-20', {tip}, 'NYK', 'PHI', {tip})")
+    nxt = (dt.date.fromisoformat(day) + dt.timedelta(days=1)).isoformat()
+    tip = f"timestamptz '{nxt} 00:30:00+00'"
+    c.execute(f"insert into prop_events values ('v2g', 'pe_v2', date '{day}', {tip}, 'NYK', 'PHI', {tip})")
     c.execute("insert into projections (run_id, run_kind, mode, model_version, game_id, game_date, tip_utc, asof_utc, team, opp, "
               "is_home, player_key, player_name, p_play, confidence, proj_pts, proj_reb) values ('rv2', 'live', 'morning', 'x', "
-              f"'v2g', date '2026-11-20', {tip}, timestamptz '2026-11-20 15:00:00+00', 'PHI', 'NYK', false, '1', 'P', 0.95, "
+              f"'v2g', date '{day}', {tip}, timestamptz '{day} 15:00:00+00', 'PHI', 'NYK', false, '1', 'P', 0.95, "
               "'normal', 27, 6)")
     # distribution: PTS P(X >= 25) = 0.85 (window k = 24, 25), REB P(X >= 6) = 0.52 (window k = 6)
     lo, n = [0] * 12, [0] * 12
@@ -276,7 +293,7 @@ def _v2_db():
                                ("draftkings", "reb", 5.5, -110, -110), ("fanduel", "reb", 5.5, -110, -110)):
         c.execute("insert into prop_lines (game_id, book, market, propline_player_id, player_key, line, over_price, under_price, "
                   f"line_type, suspended, is_closing, fetched_at) values ('v2g', '{book}', '{mk}', 'nba:1', '1', {ln}, {o}, {u}, "
-                  "'main', false, false, timestamptz '2026-11-20 14:00:00+00')")
+                  f"'main', false, false, timestamptz '{day} 14:00:00+00')")
     return c
 
 
@@ -306,3 +323,38 @@ def test_edge_rule_v2():
     assert dk[3] is (dk[7] >= 0.03 or dk[9]) and dk[11] == pytest.approx(dk[7] / 0.03, abs=1e-6)
     assert dk[3] is True and dk[7] > 0.05 and dk[4] is True                          # EV ~8.7%: edge + best play
     assert rows[("pts", "pinnacle")][3] is False and rows[("reb", "draftkings")][3] is False
+
+
+def test_dfs_clv_from_sportsbook_consensus():
+    """sql/044 + 015: a PrizePicks pick (no real prices) gets CLV from the sportsbook consensus at its line (books with
+    that line at flag time and at close, paired), else from PrizePicks' goblin / demon on that line (over side's type)."""
+    c = _v2_db("2026-11-15")
+    for st in DFS_CLV:
+        c.execute(st)
+    for f in ("010_closing_fallback.sql", "015_edge_results_props.sql"):
+        for st in statements(f):
+            c.execute(st)
+    c.execute("update edge_rule_config set live_from = date '2026-11-08'")
+    close = "timestamptz '2026-11-16 00:10:00+00'"
+    for book, o, u in (("draftkings", -130, 100), ("fanduel", -125, -105), ("pinnacle", -110, -110), ("prizepicks", 100, 100)):
+        c.execute("insert into prop_lines (game_id, book, market, propline_player_id, player_key, line, over_price, under_price, "
+                  f"line_type, suspended, is_closing, fetched_at) values ('v2g', '{book}', 'pts', 'nba:1', '1', 24.5, {o}, {u}, "
+                  f"'main', false, true, {close})")
+    pp = ("select model_side, line_clv, price_clv, clv_basis, cons_books, cons_flag_nv from v_edge_results_props "
+          "where scope = 'prizepicks' and market = 'pts'")
+    side, l_clv, p_clv, basis, n, f_nv = c.execute(pp).fetchone()
+    nv = lambda o, u: (lambda a, b: a / (a + b))(*(100 / (x + 100) if x > 0 else -x / (100 - x) for x in (o, u)))
+    assert side == "over" and l_clv == 0 and basis == "consensus" and n == 3
+    flag = [nv(-110, -110), nv(-115, -105), nv(105, -125)]
+    shut = [nv(-130, 100), nv(-125, -105), nv(-110, -110)]
+    assert float(f_nv) == pytest.approx(sum(flag) / 3, abs=1e-4)
+    assert float(p_clv) == pytest.approx(sum(s - f for s, f in zip(shut, flag)) / 3, abs=1e-3) and float(p_clv) > 0
+    # no sportsbook kept our line at close -> PrizePicks' variant: over 24.5 became a demon = market moved to the under
+    c.execute("update prop_lines set line = 25.5 where is_closing and book <> 'prizepicks'")
+    c.execute("insert into prop_alt_lines (game_id, book, market, kind, variant, player_key, line, over_price, under_price, "
+              "fetched_at) values ('v2g', 'prizepicks', 'pts', 'alternate', 'demon', '1', 24.5, 100, 100, "
+              "timestamptz '2026-11-15 20:00:00+00')")
+    side, l_clv, p_clv, basis, n, _ = c.execute(pp).fetchone()
+    assert basis == "pp_variant" and l_clv == 0 and float(p_clv) == pytest.approx(-0.001) and n == 0
+    sb = c.execute("select clv_basis from v_edge_results_props where scope = 'draftkings' and market = 'pts'").fetchone()
+    assert sb[0] is None                                                   # sportsbook rows unchanged

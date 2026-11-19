@@ -148,6 +148,10 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   (sportsbooks 78: +15.7u; PrizePicks 43: +0.8u); best plays 46, 22-21-3, -0.2u, +4.2% EV vs close. The 11/18 Kit email
   (sent) cites the best-play numbers.
   refresh_dashboard_store over the API times out (8 s) on big dates: run full refreshes in the SQL editor.
+- DFS CLV (`sql/044` + 015, 2026-11-18, user): PrizePicks picks on v2 dates get CLV from PrizePicks' own line move, else
+  the sportsbook consensus at our line (paired books, flag vs close: price_clv, clv_basis 'consensus'), else PrizePicks'
+  goblin/demon on our line (alt `variant` = the OVER side's type; over demon = toward the under; price_clv +-0.001,
+  'pp_variant'). The alt trim keeps PrizePicks' last pre-tip alt rows in `prop_alt_pp_last`. Tracker: live consensus move.
 
 ## Dashboard data layer (`sql/003_dashboard_views.sql`, `docs/DASHBOARD_SCHEMA.md`)
 - Lovable reads read-only views: `v_projections_latest`, `v_projection_versions`,
