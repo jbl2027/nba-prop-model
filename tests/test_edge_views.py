@@ -340,21 +340,27 @@ def test_dfs_clv_from_sportsbook_consensus():
         c.execute("insert into prop_lines (game_id, book, market, propline_player_id, player_key, line, over_price, under_price, "
                   f"line_type, suspended, is_closing, fetched_at) values ('v2g', '{book}', 'pts', 'nba:1', '1', 24.5, {o}, {u}, "
                   f"'main', false, true, {close})")
-    pp = ("select model_side, line_clv, price_clv, clv_basis, cons_books, cons_flag_nv from v_edge_results_props "
+    pp = ("select model_side, line_clv, price_clv, clv_basis, cons_books, cons_flag_nv, cons_close_nv from v_edge_results_props "
           "where scope = 'prizepicks' and market = 'pts'")
-    side, l_clv, p_clv, basis, n, f_nv = c.execute(pp).fetchone()
+    side, l_clv, p_clv, basis, n, f_nv, c_nv = c.execute(pp).fetchone()
     nv = lambda o, u: (lambda a, b: a / (a + b))(*(100 / (x + 100) if x > 0 else -x / (100 - x) for x in (o, u)))
     assert side == "over" and l_clv == 0 and basis == "consensus" and n == 3
     flag = [nv(-110, -110), nv(-115, -105), nv(105, -125)]
     shut = [nv(-130, 100), nv(-125, -105), nv(-110, -110)]
     assert float(f_nv) == pytest.approx(sum(flag) / 3, abs=1e-4)
-    assert float(p_clv) == pytest.approx(sum(s - f for s, f in zip(shut, flag)) / 3, abs=1e-3) and float(p_clv) > 0
-    # no sportsbook kept our line at close -> PrizePicks' variant: over 24.5 became a demon = market moved to the under
+    assert float(c_nv) == pytest.approx(sum(shut) / 3, abs=1e-4)
+    assert float(p_clv) == pytest.approx(sum(shut) / 3 - 119 / 219, abs=1e-3)      # closing fair P vs the -119 break-even
+    # books closed at 25.5: their prices are moved to our 24.5 with the simulated shape (S(25) = 0.85, S(26) = 0 -> 0.02)
     c.execute("update prop_lines set line = 25.5 where is_closing and book <> 'prizepicks'")
+    side, l_clv, p_clv, basis, n, _, c_nv = c.execute(pp).fetchone()
+    fair = min(max(0.85 + sum(x - 0.02 for x in shut) / 3, 0.02), 0.98)
+    assert basis == "consensus" and n == 3 and float(c_nv) == pytest.approx(fair, abs=1e-4)
+    # no sportsbook at close at all -> PrizePicks' variant: over 24.5 became a demon = market moved to the under
+    c.execute("delete from prop_lines where is_closing and book <> 'prizepicks'")
     c.execute("insert into prop_alt_lines (game_id, book, market, kind, variant, player_key, line, over_price, under_price, "
               "fetched_at) values ('v2g', 'prizepicks', 'pts', 'alternate', 'demon', '1', 24.5, 100, 100, "
               "timestamptz '2026-11-15 20:00:00+00')")
-    side, l_clv, p_clv, basis, n, _ = c.execute(pp).fetchone()
+    side, l_clv, p_clv, basis, n, _, _ = c.execute(pp).fetchone()
     assert basis == "pp_variant" and l_clv == 0 and float(p_clv) == pytest.approx(-0.001) and n == 0
     sb = c.execute("select clv_basis from v_edge_results_props where scope = 'draftkings' and market = 'pts'").fetchone()
     assert sb[0] is None                                                   # sportsbook rows unchanged

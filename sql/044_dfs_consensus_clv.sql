@@ -1,9 +1,10 @@
 -- 044: CLV for PrizePicks / Underdog picks from the sportsbook consensus (2026-11-18, user: a PrizePicks under 3.5 we
 -- took at -119 turned into a goblin while every sportsbook's under 3.5 got shorter, and we scored it "no move").
 -- PrizePicks has no real prices, so until now a DFS pick only had line CLV. sql/015 now grades it:
---   1. PrizePicks' own main line moved off ours by close -> line CLV, as before;
---   2. else the sportsbook consensus: per sportsbook with the SAME line at flag time and at close (two-sided, not
---      suspended), closing no-vig P(our side) - flag-time no-vig P(our side), averaged -> price_clv ('consensus');
+--   1. else PrizePicks' own main line moved off ours by close -> line CLV, as before;
+--   2. (first, user 2026-11-18 evening: "was our -119 worth it at the close?") the CLOSING sportsbook consensus at our
+--      line (every sportsbook with that line at close, two-sided, not suspended): no-vig P(our side) minus the -119
+--      break-even 54.34% -> price_clv ('consensus', line_clv 0);
 --   3. else PrizePicks' goblin / demon on our line (latest alternate row before tip; PropLine's dfs_odds_type is the
 --      OVER side's: over demon = under goblin = the market moved to the under) -> price_clv +-0.001 ('pp_variant').
 -- Also when PrizePicks has no closing line at all (pulled the standard line), 2-3 still grade it (line_clv 0).

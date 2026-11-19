@@ -13,10 +13,13 @@
 --                   pre-tip don't count (still visible with version = 'pre-tip'). Was: pre-tip when present (to
 --                   2026-10-27). Applies to every date (it is a view). Edge Results default = scope 'best' and is_final.
 --   book_count      books that flagged the prop in that version (scope 'best'; 1 for a book scope).
--- PrizePicks / Underdog rows on edge rule v2 dates (sql/044, 2026-11-18): line_clv / price_clv come from PrizePicks' own
--- line move, else the sportsbook consensus at our line (paired books, flag time vs close), else PrizePicks' goblin /
--- demon on our line (price_clv +-0.001). clv_basis says which; cons_flag_nv / cons_books = flag-time consensus P(our
--- side) at our line and the books paired at close (the tracker compares the live consensus with cons_flag_nv).
+-- PrizePicks / Underdog rows on edge rule v2 dates (sql/044, 2026-11-18, user): CLV = was our fixed -119 worth it at the
+-- close? price_clv = the CLOSING sportsbook consensus at OUR line minus the -119 break-even (119/219 = 54.34%); line_clv 0.
+-- Consensus at our line = the v2 fair price: simulated P(over | no push) at our line + the mean over closing sportsbook
+-- lines (any line, two-sided, not suspended, Pinnacle included) of (no-vig over - simulated P(over) at THAT line), from
+-- the flagging projection's distribution; P(our side | no push). Else PrizePicks' own line
+-- move (line CLV), else its goblin / demon on our line (price_clv +-0.001). clv_basis says which. cons_flag_nv =
+-- flag-time consensus at our line, cons_close_nv / cons_books = closing consensus and its books (tracker: vs 54.34%).
 -- Same columns as v_edge_results plus scope, is_final, book_count. Every game date (prior days too) is covered:
 -- it is a view over v_edge_results, nothing to backfill.
 drop materialized view if exists v_public_summary; -- sql/016 (built on v_edge_results_props / v_clv_daily)
@@ -46,27 +49,39 @@ s as (
   union all
   select x.*, x.book, 1, 1 from x
 ),
-d as (   -- sql/044: DFS rows on v2 dates, CLV from the sportsbook consensus at our line
-  select s.*, c.cons_flag_nv, c.cons_clv, c.cons_books, v.variant_dir,
+d as (   -- sql/044: DFS rows on v2 dates, the sportsbook consensus moved to OUR line with the simulated shape
+  select s.*, dd.lo as dist_lo,
+         case when f.nb > 0 then (case when s.model_side = 'over' then least(greatest(least(greatest((case when (cast(floor(s.flag_line) as int) + 1) < dd.lo then 1.0 when (cast(floor(s.flag_line) as int) + 1) >= dd.lo + dd.n then 0.0 else dd.sf[dd.off + (cast(floor(s.flag_line) as int) + 1) - dd.lo + 1] / 10000.0 end) / nullif(1 - (case when s.flag_line = floor(s.flag_line) then (case when cast(floor(s.flag_line) as int) < dd.lo then 1.0 when cast(floor(s.flag_line) as int) >= dd.lo + dd.n then 0.0 else dd.sf[dd.off + cast(floor(s.flag_line) as int) - dd.lo + 1] / 10000.0 end) - (case when (cast(floor(s.flag_line) as int) + 1) < dd.lo then 1.0 when (cast(floor(s.flag_line) as int) + 1) >= dd.lo + dd.n then 0.0 else dd.sf[dd.off + (cast(floor(s.flag_line) as int) + 1) - dd.lo + 1] / 10000.0 end) else 0 end), 0), 0.02), 0.98) + f.adj, 0.02), 0.98) else 1 - least(greatest(least(greatest((case when (cast(floor(s.flag_line) as int) + 1) < dd.lo then 1.0 when (cast(floor(s.flag_line) as int) + 1) >= dd.lo + dd.n then 0.0 else dd.sf[dd.off + (cast(floor(s.flag_line) as int) + 1) - dd.lo + 1] / 10000.0 end) / nullif(1 - (case when s.flag_line = floor(s.flag_line) then (case when cast(floor(s.flag_line) as int) < dd.lo then 1.0 when cast(floor(s.flag_line) as int) >= dd.lo + dd.n then 0.0 else dd.sf[dd.off + cast(floor(s.flag_line) as int) - dd.lo + 1] / 10000.0 end) - (case when (cast(floor(s.flag_line) as int) + 1) < dd.lo then 1.0 when (cast(floor(s.flag_line) as int) + 1) >= dd.lo + dd.n then 0.0 else dd.sf[dd.off + (cast(floor(s.flag_line) as int) + 1) - dd.lo + 1] / 10000.0 end) else 0 end), 0), 0.02), 0.98) + f.adj, 0.02), 0.98) end) end                as cons_flag_nv,
+         case when k.nb > 0 then (case when s.model_side = 'over' then least(greatest(least(greatest((case when (cast(floor(s.flag_line) as int) + 1) < dd.lo then 1.0 when (cast(floor(s.flag_line) as int) + 1) >= dd.lo + dd.n then 0.0 else dd.sf[dd.off + (cast(floor(s.flag_line) as int) + 1) - dd.lo + 1] / 10000.0 end) / nullif(1 - (case when s.flag_line = floor(s.flag_line) then (case when cast(floor(s.flag_line) as int) < dd.lo then 1.0 when cast(floor(s.flag_line) as int) >= dd.lo + dd.n then 0.0 else dd.sf[dd.off + cast(floor(s.flag_line) as int) - dd.lo + 1] / 10000.0 end) - (case when (cast(floor(s.flag_line) as int) + 1) < dd.lo then 1.0 when (cast(floor(s.flag_line) as int) + 1) >= dd.lo + dd.n then 0.0 else dd.sf[dd.off + (cast(floor(s.flag_line) as int) + 1) - dd.lo + 1] / 10000.0 end) else 0 end), 0), 0.02), 0.98) + k.adj, 0.02), 0.98) else 1 - least(greatest(least(greatest((case when (cast(floor(s.flag_line) as int) + 1) < dd.lo then 1.0 when (cast(floor(s.flag_line) as int) + 1) >= dd.lo + dd.n then 0.0 else dd.sf[dd.off + (cast(floor(s.flag_line) as int) + 1) - dd.lo + 1] / 10000.0 end) / nullif(1 - (case when s.flag_line = floor(s.flag_line) then (case when cast(floor(s.flag_line) as int) < dd.lo then 1.0 when cast(floor(s.flag_line) as int) >= dd.lo + dd.n then 0.0 else dd.sf[dd.off + cast(floor(s.flag_line) as int) - dd.lo + 1] / 10000.0 end) - (case when (cast(floor(s.flag_line) as int) + 1) < dd.lo then 1.0 when (cast(floor(s.flag_line) as int) + 1) >= dd.lo + dd.n then 0.0 else dd.sf[dd.off + (cast(floor(s.flag_line) as int) + 1) - dd.lo + 1] / 10000.0 end) else 0 end), 0), 0.02), 0.98) + k.adj, 0.02), 0.98) end) end                as cons_close_nv,
+         k.nb as cons_books, v.variant_dir,
          s.is_dfs and s.edge_rule = 'v2'                                                          as dfs_v2
   from s
-  left join lateral (
-    select avg(q.fs) as cons_flag_nv, avg(q.cs - q.fs) as cons_clv, count(q.cs) as cons_books
-    from (
-      select nv_side(f.over_price, f.under_price, s.model_side) as fs,
-             (select nv_side(cl.over_price, cl.under_price, s.model_side) from prop_closing_lines cl
-              where cl.game_id = s.game_id and cl.player_key = s.player_key and cl.market = s.market
-                and cl.book = f.book and cl.line = s.flag_line and not cl.suspended and cl.tip_utc <= now()
-              limit 1)                                                         as cs
-      from (select distinct on (l.book) l.book, l.line, l.suspended, l.over_price, l.under_price
-            from prop_lines l
-            where s.is_dfs and s.edge_rule = 'v2' and l.game_id = s.game_id and l.player_key = s.player_key
-              and l.market = s.market and l.book not in ('prizepicks', 'underdog') and l.fetched_at <= s.flagged_at
-            order by l.book, l.fetched_at desc) f
-      where f.line = s.flag_line and not f.suspended
-    ) q
-    where q.fs is not null
-  ) c on true
+  left join lateral (   -- the flagging projection's simulated distribution (sql/008): survival window of this stat
+    select d.sf, d.sf_lo[x.si] as lo, d.sf_n[x.si] as n, d.sf_off[x.si] as off
+    from projections p
+    join projection_dists d on d.run_id = p.run_id and d.game_id = p.game_id and d.player_key = p.player_key
+    cross join (select case s.market when 'pts' then 2 when 'reb' then 3 when 'ast' then 4 when 'fg3m' then 5
+                                     when 'pra' then 9 when 'pr' then 10 when 'pa' then 11 when 'ra' then 12 end as si) x
+    where s.is_dfs and s.edge_rule = 'v2' and p.game_id = s.game_id and p.player_key = s.player_key
+      and p.run_kind = 'live' and p.asof_utc <= s.flagged_at
+    order by p.asof_utc desc limit 1
+  ) dd on true
+  left join lateral (   -- flag time: each sportsbook's last line at or before the flag
+    select avg(nv_side(b.over_price, b.under_price, 'over') - least(greatest((case when (cast(floor(b.line) as int) + 1) < dd.lo then 1.0 when (cast(floor(b.line) as int) + 1) >= dd.lo + dd.n then 0.0 else dd.sf[dd.off + (cast(floor(b.line) as int) + 1) - dd.lo + 1] / 10000.0 end) / nullif(1 - (case when b.line = floor(b.line) then (case when cast(floor(b.line) as int) < dd.lo then 1.0 when cast(floor(b.line) as int) >= dd.lo + dd.n then 0.0 else dd.sf[dd.off + cast(floor(b.line) as int) - dd.lo + 1] / 10000.0 end) - (case when (cast(floor(b.line) as int) + 1) < dd.lo then 1.0 when (cast(floor(b.line) as int) + 1) >= dd.lo + dd.n then 0.0 else dd.sf[dd.off + (cast(floor(b.line) as int) + 1) - dd.lo + 1] / 10000.0 end) else 0 end), 0), 0.02), 0.98)) as adj, count(*) as nb
+    from (select distinct on (l.book) l.book, l.line, l.suspended, l.over_price, l.under_price
+          from prop_lines l
+          where s.is_dfs and s.edge_rule = 'v2' and l.game_id = s.game_id and l.player_key = s.player_key
+            and l.market = s.market and l.book not in ('prizepicks', 'underdog') and l.fetched_at <= s.flagged_at
+          order by l.book, l.fetched_at desc) b
+    where dd.sf is not null and not b.suspended and b.over_price is not null and b.under_price is not null
+  ) f on true
+  left join lateral (   -- close: every sportsbook's closing line (games that have tipped)
+    select avg(nv_side(cl.over_price, cl.under_price, 'over') - least(greatest((case when (cast(floor(cl.line) as int) + 1) < dd.lo then 1.0 when (cast(floor(cl.line) as int) + 1) >= dd.lo + dd.n then 0.0 else dd.sf[dd.off + (cast(floor(cl.line) as int) + 1) - dd.lo + 1] / 10000.0 end) / nullif(1 - (case when cl.line = floor(cl.line) then (case when cast(floor(cl.line) as int) < dd.lo then 1.0 when cast(floor(cl.line) as int) >= dd.lo + dd.n then 0.0 else dd.sf[dd.off + cast(floor(cl.line) as int) - dd.lo + 1] / 10000.0 end) - (case when (cast(floor(cl.line) as int) + 1) < dd.lo then 1.0 when (cast(floor(cl.line) as int) + 1) >= dd.lo + dd.n then 0.0 else dd.sf[dd.off + (cast(floor(cl.line) as int) + 1) - dd.lo + 1] / 10000.0 end) else 0 end), 0), 0.02), 0.98)) as adj, count(*) as nb
+    from prop_closing_lines cl
+    where s.is_dfs and s.edge_rule = 'v2' and dd.sf is not null and cl.game_id = s.game_id
+      and cl.player_key = s.player_key and cl.market = s.market and cl.book not in ('prizepicks', 'underdog')
+      and not cl.suspended and cl.over_price is not null and cl.under_price is not null and cl.tip_utc <= now()
+  ) k on true
   left join lateral (
     select case a.variant when 'demon' then case when s.model_side = 'under' then 1 else -1 end
                           when 'goblin' then case when s.model_side = 'over' then 1 else -1 end end as variant_dir
@@ -91,14 +106,16 @@ e as (
 ),
 s2 as (
   select e.*,
-         case when not e.dfs_v2 or e.dfs_line_moved then e.line_clv
-              when e.dfs_cons or e.dfs_var then coalesce(e.line_clv, 0) else e.line_clv end          as line_clv2,
+         case when not e.dfs_v2 then e.line_clv
+              when e.dfs_cons then 0
+              when e.dfs_line_moved then e.line_clv
+              when e.dfs_var then coalesce(e.line_clv, 0) else e.line_clv end                     as line_clv2,
          case when not e.dfs_v2 then e.price_clv
+              when e.dfs_cons then round((e.cons_close_nv - 119.0 / 219.0)::numeric, 3)   -- vs the -119 break-even
               when e.dfs_line_moved then null
-              when e.dfs_cons then round(e.cons_clv::numeric, 3)
               when e.dfs_var then 0.001 * e.variant_dir end                                       as price_clv2,
          case when not e.dfs_v2 then null
-              when e.dfs_line_moved then 'line' when e.dfs_cons then 'consensus' when e.dfs_var then 'pp_variant'
+              when e.dfs_cons then 'consensus' when e.dfs_line_moved then 'line' when e.dfs_var then 'pp_variant'
               when e.line_clv is not null then 'line' end                                         as clv_basis
   from e
 )
@@ -108,7 +125,8 @@ select
   profit, line_clv2 as line_clv, price_clv2 as price_clv, scope,
   version = 'morning'                                                                              as is_final,
   book_count, edge_rule, best_play, ev,
-  clv_basis, cast(cons_flag_nv as numeric(8, 4)) as cons_flag_nv, cons_books
+  clv_basis, cast(cons_flag_nv as numeric(8, 4)) as cons_flag_nv, cast(cons_close_nv as numeric(8, 4)) as cons_close_nv,
+  cons_books
 from s2;
 
 revoke all on v_edge_results_props from anon;
