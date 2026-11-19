@@ -110,6 +110,16 @@ def storage_delete(bucket: str, path: str) -> None:
         raise RuntimeError(f"storage delete {bucket}/{path}: {r.status_code} {r.text[:300]}")
 
 
+def storage_list(bucket: str, prefix: str) -> list[str]:
+    """Object names directly under `prefix` (a folder, e.g. 'music'), sorted; folders and placeholders skipped."""
+    url, h = _cfg()
+    r = requests.post(f"{url}/storage/v1/object/list/{bucket}", timeout=60, headers=h,
+                      json={"prefix": prefix.strip("/") + "/", "limit": 1000, "sortBy": {"column": "name", "order": "asc"}})
+    if r.status_code >= 300:
+        raise RuntimeError(f"storage list {bucket}/{prefix}: {r.status_code} {r.text[:300]}")
+    return sorted(o["name"] for o in r.json() if o.get("id") and not o["name"].startswith("."))
+
+
 def storage_get(bucket: str, path: str) -> bytes | None:
     """Object bytes, or None if it does not exist."""
     url, h = _cfg()

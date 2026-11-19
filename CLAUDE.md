@@ -289,6 +289,12 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   card post, no quote), and `instagram` (lighter, research-based: carousels > single images): `ig_picks` ONE carousel per
   slate (cover list + pick cards + parlay + season card, slides in `card.slides`/`card.urls`, caption "link in bio",
   5 hashtags), Mondays `ig_weekly` (weekly + season card), Stories `ig_story` (cheat sheet) and `ig_story_cashed_N`. Stories are 9:16 (1080x1920, `cards.story_frame`: the 4:5 card centered; 4:5 got zoomed/cropped on phones, user 2026-11-17).
+  **Since 2026-11-18 (user: feed carousels did badly) `ig_picks` is a REEL** (`nbaprops/content/reel.py`): the same slides
+  (hook cover "N NBA props our model likes tonight", pick cards, parlay, season) as 9:16 frames (story_frame) -> MP4 slideshow
+  via ffmpeg (runner's binary, else imageio-ffmpeg; content.yml step), Buffer type `reel` + shouldShareToFeed, cover = frame 0
+  (`card.video` / `card.thumb`, public copies `card.video_url` / `thumb_url`; `content-x` takes MP4 since sql/046). Any failure
+  -> the carousel. Music: ROYALTY-FREE tracks only (never commercial songs: infringement, IG mutes them on business
+  accounts), one per day rotating by date from Storage `content/music/` (local: data/music/); none = silent track.
   `buffer.CHANNELS` maps platform -> channel; same AUTO_FROM. Buffer IG type is `post` (several images = carousel;
   `carousel` is refused). The Content page still shows Reddit + X only. A Facebook group channel is connected but locked.
 - Local: `python -m scripts.content shortlist|picks|results|buffer [--date D] [--picks-file F] [--weekly]` -> `data/content/<date>/`.

@@ -1,4 +1,5 @@
 """Buffer helpers (nbaprops/content/buffer.py): times, drafts vs auto, quotes, categories, input schema."""
+import pytest
 import datetime as dt
 
 from nbaprops.content import buffer, cards
@@ -147,3 +148,49 @@ def test_story_frame_is_9x16_with_whole_card():
     assert (cards.STORY_W, cards.STORY_H) == (1080, 1920)
     assert "width:1080px;height:1920px" in html and "data:image/png;base64," in html
     assert "width:1000px;height:1250px" in html          # 4:5 card kept whole (not cropped / zoomed)
+
+
+def test_instagram_reel_input_and_meta():
+    row = {"post_date": "2026-11-19", "slot": "picks", "name": "ig_picks", "platform": "instagram", "body": "b",
+           "post_at": "11:00 AM"}
+    vid = {"video_url": "https://x/r.mp4", "thumb_url": "https://x/c.png"}
+    i = buffer.check_input(buffer.post_input(row, "https://x/0.png", None, NOW, images=["https://x/0.png"], video=vid))
+    assert i["assets"] == [{"video": {"url": "https://x/r.mp4", "thumbnailUrl": "https://x/c.png"}}]
+    assert i["metadata"] == {"instagram": {"type": "reel", "shouldShareToFeed": True}}
+    x = buffer.post_input({**row, "platform": "x", "name": "x_prop_1"}, "https://x/0.png", None, NOW, video=vid)
+    assert x["assets"] == [{"image": {"url": "https://x/0.png"}}]          # video is Instagram-only
+
+
+def test_reel_timing_music_rotation_and_caption():
+    import datetime as dt
+    from nbaprops.content import reel, social
+    assert reel.durations(5) == [3.0, 2.6, 2.6, 2.6, 3.0]
+    assert reel.total_sec(5) == round(3 + 2.6 * 3 + 3 - 4 * reel.FADE, 3)
+    g = reel.filter_graph(3, music=True)
+    assert "xfade=transition=fade:duration=0.35:offset=2.650" in g and "offset=4.900" in g and "afade=t=out" in g
+    assert "afade" not in reel.filter_graph(3, music=False)
+    names = ["b.mp3", "a.mp3", "notes.txt", "c.m4a"]
+    picks = {reel.track_for(dt.date(2026, 11, 19) + dt.timedelta(days=k), names) for k in range(3)}
+    assert picks == {"a.mp3", "b.mp3", "c.m4a"} and reel.track_for(dt.date(2026, 11, 19), []) is None
+    c = {"player_name": "Jayson Tatum", "team": "BOS", "side": "over", "market": "reb", "line": 7.5}
+    assert social.cover_spec([c, c], reel=True)["title"] == "2 NBA props our model likes tonight"
+    assert "in the video" in social.picks_caption([], None, "Nov 19", None, reel=True)
+
+
+def test_reel_renders_mp4(tmp_path):
+    import datetime as dt
+    import struct
+    import zlib
+    from nbaprops.content import reel
+    if not reel.ffmpeg_bin():
+        pytest.skip("no ffmpeg")
+
+    def png(path, rgb):                          # tiny solid PNG, scaled up by the filter graph
+        raw = b"".join(b"\x00" + bytes(rgb) * 9 for _ in range(16))
+        chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+        path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 9, 16, 8, 2, 0, 0, 0))
+                         + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+        return path
+    frames = [png(tmp_path / f"{k}.png", (20 * k, 200, 60)) for k in range(3)]
+    out = reel.make_reel(frames, tmp_path / "r.mp4", dt.date(2026, 11, 19), "local-none")
+    assert out.stat().st_size > 10_000

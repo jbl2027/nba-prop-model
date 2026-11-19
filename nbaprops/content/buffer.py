@@ -124,7 +124,8 @@ def due_utc(day: dt.date, post_at: str | None, now: dt.datetime | None = None) -
     return max(t or floor, floor)
 
 
-def public_copy(post_date, private_path: str | None, known: dict | None = None) -> str | None:
+def public_copy(post_date, private_path: str | None, known: dict | None = None, ext: str = "png",
+                content_type: str = "image/png") -> str | None:
     """Public URL for a card: copied from the private bucket once (random name, so it can't be guessed); `known` maps
     private path -> public URL already made (X and Threads share one copy)."""
     if not private_path:
@@ -134,8 +135,8 @@ def public_copy(post_date, private_path: str | None, known: dict | None = None) 
     data = db.storage_get(PRIVATE_BUCKET, private_path)
     if not data:
         return None
-    path = f"{post_date}/{secrets.token_urlsafe(12)}.png"
-    db.storage_put(PUBLIC_BUCKET, path, data, "image/png")
+    path = f"{post_date}/{secrets.token_urlsafe(12)}.{ext}"
+    db.storage_put(PUBLIC_BUCKET, path, data, content_type)
     url = f"{os.environ['SUPABASE_URL'].strip().rstrip('/')}/storage/v1/object/public/{PUBLIC_BUCKET}/{path}"
     if known is not None:
         known[private_path] = url
@@ -162,6 +163,18 @@ def public_slides(row: dict, known: dict | None = None) -> list[str]:
     return [u for u in (public_copy(row["post_date"], p, known) for p in card.get("slides") or []) if u]
 
 
+def public_reel(row: dict, known: dict | None = None) -> dict | None:
+    """Instagram Reel (reel.py: card.video + card.thumb private paths) -> public video + cover URLs, kept in card."""
+    card = row["card"] if isinstance(row.get("card"), dict) else {}
+    if not card.get("video"):
+        return None
+    if card.get("video_url") and card.get("thumb_url"):
+        return {"video_url": card["video_url"], "thumb_url": card["thumb_url"]}
+    v = public_copy(row["post_date"], card["video"], known, "mp4", "video/mp4")
+    t = public_copy(row["post_date"], card.get("thumb"), known)
+    return {"video_url": v, "thumb_url": t} if v else None
+
+
 def public_path(url: str | None) -> str | None:
     marker = f"/object/public/{PUBLIC_BUCKET}/"
     return url.split(marker, 1)[1] if url and marker in url else None
@@ -177,8 +190,9 @@ def auto(day: dt.date) -> bool:
 
 
 def post_input(row: dict, image: str | None, quote: str | None, now: dt.datetime | None = None,
-               images: list[str] | None = None) -> dict:
-    """Buffer CreatePostInput for one content_posts row; `images` = carousel slides (Instagram)."""
+               images: list[str] | None = None, video: dict | None = None) -> dict:
+    """Buffer CreatePostInput for one content_posts row; `images` = carousel slides, `video` = a Reel
+    ({video_url, thumb_url}, Instagram only; wins over the slides)."""
     day = dt.date.fromisoformat(str(row["post_date"])[:10])
     platform = row.get("platform") or "x"
     i = {"text": row["body"], "channelId": CHANNELS[platform], "schedulingType": "automatic", "mode": "customScheduled",
@@ -187,11 +201,13 @@ def post_input(row: dict, image: str | None, quote: str | None, now: dt.datetime
     imgs = images or ([image] if image else [])
     if quote and platform == "x":                # quote tweet: the original already shows the card
         i["metadata"] = {"twitter": {"retweet": {"id": quote, "comment": row["body"]}}}
+    elif video and platform == "instagram":
+        i["assets"] = [{"video": {"url": video["video_url"], **({"thumbnailUrl": video["thumb_url"]} if video.get("thumb_url") else {})}}]
     elif imgs:
         i["assets"] = [{"image": {"url": u}} for u in imgs[:10]]
     if platform == "instagram":
         from .social import ig_meta
-        i["metadata"] = {"instagram": ig_meta(row["name"], len(imgs[:10]))}
+        i["metadata"] = {"instagram": ig_meta(row["name"], len(imgs[:10]), reel=bool(video))}
     return i
 
 
@@ -291,12 +307,20 @@ def push(day: dt.date) -> dict:
                 continue
             img = public_image(r, known)
             quote = quote_for(r, originals) if (r.get("platform") or "x") == "x" else None
-            urls = public_slides(r, known) if slides(r) else None
-            if r.get("platform") == "instagram" and not (img or urls):
-                continue                         # Instagram needs an image
+            vid = None
+            if r.get("platform") == "instagram":
+                try:
+                    vid = public_reel(r, known)
+                except Exception as e:           # noqa: BLE001 - the carousel is the fallback
+                    print(f"buffer: reel copy failed, posting the carousel: {e}")
+            urls = public_slides(r, known) if slides(r) and not vid else None
+            if r.get("platform") == "instagram" and not (img or urls or vid):
+                continue                         # Instagram needs an image or a video
             if urls:
                 r["card"] = {**r["card"], "urls": urls}
-            inp = post_input(r, img, quote, images=urls)
+            if vid:
+                r["card"] = {**r["card"], **vid}
+            inp = post_input(r, img, quote, images=urls, video=vid)
             if r.get("buffer_id"):
                 if r.get("buffer_status") not in OPEN:
                     continue
@@ -316,7 +340,7 @@ def push(day: dt.date) -> dict:
             if res.get("__typename") != "PostActionSuccess":
                 raise RuntimeError(f"{res.get('__typename')}: {res.get('message', '')[:200]}")
             _save(r, {**_post_fields(res["post"]), "buffer_body": r["body"], "image_url": img,
-                      **({"card": r["card"]} if urls else {})})
+                      **({"card": r["card"]} if urls or vid else {})})
             out[key] += 1
         except Exception as e:                   # noqa: BLE001 - one bad post never blocks the others
             out["failed"] += 1

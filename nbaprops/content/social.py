@@ -6,8 +6,9 @@ turns only one tag into a topic), and "cashed" recaps post with the card (no quo
 
 Instagram posts much less (research 2026-11-16: carousels get ~9x the saves and ~2x the reach of single images,
 single images are falling; Stories reach followers daily without crowding the feed):
-  * feed, every slate: ONE carousel `ig_picks` (cover list of the picks, each pick card, the alt parlay card, the
-    season record card); caption = the picks, the record, "link in bio" (links don't work in captions), 5 hashtags
+  * feed, every slate: ONE post `ig_picks` (cover list of the picks, each pick card, the alt parlay card, the
+    season record card). Since 2026-11-18 (user) it is a REEL (reel.py: the same slides as a 9:16 slideshow video,
+    shared to the feed; carousels reached almost no one at our size); the carousel is the fallback. Caption = the picks, the record, "link in bio" (links don't work in captions), 5 hashtags
     (Instagram's cap since Dec 2025).
   * feed, Mondays: `ig_weekly` carousel (weekly card + season card).
   * Stories: the morning cheat sheet (`ig_story`) and the cashed recaps (`ig_story_cashed_N`, max 2).
@@ -48,10 +49,12 @@ def is_story(name: str) -> bool:
     return str(name).startswith("ig_story")
 
 
-def ig_meta(name: str, n_images: int) -> dict:
+def ig_meta(name: str, n_images: int, reel: bool = False) -> dict:
     """Buffer's InstagramPostMetadataInput (type + shouldShareToFeed are required)."""
     if is_story(name):
         return {"type": "story", "shouldShareToFeed": False}
+    if reel:
+        return {"type": "reel", "shouldShareToFeed": True}
     return {"type": "post", "shouldShareToFeed": True}     # several images = carousel (Buffer refuses 'carousel')
 
 
@@ -71,24 +74,29 @@ def record_line(season: dict | None) -> str | None:
     return f"Model record since Nov 8: {rec}"
 
 
-def cover_spec(props: list[dict]) -> dict:
-    """Slide 1: the picks as a ranked list (cards.studio_card 'list')."""
+def cover_spec(props: list[dict], reel: bool = False) -> dict:
+    """Slide 1: the picks as a ranked list (cards.studio_card 'list'); on the Reel it is the hook frame."""
     rows = []
     for c in props[:8]:
         line = c.get("sb_line") if c.get("sb_book") else c.get("best_line")
         line = line if line is not None else c.get("line")
         rows.append({"name": c["player_name"], "team": c.get("team"),
                      "value": f"{'O' if c['side'] == 'over' else 'U'} {fmt_num(line)} {SHORT.get(c['market'], '')}".strip()})
+    if reel:
+        n = len(rows)
+        return {"type": "list", "title": f"{n} NBA prop{'s' if n != 1 else ''} our model likes tonight", "rows": rows,
+                "note": "Each pick's card is next"}
     return {"type": "list", "title": "Tonight's model picks", "rows": rows, "note": "Swipe for each pick's card"}
 
 
-def picks_caption(props: list[dict], ap: dict | None, day_label: str, season: dict | None) -> str:
+def picks_caption(props: list[dict], ap: dict | None, day_label: str, season: dict | None, reel: bool = False) -> str:
     lines = [f"{i}. {pick_line(c)}" for i, c in enumerate(props, 1)]
     if ap and ap.get("legs"):
         lines.append(f"Alt line parlay: {len(ap['legs'])} legs at {ap['odds']:+d} ({BOOK.get(ap.get('book'), ap.get('book'))})")
     rec = record_line(season)
     return (f"Tonight's model picks 🏀 {day_label}\n\n" + "\n".join(lines)
-            + "\n\nSwipe for each card: our projection, the best line we found and his last 10."
+            + ("\n\nEvery pick's card is in the video: our projection, the best line we found and his last 10." if reel
+               else "\n\nSwipe for each card: our projection, the best line we found and his last 10.")
             + (f"\n\n{rec}" if rec else "")
             + "\n\nEvery pick is graded in public, losses included. Free projections and player pages: link in bio."
             + f"\n\n{IG_TAGS}")

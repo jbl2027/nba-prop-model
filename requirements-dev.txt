@@ -1,3 +1,4 @@
 # dev/test only (not installed on Actions): DuckDB runs the sql/003 view tests
 duckdb
 pytz
+imageio-ffmpeg>=0.5     # local Reel renders (reel.py); Actions uses the runner's ffmpeg

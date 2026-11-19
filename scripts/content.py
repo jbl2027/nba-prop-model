@@ -30,7 +30,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 from nbaprops import db
-from nbaprops.content import buffer, captions, cards, parlay as altp, social, xposts
+from nbaprops.content import buffer, captions, cards, parlay as altp, reel, social, xposts
 from nbaprops.content.picks import (MARKET_LABEL, build_candidates, default_selection, grade, key_absences, pick_key,
                                     units)
 
@@ -265,6 +265,13 @@ def store_posts(day: dt.date, slot: str, posts: list[dict], images: dict[str, Pa
                     images.pop(n)
                 sl.append(f"{day}/{slot}-{n}")
             row["card"] = {"slides": sl}
+        if p.get("video"):                       # Instagram Reel (reel.py): the MP4 + its cover frame
+            vp, tp = f"{day}/{slot}-{p['video']}", f"{day}/{slot}-{p['thumb']}"
+            db.storage_put(BUCKET, vp, (out_dir(day) / p["video"]).read_bytes(), "video/mp4")
+            if p["thumb"] in images:
+                db.storage_put(BUCKET, tp, images[p["thumb"]].read_bytes(), "image/png")
+                images.pop(p["thumb"])
+            row["card"] = {**row.get("card", {}), "video": vp, "thumb": tp}
         rows.append(row)
     try:                                         # keep the Content page's "posted" checkboxes across a rebuild (sql/026)
         old = db.select("content_posts", "name,platform,posted_at", {"post_date": f"eq.{day}", "slot": f"eq.{slot}"})
@@ -391,7 +398,7 @@ def cmd_picks(day: dt.date, picks_file: str | None, store: str, force: bool) -> 
            if potd_rec["wins"] + potd_rec["losses"] else None)        # no units (user, 2026-10-28)
     posts += x_pick_posts(day, potd, props, prop_imgs, copy, when, cands["game_id"].nunique(), rec)
     try:
-        posts += ig_pick_posts(day, props, prop_imgs, ap, images, when)
+        posts += ig_pick_posts(day, props, prop_imgs, ap, images, when, store)
     except Exception as e:                       # noqa: BLE001 - never blocks the picks
         print(f"instagram carousel failed: {e}")
     posts.sort(key=lambda p: clock_key(p.get("post_at")))
@@ -474,18 +481,41 @@ def season_slide(images: dict, day: dt.date) -> str | None:
 
 
 def ig_pick_posts(day: dt.date, props: list[dict], prop_imgs: list[str], ap: dict | None, images: dict,
-                  when: dict[str, str]) -> list[dict]:
-    """Instagram: ONE carousel per slate (social.py): cover list, each pick card, the parlay card, the season card."""
+                  when: dict[str, str], store: str = "local") -> list[dict]:
+    """Instagram: ONE post per slate (social.py): cover list, each pick card, the parlay card, the season card. A Reel
+    (reel.py, 2026-11-18) with the carousel slides kept as the fallback."""
     if not props:
         return []
     img = "ig-cover.png"
-    images[img] = cards.render(cards.studio_card(social.cover_spec(props), label(day)), out_dir(day) / img)
+    images[img] = cards.render(cards.studio_card(social.cover_spec(props, reel=True), label(day)), out_dir(day) / img)
     names = [img] + list(prop_imgs) + (["parlay.png"] if ap else [])
     last = season_slide(images, day)
     names = names[:9] + ([last] if last else [])
-    return [{"name": "ig_picks", "platform": "instagram", "image": img, "slides": names,
-             "body": social.picks_caption(props, ap, label(day), season_row()),
-             "post_at": when.get("x_prop_1") or when.get("parlay")}]
+    post = {"name": "ig_picks", "platform": "instagram", "image": img, "slides": names,
+            "post_at": when.get("x_prop_1") or when.get("parlay")}
+    vid = reel_video(day, names, images, store)
+    if vid:
+        post.update(video=vid, thumb="ig-reel-0.png")
+    post["body"] = social.picks_caption(props, ap, label(day), season_row(), reel=bool(vid))
+    return [post]
+
+
+def reel_video(day: dt.date, names: list[str], images: dict, store: str) -> str | None:
+    """The carousel slides as a 9:16 MP4 (reel.py); frame 0 = the Reel cover. None on any failure (carousel instead)."""
+    try:
+        frames = []
+        for k, n in enumerate(names):
+            f = f"ig-reel-{k}.png"
+            p = cards.render(cards.story_frame(images[n].read_bytes()), out_dir(day) / f, cards.STORY_W, cards.STORY_H)
+            frames.append(p)
+            if k == 0:
+                images[f] = p                    # uploaded with the post (Buffer's Reel cover)
+        reel.make_reel(frames, out_dir(day) / "ig-reel.mp4", day, store)
+        print(f"instagram reel: {len(frames)} frames, {reel.total_sec(len(frames))} s")
+        return "ig-reel.mp4"
+    except Exception as e:                       # noqa: BLE001 - never blocks the picks
+        print(f"instagram reel failed, posting the carousel: {e}")
+        return None
 
 
 def card_name(c: dict) -> str:
@@ -788,9 +818,9 @@ def cmd_cleanup() -> int:
                                                  "card": "not.is.null"})
         for c in cs["card"] if len(cs) else []:
             c = c if isinstance(c, dict) else {}
-            for sp in c.get("slides") or []:
+            for sp in (c.get("slides") or []) + [c[k] for k in ("video", "thumb") if c.get(k)]:
                 db.storage_delete(BUCKET, sp)
-            for u in c.get("urls") or []:
+            for u in (c.get("urls") or []) + [c[k] for k in ("video_url", "thumb_url") if c.get(k)]:
                 if buffer.public_path(u):
                     db.storage_delete(buffer.PUBLIC_BUCKET, buffer.public_path(u))
     except Exception as e:                       # noqa: BLE001
