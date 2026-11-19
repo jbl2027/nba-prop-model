@@ -391,7 +391,15 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   ESPN pickcenter's prediction sites (teamrankings, numberfire, accuscore, betegy) are NOT market lines, always excluded.
   M1 ratings (`nbaprops/ncaab/ratings.py`, `reference/ncaab_m1_params.json`, `reports/ncaab_m1_ratings.md`); M2 features
   (`features.py`, `roster.py` + `scripts/ncaab_players.py` player boxes, `venues.py` + GeoNames -> `reference/ncaab_venues.csv`)
-  + LightGBM residuals (`scripts/ncaab_m2.py`, `reports/ncaab_m2.md`). Next M3 = betting rule at the opening number.
+  + LightGBM residuals (`scripts/ncaab_m2.py`, `reports/ncaab_m2.md`). M3 rule at the open (`scripts/ncaab_m3.py`, `_ml.py`,
+  `reports/ncaab_m3.md`): 2025-26 spreads 56.6% / totals 56.5%; live this season totals ok, spreads not; no moneyline edge.
+  ESPN's daily `open_spread` is NOT a true opener from 2026-27 (equals close 47%): use PropLine snapshots for openers.
+  **M4 paper tracking (2026-11-19, user go; `sql/048`)**: frozen artifacts (`scripts/ncaab_m4_artifacts.py` -> reference/
+  ncaab_prior_2026.json, ncaab_lgb_*.txt, ncaab_rules.json), `nbaprops/ncaab/predict.py` = `python -m scripts.ncaab predict`
+  in `ncaab_model.yml` (dispatched by ops.ncaab_tick 08:00-09:45 ET) -> ncaab_predictions; 10:05 ET ops.ncaab_paper_log ->
+  ncaab_paper_bets (10 AM PropLine median line / best ML price, rules in ncaab_rule_config), Pinnacle close next morning,
+  `v_ncaab_paper` grades. Parity: live predictor == backtest (totals exact, margins <= 0.4 pts: home venue from past games only).
+  Nothing public; review after 2-3 weeks on the user's go.
 - History (home PC, resumable cache `data/raw/ncaab/lines/<season>.jsonl`): `python -m scripts.ncaab backfill
   --seasons 2019-2027`: sportsdataverse ESPN schedules + team box scores (back to 2003 available) and ESPN pregame lines
   per game (summary pickcenter to 2022, core odds from 2023 with opening numbers; "Live" providers skipped; untimestamped,

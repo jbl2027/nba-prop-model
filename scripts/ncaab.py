@@ -4,6 +4,8 @@
     python -m scripts.ncaab backfill --seasons 2019-2027     history (home PC, resumable): sportsdataverse schedules +
                                                              team box scores, ESPN pregame lines per game, -> Supabase
     python -m scripts.ncaab status                           row counts, mapping coverage, last fetches
+    python -m scripts.ncaab predict [--date D] [--dry-run]   M4 model predictions for today's games -> ncaab_predictions
+                                                             (ncaab_model.yml, dispatched by ops.ncaab_tick, sql/048)
 
 Seasons are ESPN years (2027 = 2026-27). Historical lines: ESPN summary pickcenter, else core odds (in-game "Live"
 providers skipped). They carry no timestamp and are mostly closing lines; core odds often add the opening number.
@@ -44,6 +46,22 @@ def cmd_daily(days: int) -> int:
     db.upsert("ncaab_runs", pd.DataFrame([{"run_date": str(today), "started_utc": now(), "finished_utc": now(),
                                            "status": "ok", "detail": detail[:2000]}]), "run_date")
     print(f"NCAAM daily: {detail}")
+    return 0
+
+
+def cmd_predict(day: dt.date, dry_run: bool = False) -> int:
+    """M4: the model's margin / total for the day's D1 games (before 10 AM ET; the paper rules run in SQL)."""
+    from nbaprops.ncaab import predict
+    if not dry_run and db.count("ncaab_runs", run_date=str(day), status="ok") == 0:
+        print("NCAAM daily ingest hasn't run today; ingesting first")
+        cmd_daily(7)
+    df = predict.predict(day)
+    if len(df):
+        print(df.round(2).to_string(index=False))
+    if dry_run:
+        print(f"dry run: {len(df)} predictions not stored")
+        return 0
+    print(f"stored {predict.store(df)} predictions for {day}")
     return 0
 
 
@@ -203,7 +221,9 @@ def parse_seasons(s: str) -> list[int]:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("task", choices=["daily", "backfill", "status"])
+    ap.add_argument("task", choices=["daily", "backfill", "status", "predict"])
+    ap.add_argument("--date", type=dt.date.fromisoformat, default=None)
+    ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--days", type=int, default=7)
     ap.add_argument("--seasons", default="2019-2027")
     ap.add_argument("--no-lines", action="store_true", help="backfill: games + box scores only")
@@ -216,6 +236,8 @@ def main(argv: list[str] | None = None) -> int:
         pass
     if a.task == "daily":
         return cmd_daily(a.days)
+    if a.task == "predict":
+        return cmd_predict(a.date or dt.datetime.now(espn.ET).date(), a.dry_run)
     if a.task == "backfill":
         return cmd_backfill(parse_seasons(a.seasons), not a.no_lines)
     return cmd_status()

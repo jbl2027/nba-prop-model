@@ -29,5 +29,5 @@ tests 2023, 2024, 2025, 2026, each reported separately. 2027 (this season) = liv
 - **M3 betting strategy**: like the NBA v2 rule: market anchor + shrunk model gap, walk-forward; bets vs the opening
   number, judged on closing-line value first, ATS second, every test season separately + this season's PropLine data.
   Success = positive CLV in each test season with opening data (2024-26) and live, and ATS > 52.4% at -110 overall.
-- **M4 live**: daily pipeline (projections before tip, pg_cron / lines.yml, Supabase tables), paper-tracked 2-3 weeks,
+- **M4 live** (built 2026-11-19, sql/048 + ncaab_model.yml): daily pipeline (projections before tip, pg_cron / lines.yml, Supabase tables), paper-tracked 2-3 weeks,
   then site / posts only on the user's go.

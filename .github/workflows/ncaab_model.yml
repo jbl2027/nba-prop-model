@@ -1,0 +1,47 @@
+name: ncaab-model
+
+# NCAAM model M4 (docs/NCAAB_MODEL_PLAN.md, sql/048): predictions for today's D1 games -> ncaab_predictions, before the
+# 10 AM ET paper-bet log (ops.ncaab_tick in SQL). Dispatched by Supabase (ops.ncaab_tick: from 08:00 ET until today's
+# predictions exist). Separate from every NBA workflow. Paper tracking only: nothing reaches the site or posts.
+on:
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "ET date (YYYY-MM-DD); blank = today"
+        default: ""
+      dry_run:
+        description: "print only, store nothing"
+        type: boolean
+        default: false
+
+concurrency:
+  group: ncaab-model
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  predict:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt scipy
+      - name: Predict
+        env:
+          DATE: ${{ inputs.date }}
+          DRY: ${{ inputs.dry_run }}
+        run: |
+          args=()
+          [ -n "$DATE" ] && args+=(--date "$DATE")
+          [ "$DRY" = "true" ] && args+=(--dry-run)
+          python -m scripts.ncaab predict "${args[@]}"

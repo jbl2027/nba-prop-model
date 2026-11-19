@@ -85,11 +85,14 @@ def colley(x: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(out, columns=["season", "team_id", "game_date", "colley"])
 
 
-def travel(x: pd.DataFrame) -> pd.DataFrame:
+def travel(x: pd.DataFrame, home_games: pd.DataFrame | None = None) -> pd.DataFrame:
+    """home_games: games used to find each team's home venue (default x; the live job adds last season)."""
     v = pd.read_csv(ROOT / "reference" / "ncaab_venues.csv", dtype={"venue_id": str}).set_index("venue_id")
     g = x[["game_id", "season", "venue_id", "home_id", "away_id", "neutral_site"]].copy()
     g["venue_id"] = g.venue_id.astype(str).str.replace(r"\.0$", "", regex=True)
-    hg = g[~g.neutral_site.fillna(False).astype(bool)]
+    hsrc = (home_games if home_games is not None else x)[["season", "venue_id", "home_id", "neutral_site"]].copy()
+    hsrc["venue_id"] = hsrc.venue_id.astype(str).str.replace(r"\.0$", "", regex=True)
+    hg = hsrc[~hsrc.neutral_site.fillna(False).astype(bool)]
     home_v = hg.groupby(["season", "home_id"]).venue_id.agg(lambda s: s.value_counts().index[0])
     allh = hg.groupby("home_id").venue_id.agg(lambda s: s.value_counts().index[0])
     def hv(season, team):
@@ -107,23 +110,29 @@ def travel(x: pd.DataFrame) -> pd.DataFrame:
     return v2
 
 
-def build(preds: pd.DataFrame, roster: pd.DataFrame) -> pd.DataFrame:
-    """preds = ratings.walk output (game rows incl. box + market columns + pred_*)."""
-    x = preds.copy()
-    fm = form(x); co = colley(x); tr = travel(x)
+def roster_before(keys: pd.DataFrame, roster: pd.DataFrame) -> pd.DataFrame:
+    """keys (season, team_id, game_date) -> the team's latest roster values from an EARLIER date (rp, tin share)."""
     ro = roster.copy()
     ro["tin_share"] = ro.tin.map(lambda d: float(sum(d.values())) if isinstance(d, dict) else 0.0)
-    # roster values known before a game = the team's previous game's values
-    ro = ro.sort_values(["season", "team_id", "game_date", "game_id"])
-    ro[["rp_b", "tin_b"]] = ro.groupby(["season", "team_id"])[["rp", "tin_share"]].shift(1)
-    rmap = ro.set_index(["game_id", "team_id"])[["rp_b", "tin_b"]]
+    ro = ro.sort_values(["game_date", "game_id"]).groupby(["season", "team_id", "game_date"], as_index=False).last()
+    ro["d"] = pd.to_datetime(ro.game_date)
+    k = keys.reset_index(drop=True).assign(_i=lambda z: range(len(z)), d=lambda z: pd.to_datetime(z.game_date))
+    m = pd.merge_asof(k.sort_values("d"), ro[["season", "team_id", "d", "rp", "tin_share"]].sort_values("d"),
+                      on="d", by=["season", "team_id"], allow_exact_matches=False)
+    return m.sort_values("_i")[["rp", "tin_share"]].reset_index(drop=True)
+
+
+def build(preds: pd.DataFrame, roster: pd.DataFrame, home_games: pd.DataFrame | None = None) -> pd.DataFrame:
+    """preds = ratings.walk output (game rows incl. box + market columns + pred_*)."""
+    x = preds.copy()
+    fm = form(x); co = colley(x); tr = travel(x, home_games)
     for side in ("home", "away"):
         p = side[0]
         k = x[["season", f"{side}_id", "game_date"]].rename(columns={f"{side}_id": "team_id"})
         f = k.merge(fm, on=["season", "team_id", "game_date"], how="left").drop(columns=["season", "team_id", "game_date"])
         f.columns = [f"{p}_f_{c}" for c in f.columns]
         c = k.merge(co, on=["season", "team_id", "game_date"], how="left")["colley"].rename(f"{p}_colley")
-        r = rmap.reindex(pd.MultiIndex.from_arrays([x.game_id, x[f"{side}_id"]])).reset_index(drop=True)
+        r = roster_before(k.reset_index(drop=True), roster)
         r.columns = [f"{p}_rp", f"{p}_tin"]
         x = pd.concat([x.reset_index(drop=True), f, c.reset_index(drop=True), r], axis=1)
     x = x.merge(tr, on="game_id", how="left")

@@ -60,10 +60,15 @@ def market(lines: pd.DataFrame) -> pd.DataFrame:
     return m.reset_index()
 
 
-def build(refresh: bool = False) -> pd.DataFrame:
-    t = pull(refresh)
+def build(refresh: bool = False, tables: dict | None = None, keep_date: str | None = None, save: bool = True) -> pd.DataFrame:
+    """tables: pre-loaded tables (the live predictor, nbaprops/ncaab/predict.py); keep_date: also keep that date's
+    not-yet-final games (no score; they get predictions, never enter a fit)."""
+    t = tables if tables is not None else pull(refresh)
     g = t["ncaab_games"].copy()
-    g = g[g.status.eq("STATUS_FINAL") & g.home_score.notna() & g.away_score.notna()]
+    g["game_date"] = pd.to_datetime(g.game_date).dt.date.astype(str)
+    final = g.status.eq("STATUS_FINAL") & g.home_score.notna() & g.away_score.notna()
+    sched = (g.game_date == keep_date) & ~final & ~g.status.isin(["STATUS_POSTPONED", "STATUS_CANCELED"]) if keep_date else False
+    g = g[final | sched].copy()
     g["n_ot"] = pd.to_numeric(g.n_ot, errors="coerce").fillna(0)
     b = t["ncaab_team_games"].copy()
     for c in ("pts", "fgm", "fga", "fg3m", "fg3a", "ftm", "fta", "oreb", "dreb", "ast", "stl", "blk", "tov", "pf"):
@@ -87,17 +92,19 @@ def build(refresh: bool = False) -> pd.DataFrame:
         x[f"{s}_ftr"] = x[f"{s}_ftm"] / x[f"{s}_fga"]
         x[f"{s}_ppp"] = x[f"{'home' if s == 'h' else 'away'}_score"] / x[f"{s}_poss"]
     # D1 by schedule volume
-    tg = pd.concat([g[["season", "home_id"]].rename(columns={"home_id": "tid"}), g[["season", "away_id"]].rename(columns={"away_id": "tid"})])
+    fin = g[g.home_score.notna()]
+    tg = pd.concat([fin[["season", "home_id"]].rename(columns={"home_id": "tid"}), fin[["season", "away_id"]].rename(columns={"away_id": "tid"})])
     cnt = tg.groupby(["season", "tid"]).size()
     d1 = set(cnt[cnt >= 10].index)
     d1 |= {(s + 1, tid) for s, tid in d1}           # early season: last season's D1 teams count too
     x["d1"] = [(s, hh) in d1 and (s, aa) in d1 for s, hh, aa in zip(x.season, x.home_id, x.away_id)]
-    m = market(t["ncaab_lines_hist"])
-    x = x.merge(m, on="game_id", how="left")
+    if "ncaab_lines_hist" in t:
+        x = x.merge(market(t["ncaab_lines_hist"]), on="game_id", how="left")
     x["game_date"] = pd.to_datetime(x.game_date).dt.date.astype(str)
     keep = [c for c in x.columns if not c.endswith("_source") and c not in ("source", "h_game_id", "a_game_id")]
     x = x[keep].sort_values(["game_date", "game_id"]).reset_index(drop=True)
-    x.to_parquet(CACHE / "games_model.parquet")
+    if save:
+        x.to_parquet(CACHE / "games_model.parquet")
     return x
 
 
