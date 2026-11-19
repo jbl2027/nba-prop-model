@@ -125,3 +125,47 @@ spread  first   no intercept    622   238   42.6  -44.2  -18.6         0.36    5
 Recommendation: M4 = live paper tracking of both markets at the 10 AM ET line with real prices, graded on Pinnacle
 close CLV and results, 2-3 weeks; nothing on the site or in posts until the user decides. ESPN's daily "open" field is
 unreliable from 2026-27 on: use PropLine snapshots for openers.
+
+## Moneylines, history (closing spread + closing moneyline, median across books; graded on wins)
+
+```
+                           rule EV >=  season     bets  win %  avg price  units  ROI %  dogs %
+    A spread vs ML (model-free)    2%    2024 1295.000   59.5     -162.0  -49.2   -3.8     1.0
+    A spread vs ML (model-free)    5%    2024  168.000   57.7     -135.0   -1.1   -0.6     2.0
+           B model at the close    2%    2024 1248.000   61.1     -165.0  -14.7   -1.2     4.0
+           B model at the close    5%    2024  224.000   56.7     -141.0   -2.8   -1.3     4.0
+   (fit B: weight on model gap)   NaN    2024    0.104    NaN        NaN    NaN    NaN     NaN
+    A spread vs ML (model-free)    2%    2025 1230.000   55.0     -145.0   25.1    2.0    14.0
+    A spread vs ML (model-free)    5%    2025  285.000   45.3     -120.0   14.5    5.1    35.0
+           B model at the close    2%    2025 1101.000   55.1     -145.0   12.0    1.1    16.0
+           B model at the close    5%    2025  297.000   45.5     -120.0    4.4    1.5    35.0
+   (fit B: weight on model gap)   NaN    2025    0.130    NaN        NaN    NaN    NaN     NaN
+    A spread vs ML (model-free)    2%    2026  952.000   53.0     -135.0  -61.6   -6.5     6.0
+    A spread vs ML (model-free)    5%    2026  225.000   53.3     -115.0   -1.0   -0.4    10.0
+           B model at the close    2%    2026  881.000   53.2     -135.0  -72.8   -8.3     8.0
+           B model at the close    5%    2026  218.000   50.5     -119.0  -14.8   -6.8    17.0
+   (fit B: weight on model gap)   NaN    2026    0.124    NaN        NaN    NaN    NaN     NaN
+```
+
+## Moneylines, live this season (PropLine best price at 10 AM ET across sportsbooks, 403 D1 games; CLV = Pinnacle closing no-vig for our side - our price's implied probability)
+
+```
+                      rule EV >=  bets  win %  avg price  units  ROI %  dogs %  CLV pp  CLV+ %
+  model rule (fair margin)    2%   217   36.9        125  -13.1   -6.0    56.0    0.10    44.4
+  model rule (fair margin)    5%   132   31.1        152  -22.9  -17.4    61.0    0.26    45.5
+  model rule (fair margin)   10%    51   19.6        365  -16.1  -31.5    86.0    1.31    52.9
+market only (10 AM spread)    2%   121   39.7       -110    9.0    7.5    45.0   -0.04    45.4
+market only (10 AM spread)    5%    45   28.9        550    9.6   21.2    76.0    1.70    71.1
+market only (10 AM spread)   10%    17   35.3        600    7.1   41.7    82.0    2.76    88.2
+```
+
+## Moneyline verdict (2026-11-19)
+- At the close (2024-26) there's no moneyline edge, model or no model: ROI -8.3% to +2.0% by season, and the model's
+  gap gets only ~0.10-0.13 of the weight next to the closing spread. ESPN has no opening moneylines, so the bet-at-the-open
+  test that works for spreads / totals can't be run on history.
+- Live this season (10 AM best price -> Pinnacle close): the model's moneyline bets lose (-6% to -31% ROI, 56-86%
+  underdogs, CLV ~0 and CLV+ 44-53%): the same weakness as this season's spreads, plus the moneyline's extra juice.
+- Model-free "spread vs moneyline" mismatches at the best 10 AM price look interesting (5%+ EV: 45 bets, +21% ROI,
+  CLV+ 71%) but it's a tiny sample of mostly long underdogs.
+- So no moneyline rule for now. M4 tracks moneylines on paper anyway (the model's and the model-free mismatch) so
+  there's live evidence by the review.
