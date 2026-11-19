@@ -386,6 +386,9 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   `ncaab_lines_hist` (ESPN's DraftKings line with the opening number); team box scores -> `ncaab_team_games`; PropLine
   team names -> ESPN (`ncaab_team_xwalk`: normalized name, `ingest.ALIASES`, then game match; unmapped kept with null);
   `ncaab_events.game_id` (both teams + tip within 3 h, either home/away order: PropLine flips neutral-site games).
+- **Model (from 2026-11-19, user's research `NCAAM Free Data Predictive Modeling.md`)**: plan + milestones in
+  `docs/NCAAB_MODEL_PLAN.md`. M0 done (`nbaprops/ncaab/dataset.py` -> data/ncaab/games_model.parquet, `reports/ncaab_m0_data.md`):
+  ESPN pickcenter's prediction sites (teamrankings, numberfire, accuscore, betegy) are NOT market lines, always excluded.
 - History (home PC, resumable cache `data/raw/ncaab/lines/<season>.jsonl`): `python -m scripts.ncaab backfill
   --seasons 2019-2027`: sportsdataverse ESPN schedules + team box scores (back to 2003 available) and ESPN pregame lines
   per game (summary pickcenter to 2022, core odds from 2023 with opening numbers; "Live" providers skipped; untimestamped,
