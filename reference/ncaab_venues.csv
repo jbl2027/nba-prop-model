@@ -1,0 +1,646 @@
+venue_id,venue,city,state,lat,lon,elev
+1997,McGrath-Phillips Arena,Chicago,IL,41.85003,-87.65005,179.0
+268,North Charleston Coliseum,North Charleston,SC,32.85462,-79.97481,6.0
+6013,Davis-Reid Alumni Gym,Georgetown,KY,38.2098,-84.55883,258.0
+6015,Maddox Student Life Center,Hobbs,NM,32.70261,-103.13604,1104.0
+5990,St. Elizabeths East Entertainment and Sports Arena,Washington,DC,38.89511,-77.03637,7.0
+4784,John A. Alario Sr. Event Center,Westwego,LA,29.90604,-90.1423,0.0
+2145,Gold Dome,Shreveport,LA,32.52515,-93.75018,44.0
+5468,Lubbock Municipal Coliseum,Lubbock,TX,33.57786,-101.85517,976.0
+4167,Toyota Center WA,Kennewick,WA,46.21125,-119.13723,124.0
+138,DCU Center,Worcester,MA,42.26259,-71.80229,147.0
+3438,Kaseya Center,Miami,FL,25.77427,-80.19366,2.0
+5239,U.S. Bank Stadium,Minneapolis,MN,44.97997,-93.26384,253.0
+5093,SSE Arena,Belfast,Northern Ireland,,,
+2181,Municipal Auditorium (MO),Kansas City,MO,39.09973,-94.57857,274.0
+1051,Cox Pavilion,Las Vegas,NV,36.17497,-115.13722,610.0
+5999,Vancouver Convention Centre,Vancouver,BC,,,
+5303,The Kelp Bed,Seaside,CA,36.61107,-121.85162,7.0
+6024,St. Vincent-St. Mary High School,Akron,OH,41.08144,-81.51901,291.0
+2608,Kendal Isaacs Gymnasium,Freeport,GB,,,
+4962,NORTH ATHLETIC COMPLEX,Moon Township,PA,,,
+2230,Memorial Gymnasium (ID),Moscow,ID,46.73239,-117.00017,786.0
+1931,Tiger Arena,Savannah,GA,32.08354,-81.09983,6.0
+2050,RAC Arena,Baltimore,MD,39.29038,-76.61219,10.0
+2096,Alumni Gym (Elon University),Elon,NC,36.10291,-79.50669,215.0
+6001,Fort Bliss,Fort Bliss,TX,31.81357,-106.41224,1186.0
+6005,Bill Harris Arena,Birmingham,AL,33.52066,-86.80249,187.0
+112,Blue Cross Arena,Rochester,NY,43.15478,-77.61556,154.0
+6009,McArthur Gymnasium,Saint Petersburg,FL,27.77086,-82.67927,13.0
+6295,Covelli Centre,Youngstown,OH,41.09978,-80.64952,259.0
+5989,Chase Fieldhouse,Wilmington,DE,39.74595,-75.54659,28.0
+1975,Carmichael Arena,Chapel Hill,NC,35.9132,-79.05584,148.0
+6294,Firestone High School,Akron,OH,41.08144,-81.51901,291.0
+3092,Findlay Toyota Center,Prescott Valley,AZ,34.61002,-112.31572,1532.0
+2978,ShoWare Center,Kent,WA,47.38093,-122.23484,13.0
+1381,St. John Arena,Columbus,OH,39.96118,-82.99879,235.0
+6305,Ed Clark High School,Las Vegas,NV,36.17497,-115.13722,610.0
+2790,Portland Expo Center (ME),Portland,ME,43.65737,-70.2589,19.0
+5451,Gateway Christian Academy,Bimini,Bahamas,,,
+1838,Scotiabank Arena,Toronto,ON,,,
+6304,Chaparral Center,Midland,TX,31.99735,-102.07791,848.0
+444,Magness Arena,Denver,CO,39.73915,-104.9847,1609.0
+5430,Baoshan Sports Center,Shanghai,China,,,
+4823,Alaska Airlines Center,Anchorage,AK,61.21806,-149.90028,31.0
+1981,Vines Convocation Center,Lynchburg,VA,37.41375,-79.14225,192.0
+2710,Silver Spurs Arena,Kissimmee,FL,28.30468,-81.41667,20.0
+2059,Millis Athletic and Convocation Center,High Point,NC,35.95569,-80.00532,281.0
+7125,Hartsell Arena,Pensacola,FL,30.42131,-87.21691,31.0
+7150,Eagles' Nest,Marietta,GA,33.9526,-84.54993,344.0
+7115,John J. Moore Athletics and Fitness Center,Jersey City,NJ,40.72816,-74.07764,9.0
+7143,Eastwood High School Gymnasium,El Paso,TX,31.75872,-106.48693,1133.0
+6292,Kerr Fitness Center,Pittsburgh,PA,40.44062,-79.99589,233.0
+7131,Rip Griffin Center,Lubbock,TX,33.57786,-101.85517,976.0
+7127,Ability 360 Sports and Fitness Center,Phoenix,AZ,33.44838,-112.07404,331.0
+2018,Cowan Spectrum,Moscow,ID,46.73239,-117.00017,786.0
+7124,Murchison Gymnasium,Santa Barbara,CA,34.42083,-119.69819,15.0
+7123,Indiana Convention Center,Indianapolis,IN,39.76838,-86.15804,218.0
+1898,Solomon Court at Cabot Center,Boston,MA,42.35843,-71.05977,14.0
+2148,George Bisacca Court at Alumni Hall,Fairfield,CT,41.14121,-73.26373,10.0
+7114,ACU Events Center,Glendale,AZ,33.53865,-112.18599,351.0
+1980,JMU Convocation Center,Harrisonburg,VA,38.44957,-78.86892,404.0
+7119,Covelli Center (Ohio State),Columbus,OH,39.96118,-82.99879,235.0
+7113,Mabee Fieldhouse,Kansas City,MO,39.09973,-94.57857,274.0
+7106,Walter E. Washington Convention Center,Washington,DC,38.89511,-77.03637,7.0
+5446,Titan Field House,Melbourne,FL,28.08363,-80.60811,6.0
+4691,Alumni Hall (RI),Providence,RI,41.82399,-71.41283,2.0
+3493,Caesars Superdome,New Orleans,LA,29.95465,-90.07507,0.0
+2013,McDonough Arena,Washington,DC,38.89511,-77.03637,7.0
+5985,Lifetime Activities Center,Salt Lake City,UT,40.76078,-111.89105,1299.0
+4811,Brookshire Grocery Arena,Bossier City,LA,32.51599,-93.73212,53.0
+7241,Teague Center,Abilene,TX,32.44874,-99.73314,524.0
+7244,Moe Kent Family Field House,Naples,FL,26.14234,-81.79596,1.0
+2222,HP Field House,Orlando,FL,28.53834,-81.37924,30.0
+1259,Total Mortgage Arena,Bridgeport,CT,41.17923,-73.18945,1.0
+2063,Burton Coliseum,Lake Charles,LA,30.21309,-93.2044,4.0
+2043,Skyhawk Arena,Martin,TN,36.3434,-88.85034,124.0
+2195,Frank Erwin Center,Austin,TX,30.26715,-97.74306,149.0
+4051,Ralston Sports and Events Center,Omaha,NE,41.25626,-95.94043,323.0
+2057,Georgia State Sports Arena,Atlanta,GA,33.749,-84.38798,320.0
+3891,NRG Stadium,Houston,TX,29.76328,-95.36327,12.0
+5455,Ford Center At The Star,Frisco,TX,33.15067,-96.82361,212.0
+241,Bojangles Coliseum,Charlotte,NC,35.22709,-80.84313,229.0
+7469,GCU Basketball Practice Facility,Phoenix,AZ,33.44838,-112.07404,331.0
+7105,South Padre Island Convention Center,South Padre Island,TX,26.10369,-97.16469,2.0
+7392,Harwood Arena,Union,NJ,40.6976,-74.2632,30.0
+2233,Mandalay Bay,Las Vegas,NV,36.17497,-115.13722,610.0
+2590,O2 Arena (ENG),London,England,,,
+3428,Salt Lake Community College,Salt Lake City,UT,40.76078,-111.89105,1299.0
+1624,Gregory Gymnasium,Austin,TX,30.26715,-97.74306,149.0
+4822,The Arena at Northwest FL St,Niceville,FL,30.51686,-86.48217,11.0
+7396,Enmarket Arena,Savannah,GA,32.08354,-81.09983,6.0
+5429,Veterans Memorial Coliseum,Portland,OR,45.52345,-122.67621,12.0
+4732,Copper Box Arena,London,England,,,
+2560,Anaheim Convention Center,Anaheim,CA,33.83529,-117.9145,48.0
+5310,Golden 1 Center,Sacramento,CA,38.58157,-121.4944,9.0
+6163,Bert Ogden Arena,Edinburg,TX,26.30174,-98.16334,30.0
+7260,JSerra Pavillion,San Juan Capistrano,CA,33.50169,-117.66255,37.0
+2607,George Q. Cannon Activities Center,Laie,HI,21.64547,-157.9225,3.0
+5445,Montego Bay Convention Centre,Montego Bay,Jamaica,,,
+4019,National Basketball Arena,Dublin,Ireland,,,
+5454,Delmar Fieldhouse,Houston,TX,29.76328,-95.36327,12.0
+5428,Winfield Dunn Center,Clarksville,TN,36.52977,-87.35945,145.0
+2097,Willett Hall,Farmville,VA,37.3021,-78.39194,94.0
+4242,American Family Field,Milwaukee,WI,43.0389,-87.90647,188.0
+7380,USS Abraham Lincoln,San Diego,CA,32.71571,-117.16472,20.0
+2122,T.M. Elmore Gymnasium,Normal,AL,,,
+906,Al McGuire Center,Milwaukee,WI,43.0389,-87.90647,188.0
+1929,Chase Arena,West Hartford,CT,41.76204,-72.74204,40.0
+4045,Alumnae Gymnasium,Rosemont,PA,,,
+4941,Pope Physical Education Center,Brooklyn,NY,40.6501,-73.94958,15.0
+3970,State Farm Stadium,Glendale,AZ,33.53865,-112.18599,351.0
+1841,crypto.com Arena,Los Angeles,CA,34.05223,-118.24368,89.0
+2029,Target Center,Minneapolis,MN,44.97997,-93.26384,253.0
+1217,Tsongas Center,Lowell,MA,42.63342,-71.31617,36.0
+5295,Kimbrell Arena,Abilene,TX,32.44874,-99.73314,524.0
+4605,Cross Insurance Center,Bangor,ME,44.79884,-68.77265,36.0
+7584,Luke Air Force Base,Glendale,AZ,33.53865,-112.18599,351.0
+1475,Wells Fargo Arena (IA),Des Moines,IA,41.60054,-93.60911,266.0
+7226,UBS Arena,Elmont,NY,40.70094,-73.71291,12.0
+5321,RP Funding Center,Lakeland,FL,28.03947,-81.9498,60.0
+7546,Coca-Cola Coliseum,Toronto,ON,,,
+7574,Cool Insuring Arena,Glens Falls,NY,43.30952,-73.64401,105.0
+5289,Freedom Hall,Louisville,KY,38.25424,-85.75941,142.0
+7560,Flagler Gymnasium,St. Augustine,FL,29.89469,-81.31452,0.0
+4566,Forbes Arena,Atlanta,GA,33.749,-84.38798,320.0
+1829,Desert Diamond Arena,Glendale,AZ,33.53865,-112.18599,351.0
+1049,Ferrell Center,Waco,TX,31.54933,-97.14667,143.0
+2172,Tom Gola Arena,Philadelphia,PA,39.95238,-75.16362,12.0
+1996,Frost Arena,Brookings,SD,44.31136,-96.79839,494.0
+1930,Holt Arena,Pocatello,ID,42.8713,-112.44553,1360.0
+3604,Alamodome,San Antonio,TX,29.42412,-98.49363,198.0
+3373,INTRUST Bank Arena,Wichita,KS,37.69224,-97.33754,396.0
+892,Ball Arena,Denver,CO,39.73915,-104.9847,1609.0
+7458,Gold Mine Gym,Long Beach,CA,33.76696,-118.18923,9.0
+10971,Sturrus Sports & Fitness Center,Grand Rapids,MI,42.96336,-85.66809,195.0
+10886,Mohegan Sun Arena Wilkes-Barre,Wilkes Barre Township,PA,,,
+10593,VisitLethbridge.com Arena,Lethbridge,AB,,,
+7329,Mullett Arena,Tempe,AZ,33.41477,-111.90931,360.0
+4066,ESPN Wide World of Sports Complex,Lake Buena Vista,FL,,,
+10970,Florida State College at Jacksonville South Campus,Jacksonville,FL,30.33218,-81.65565,5.0
+1024,Hertz Arena,Estero,FL,26.43814,-81.80675,4.0
+3313,Ruben Rodriguez Coliseum,Bayamon,Puerto Rico,,,
+2231,Island FCU Arena,Stony Brook,NY,40.92565,-73.14094,27.0
+5633,Avenir Centre,Moncton,NB,,,
+5075,Vibrant Arena at The MARK,Moline,IL,41.5067,-90.51513,176.0
+1825,Nassau Veterans Memorial Coliseum,Uniondale,NY,40.70038,-73.59291,16.0
+4539,Dugan Wellness Center,Corpus Christi,TX,27.80058,-97.39638,2.0
+2078,The Nest,Sacramento,CA,38.58157,-121.4944,9.0
+7242,Schoenecker Arena,Saint Paul,MN,44.94441,-93.09327,242.0
+4088,Rolle Activity Center,Flagstaff,AZ,35.19807,-111.65127,2104.0
+6016,Seabury Center Arena,Berea,KY,37.56869,-84.29632,312.0
+2089,Hanner Fieldhouse,Statesboro,GA,32.44879,-81.78317,77.0
+415,Klotsche Center,Milwaukee,WI,43.0389,-87.90647,188.0
+10949,John Wooden Family Fieldhouse,Xenia,OH,39.68478,-83.92965,284.0
+1653,SAP Center at San Jose,San Jose,CA,37.33939,-121.89496,26.0
+1848,KeyBank Center,Buffalo,NY,42.88645,-78.87837,183.0
+26,Norfolk Scope Arena,Norfolk,VA,36.84681,-76.28522,2.0
+4947,Corteva Coliseum,Indianapolis,IN,39.76838,-86.15804,218.0
+1246,Orleans Arena,Las Vegas,NV,36.17497,-115.13722,610.0
+722,Jim Whelan Boardwalk Hall,Atlantic City,NJ,39.36415,-74.42306,2.0
+4937,Denny Sanford Premier Center,Sioux Falls,SD,43.54369,-96.72796,448.0
+2505,The Forum (USA),Los Angeles,CA,34.05223,-118.24368,89.0
+4808,Bon Secours Wellness Arena,Greenville,SC,34.85262,-82.39401,307.0
+6282,Gateway Center,College Park,GA,33.65344,-84.44937,320.0
+5984,Kaiser Permanente Arena,Santa Cruz,CA,36.97412,-122.0308,11.0
+1946,Kress Center,Green Bay,WI,44.51916,-88.01983,180.0
+7561,Tarlton Complex,Hickory,NC,35.73319,-81.3412,350.0
+985,Smoothie King Center,New Orleans,LA,29.95465,-90.07507,0.0
+3417,Rocket Arena,Cleveland,OH,41.4995,-81.69541,199.0
+1827,State Farm Arena,Atlanta,GA,33.749,-84.38798,320.0
+516,American Airlines Center,Dallas,TX,32.78306,-96.80667,128.0
+4533,Cadence Bank Arena,Tupelo,MS,34.25807,-88.70464,85.0
+3450,Charleston Coliseum,Charleston,WV,38.34982,-81.63262,182.0
+3479,Leonard E. Merrell Center,Katy,TX,29.78579,-95.8244,42.0
+2531,Selland Arena,Fresno,CA,36.74773,-119.77237,94.0
+688,Harrah's Cherokee Center,Asheville,NC,35.60095,-82.55402,649.0
+858,CURE Insurance Arena,Trenton,NJ,40.21705,-74.74294,17.0
+3471,Summit Arena,Hot Springs,AR,34.5037,-93.05518,182.0
+7240,Raider Arena,Destin,FL,30.39353,-86.49578,7.0
+7395,Place Bell,Laval,PQ,,,
+1261,Hilliard Gates Sports Center,Fort Wayne,IN,41.1306,-85.12886,247.0
+2229,Idaho Central Arena,Boise,ID,43.6135,-116.20345,823.0
+6270,Chase Center,San Francisco,CA,37.77493,-122.41942,16.0
+4810,MGM Grand Garden Arena,Las Vegas,NV,36.17497,-115.13722,610.0
+5431,John Gray Gymnasium,George Town,Cayman Islands,,,
+11630,John Hurst Adams Gymnasium,Jacksonville,FL,30.33218,-81.65565,5.0
+2225,UVI Sports & Fitness Center,Saint Thomas,Virgin Islands,,,
+6285,Hammel Court,North Andover,MA,42.6987,-71.13506,29.0
+4809,Veterans Memorial Arena,Jacksonville,FL,30.33218,-81.65565,5.0
+1941,C. M. Tad Smith Coliseum,Oxford,MS,34.3665,-89.51925,154.0
+10642,Intuit Dome,Inglewood,CA,33.96168,-118.35313,40.0
+5036,Howard McCasland Field House,Norman,OK,35.22257,-97.43948,357.0
+2149,DeGol Arena,Loretto,PA,40.50313,-78.6303,595.0
+1753,Now Arena,Hoffman Estates,IL,42.04281,-88.0798,239.0
+7094,Wisdom Gym,Stephenville,TX,32.2207,-98.20226,388.0
+2161,Walsh Gymnasium,South Orange,NJ,40.74899,-74.26126,45.0
+1219,Matthews Arena,Boston,MA,42.35843,-71.05977,14.0
+11727,Phoenix Convention Center,Phoenix,AZ,33.44838,-112.07404,331.0
+3559,Barclays Center,Brooklyn,NY,40.6501,-73.94958,15.0
+1945,Lee E. Williams Athletics and Assembly Center,Jackson,MS,32.29876,-90.18481,85.0
+1988,R.W. Harrison HPER Complex,Itta Bena,MS,33.49512,-90.31981,40.0
+21,Giant Center,Hershey,PA,40.28592,-76.65025,129.0
+225,Mississippi Coast Coliseum,Biloxi,MS,30.39603,-88.88531,6.0
+1840,Amerant Bank Arena,Sunrise,FL,26.13397,-80.1131,1.0
+2129,The Jungle,Indianapolis,IN,39.76838,-86.15804,218.0
+7553,Pavilion (CA),San Juan Capistrano,CA,33.50169,-117.66255,37.0
+1638,Heritage Bank Center,Cincinnati,OH,39.12711,-84.51439,191.0
+7224,Climate Pledge Arena,Seattle,WA,47.60621,-122.33207,56.0
+2701,Don Taft University Center,Fort Lauderdale,FL,26.12231,-80.14338,1.0
+1949,Mortgage Matchup Center,Phoenix,AZ,33.44838,-112.07404,331.0
+1628,Rec Hall,University Park,PA,,,
+4938,CFG Bank Arena,Baltimore,MD,39.29038,-76.61219,10.0
+687,VyStar Veterans Memorial Arena,Jacksonville,FL,30.33218,-81.65565,5.0
+2105,H.O. Clemmons Arena,Pine Bluff,AR,34.22843,-92.0032,67.0
+630,Propst Arena,Huntsville,AL,34.7304,-86.58594,193.0
+349,First Horizon Coliseum,Greensboro,NC,36.07264,-79.79198,266.0
+6297,Dickies Arena,Fort Worth,TX,32.72541,-97.32085,199.0
+7259,Lee's Family Forum,Henderson,NV,36.0397,-114.98194,569.0
+2468,Legacy Arena at BJCC,Birmingham,AL,33.52066,-86.80249,187.0
+1394,Toyota Center (Houston),Houston,TX,29.76328,-95.36327,12.0
+2559,Paycom Center,Oklahoma City,OK,35.46756,-97.51643,366.0
+2931,Comerica Center,Frisco,TX,33.15067,-96.82361,212.0
+5986,Novant Health Fieldhouse,Greensboro,NC,36.07264,-79.79198,266.0
+3432,Kia Center,Orlando,FL,28.53834,-81.37924,30.0
+2139,Reynolds Coliseum,Raleigh,NC,35.7721,-78.63861,96.0
+1837,PPG Paints Arena,Pittsburgh,PA,40.44062,-79.99589,233.0
+2561,T-Mobile Center,Kansas City,MO,39.09973,-94.57857,274.0
+1834,Bridgestone Arena,Nashville,TN,36.16589,-86.78444,170.0
+1498,MassMutual Center,Springfield,MA,42.10148,-72.58981,25.0
+1842,Honda Center,Anaheim,CA,33.83529,-117.9145,48.0
+824,Simmons Bank Arena,North Little Rock,AR,34.76954,-92.26709,81.0
+2040,University Center,Hammond,LA,30.50463,-90.46293,13.0
+1911,BOK Center,Tulsa,OK,36.15398,-95.99277,220.0
+7263,LeBron James Arena,Akron,OH,41.08144,-81.51901,291.0
+5946,CareFirst Arena,Washington,DC,38.89511,-77.03637,7.0
+1828,Nationwide Arena,Columbus,OH,39.96118,-82.99879,235.0
+2163,OceanFirst Bank Center,West Long Branch,NJ,40.29039,-74.01764,9.0
+11815,Gilbert Arena,Thousand Oaks,CA,34.17056,-118.83759,270.0
+1893,Spectrum Center,Charlotte,NC,35.22709,-80.84313,229.0
+7562,Mountain America Center,Idaho Falls,ID,43.46658,-112.03414,1434.0
+4827,Convocation Center (LA),New Orleans,LA,29.95465,-90.07507,0.0
+5404,Little Caesars Arena,Detroit,MI,42.33143,-83.04575,183.0
+11624,Resorts World Event Center,Las Vegas,NV,36.17497,-115.13722,610.0
+2761,Imperial Arena,Nassau,Bahamas,,,
+4575,Hard Rock Hotel Riviera Maya,Cancun,Mexico,,,
+1943,Lahaina Civic Center,Maui,HI,,,
+7374,State Farm Field House,Kissimmee,FL,28.30468,-81.41667,20.0
+6000,Suncoast Credit Union Arena,Fort Myers,FL,26.62168,-81.84059,3.0
+12227,The Reef,Jacksonville,FL,30.33218,-81.65565,5.0
+1845,Xfinity Mobile Arena,Philadelphia,PA,39.95238,-75.16362,12.0
+7524,Acrisure Arena,Palm Springs,CA,33.8303,-116.54529,146.0
+3812,Lucas Oil Stadium,Indianapolis,IN,39.76838,-86.15804,218.0
+876,Mississippi Coliseum,Jackson,MS,32.29876,-90.18481,85.0
+1904,Reed Gym,Pocatello,ID,42.8713,-112.44553,1360.0
+10667,Elridge Blake Sports and Fitness Center,Charlotte Amalie,Virgin Islands,,,
+3423,Moda Center,Portland,OR,45.52345,-122.67621,12.0
+1928,Fredrick C. Hobdy Assembly Center,Grambling,LA,32.52765,-92.71404,93.0
+6310,Baha Mar Convention Center,Nassau,Bahamas,,,
+5242,Angel of the Winds Arena,Everett,WA,47.97898,-122.20208,25.0
+2461,Ocean Center,Daytona Beach,FL,29.21081,-81.02283,4.0
+2188,Cotterell Court,Hamilton,NY,42.82701,-75.54462,342.0
+2023,J. Lawrence Walkup Skydome,Flagstaff,AZ,35.19807,-111.65127,2104.0
+4005,Michelob ULTRA Arena,Las Vegas,NV,36.17497,-115.13722,610.0
+2210,F.G. Clark Activity Center,Baton Rouge,LA,30.44332,-91.18747,14.0
+2807,Landers Center,Southaven,MS,34.98898,-90.01259,95.0
+2081,McDougald-McLendon Arena,Durham,NC,35.99403,-78.89862,123.0
+2080,Insight Credit Union Arena at Edmunds Center,DeLand,FL,29.02832,-81.30312,12.0
+2140,Brooklyn Athletic Center,Brooklyn,NY,40.6501,-73.94958,15.0
+10793,Frontwave Arena,Oceanside,CA,33.19587,-117.37948,20.0
+780,Frost Bank Center,San Antonio,TX,29.42412,-98.49363,198.0
+11627,Casey's Center,Des Moines,IA,41.60054,-93.60911,266.0
+5470,UPMC Events Center,Moon Township,PA,,,
+2144,Detrick Gymnasium,New Britain,CT,41.66121,-72.77954,51.0
+1910,Bender Arena,Washington,DC,38.89511,-77.03637,7.0
+2073,Moore Gymnasium (FL),Daytona Beach,FL,29.21081,-81.02283,4.0
+2054,Zidian Family Arena at Beeghly Center,Youngstown,OH,41.09978,-80.64952,259.0
+2178,OU Credit Union O'rena,Rochester,MI,42.68059,-83.13382,229.0
+1906,John W. Pope Jr. Convocation Center,Buies Creek,NC,35.41322,-78.73557,63.0
+2005,Calihan Hall,Detroit,MI,42.33143,-83.04575,183.0
+4562,The Monument,Rapid City,SD,44.08054,-103.23101,988.0
+854,Hamilton Gymnasium,Denver,CO,39.73915,-104.9847,1609.0
+2228,Spokane Numerica Veterans Arena,Spokane,WA,47.65966,-117.42908,571.0
+1920,Truist Arena,Highland Heights,KY,39.03312,-84.45189,260.0
+1901,The Dedmon Center,Radford,VA,37.13179,-80.57645,567.0
+7342,Curry Arena,Charlotte,NC,35.22709,-80.84313,229.0
+2123,UNF Arena,Jacksonville,FL,30.33218,-81.65565,5.0
+1950,Betty Engelstad Sioux Center,Grand Forks,ND,47.92526,-97.03285,253.0
+1959,Reese Court,Cheney,WA,47.48739,-117.57576,717.0
+7554,Colonial Hall,White Sulphur Springs,WV,37.79651,-80.29757,566.0
+7229,Kathleen and Tom Elam Center,Martin,TN,36.3434,-88.85034,124.0
+586,Premier America Credit Union Arena,Northridge,CA,34.22834,-118.53675,246.0
+2003,Titan Gym,Fullerton,CA,33.87029,-117.92534,50.0
+358,Pensacola Bay Center,Pensacola,FL,30.42131,-87.21691,31.0
+1978,Burr Gymnasium,Washington,DC,38.89511,-77.03637,7.0
+539,LBS Financial Credit Union Pyramid,Long Beach,CA,33.76696,-118.18923,9.0
+2138,Groniger Arena,Charleston,IL,39.49615,-88.17615,204.0
+2016,Paul Porter Arena,Boiling Springs,NC,35.25429,-81.66704,269.0
+12826,Anderson Center,Dallas,PA,41.33619,-75.96325,344.0
+2085,Spiro Sports Center,Staten Island,NY,40.56233,-74.13986,21.0
+137,Hart Center Arena,Worcester,MA,42.26259,-71.80229,147.0
+7093,Knights Hall,Louisville,KY,38.25424,-85.75941,142.0
+2090,NIU Convocation Center,Dekalb,IL,41.92947,-88.75036,268.0
+4935,Freedom Hall (TN),Johnson City,TN,36.31344,-82.35347,498.0
+9548,The Coliseum,Carrollton,GA,33.58011,-85.07661,336.0
+1984,Mullins Center,Amherst,MA,42.36723,-72.51852,82.0
+2109,Gervin GameAbove Center,Ypsilanti,MI,42.24115,-83.61299,219.0
+245,Ramsey Center,Cullowhee,NC,35.31371,-83.17653,645.0
+6017,McArthur Center,St. Petersburg,FL,27.77086,-82.67927,13.0
+7339,The Field House,Commerce,TX,33.24706,-95.89997,169.0
+2211,Hilliard Center,Corpus Christi,TX,27.80058,-97.39638,2.0
+1939,Prather Coliseum,Natchitoches,LA,31.76072,-93.08627,36.0
+1847,United Center,Chicago,IL,41.85003,-87.65005,179.0
+2116,Savage Arena,Toledo,OH,41.66394,-83.55521,186.0
+12707,Tyson Events Center,Sioux City,IA,42.49999,-96.40031,366.0
+6018,Cabot Center,Boston,MA,42.35843,-71.05977,14.0
+11540,Jeffery P. Hazell Athletics Center,West Haven,CT,41.27065,-72.94705,10.0
+2017,Convocation Center (VA),Hampton,VA,37.02987,-76.34522,1.0
+2165,H&PE Arena,Houston,TX,29.76328,-95.36327,12.0
+6007,Townsley Law Arena,Lake Charles,LA,30.21309,-93.2044,4.0
+1956,M&T Bank Center at Gampel Pavilion,Storrs,CT,41.80843,-72.24952,187.0
+2203,James A. Rhodes Arena,Akron,OH,41.08144,-81.51901,291.0
+2093,Reitz Arena,Baltimore,MD,39.29038,-76.61219,10.0
+2146,McKenzie Arena,Chattanooga,TN,35.04563,-85.30968,206.0
+4603,SECU Arena,Towson,MD,39.4015,-76.60191,141.0
+7510,Ted Grant Court,Syracuse,NY,43.04812,-76.14742,121.0
+2220,Stroh Center,Bowling Green,OH,41.37477,-83.65132,212.0
+2107,Broadview Arena,Buffalo,NY,42.88645,-78.87837,183.0
+2183,Gainbridge Fieldhouse,Indianapolis,IN,39.76838,-86.15804,218.0
+2204,Dunn-Oliver Acadome,Montgomery,AL,32.36681,-86.29997,73.0
+6008,Chesapeake Employers Insurance Arena,Baltimore,MD,39.29038,-76.61219,10.0
+2164,Physical Education Complex,Baltimore,MD,39.29038,-76.61219,10.0
+1951,Jones Convocation Center,Chicago,IL,41.85003,-87.65005,179.0
+2117,Don Haskins Center,El Paso,TX,31.75872,-106.48693,1133.0
+1899,The Palestra,Philadelphia,PA,39.95238,-75.16362,12.0
+11030,Tahoe Blue Event Center,Stateline,NV,,,
+5420,Joel & Diane Bloom Wellness and Events Center,Newark,NJ,40.73566,-74.17237,9.0
+1924,Events Center (Binghamton),Binghamton,NY,42.09869,-75.91797,264.0
+5426,Jerry Richardson Indoor Stadium,Spartanburg,SC,34.94957,-81.93205,246.0
+11629,Lee & Penny Anderson Arena,Saint Paul,MN,44.94441,-93.09327,242.0
+2118,Patrick Gymnasium,Burlington,VT,44.47588,-73.21207,61.0
+1983,UW-Milwaukee Panther Arena,Milwaukee,WI,43.0389,-87.90647,188.0
+20,MVP Arena,Albany,NY,42.65258,-73.75623,45.0
+1936,Lundholm Gymnasium,Durham,NH,43.13397,-70.92645,15.0
+4606,Skip Chappelle Court in Memorial Gymnasium,Orono,ME,44.88312,-68.67198,38.0
+12825,Ratner Athletics Center,Chicago,IL,41.85003,-87.65005,179.0
+1830,Madison Square Garden,New York,NY,,,
+1965,Redhawk Center,Seattle,WA,47.60621,-122.33207,56.0
+2198,Dee Events Center,Ogden,UT,41.223,-111.97383,1311.0
+1993,Mabee Center,Tulsa,OK,36.15398,-95.99277,220.0
+2022,CFSB Center,Murray,KY,36.61033,-88.31476,163.0
+2180,Jack Stephens Center,Little Rock,AR,34.74648,-92.28959,102.0
+684,Memorial Coliseum (IN),Fort Wayne,IN,41.1306,-85.12886,247.0
+194,John M. Belk Arena,Davidson,NC,35.50233,-80.83912,256.0
+2197,Western Hall,Macomb,IL,40.45921,-90.6718,215.0
+2037,Koessler Athletic Center,Buffalo,NY,42.88645,-78.87837,183.0
+2177,Gallagher Center,Niagara Falls,NY,43.0945,-79.05671,187.0
+1979,McCarthey Athletic Center,Spokane,WA,47.65966,-117.42908,571.0
+2115,UTSA Convocation Center,San Antonio,TX,29.42412,-98.49363,198.0
+2208,Sojka Pavilion,Lewisburg,PA,40.96453,-76.88441,144.0
+2038,Allen Arena,Nashville,TN,36.16589,-86.78444,170.0
+2134,Millett Hall,Oxford,OH,39.507,-84.74523,283.0
+2064,Hytche Center,Princess Anne,MD,38.2029,-75.69243,5.0
+2160,Mohegan Sun Arena,Uncasville,CT,41.43454,-72.1098,19.0
+9639,Mercyhurst Athletic Center,Erie,PA,42.12922,-80.08506,199.0
+4585,Bernard G. Johnson Coliseum,Huntsville,TX,30.72353,-95.55078,113.0
+10887,John Glaser Arena,Philadelphia,PA,39.95238,-75.16362,12.0
+697,Pechanga Arena,San Diego,CA,32.71571,-117.16472,20.0
+2065,Worthington Arena,Bozeman,MT,45.67965,-111.03856,1468.0
+1392,FedExForum,Memphis,TN,35.14953,-90.04898,78.0
+7117,Liberty Arena (VA),Lynchburg,VA,37.41375,-79.14225,192.0
+1926,Lakefront Arena,New Orleans,LA,29.95465,-90.07507,0.0
+1903,Daskalakis Athletic Center,Philadelphia,PA,39.95238,-75.16362,12.0
+4531,Moody Coliseum (Abilene),Abilene,TX,32.44874,-99.73314,524.0
+2135,Convocation Center (OH),Athens,OH,39.32924,-82.10126,219.0
+1922,Winthrop Coliseum,Rock Hill,SC,34.92487,-81.02508,207.0
+2076,Bogota Savings Bank Center,Hackensack,NJ,40.88593,-74.04347,6.0
+479,Pauley Pavilion,Los Angeles,CA,34.05223,-118.24368,89.0
+10796,First Bank & Trust Arena,Brookings,SD,44.31136,-96.79839,494.0
+1985,Watsco Center,Coral Gables,FL,25.72149,-80.26838,3.0
+2108,Marriott Center,Provo,UT,40.23384,-111.65853,1387.0
+4052,Swinney Center,Kansas City,MO,39.09973,-94.57857,274.0
+432,Hilton Coliseum,Ames,IA,42.03471,-93.61994,287.0
+2155,Bartow Arena,Birmingham,AL,33.52066,-86.80249,187.0
+2020,M.A.C. Center,Kent,OH,41.15367,-81.35789,325.0
+2154,McAlister Field House,Charleston,SC,32.77632,-79.93275,6.0
+2008,Jersey Mike’s Arena,Piscataway,NJ,40.49927,-74.39904,30.0
+2101,Alico Arena,Fort Myers,FL,26.62168,-81.84059,3.0
+1969,Finneran Pavilion,Villanova,PA,,,
+2143,Wolstein Center,Cleveland,OH,41.4995,-81.69541,199.0
+5725,Schar Center,Elon,NC,36.10291,-79.50669,215.0
+2175,Knott Arena,Emmitsburg,MD,39.70454,-77.32693,133.0
+1839,Enterprise Center,St. Louis,MO,38.62727,-90.19789,142.0
+2087,McGuirk Arena,Mount Pleasant,MI,43.59781,-84.76751,235.0
+299,Worthen Arena,Muncie,IN,40.19338,-85.38636,284.0
+1952,Tucker Center,Tallahassee,FL,30.43826,-84.28073,62.0
+399,Mackey Arena,West Lafayette,IN,40.42587,-86.90807,186.0
+2070,G.B. Hodge Center,Spartanburg,SC,34.94957,-81.93205,246.0
+317,Schottenstein Center,Columbus,OH,39.96118,-82.99879,235.0
+1824,TD Garden,Boston,MA,42.35843,-71.05977,14.0
+1064,McKale Center at ALKEME Arena,Tucson,AZ,32.22174,-110.92648,759.0
+1055,Firestone Fieldhouse,Malibu,CA,34.02577,-118.7804,32.0
+2112,Icardo Center,Bakersfield,CA,35.37329,-119.01871,123.0
+2014,Clune Arena,Colorado Springs,CO,38.83388,-104.82136,1832.0
+360,Stephen C. O'Connell Center,Gainesville,FL,29.65163,-82.32483,54.0
+1932,CEFCU Arena,Normal,IL,40.5142,-88.99063,244.0
+2113,Gentry Center,Nashville,TN,36.16589,-86.78444,170.0
+5995,CB&S Bank Arena at Flowers Hall,Florence,AL,34.79981,-87.67725,167.0
+2007,Rose Hill Gym,Bronx,NY,,,
+2205,Al Lawson Center,Tallahassee,FL,30.43826,-84.28073,62.0
+6839,Hyland Arena,Saint Charles,MO,38.78394,-90.48123,147.0
+1972,University Arena (MI),Kalamazoo,MI,42.29171,-85.58723,239.0
+239,Halton Arena,Charlotte,NC,35.22709,-80.84313,229.0
+2072,Davey L. Whitney Complex,Lorman,MS,,,
+2141,Stabler Arena,Bethlehem,PA,40.62593,-75.37046,109.0
+1944,Alumni Gymnasium (Rider),Lawrenceville,NJ,40.29733,-74.7296,37.0
+1907,M&T Bank Arena,Hamden,CT,41.39593,-72.89677,31.0
+1218,Lawler Arena,North Andover,MA,42.6987,-71.13506,29.0
+2062,Draddy Gymnasium,Riverdale,NY,40.90056,-73.90639,55.0
+2176,Alumni Hall (Navy),Annapolis,MD,38.97859,-76.49184,12.0
+7413,Leo D. Mahoney Arena,Fairfield,CT,41.14121,-73.26373,10.0
+282,Purcell Pavilion,South Bend,IN,41.68338,-86.25001,211.0
+2187,Buccaneer Fieldhouse,Charleston,SC,32.77632,-79.93275,6.0
+1963,Yanitelli Center,Jersey City,NJ,40.72816,-74.07764,9.0
+2132,Kirby Sports Center,Easton,PA,40.68843,-75.22073,97.0
+4532,McDermott Center,San Antonio,TX,29.42412,-98.49363,198.0
+2186,Christl Arena,West Point,NY,41.39148,-73.95597,47.0
+2174,Ellis T. Johnson Arena,Morehead,KY,37.27115,-87.17638,153.0
+2173,Gersten Pavilion,Los Angeles,CA,34.05223,-118.24368,89.0
+2028,ExtraMile Arena,Boise,ID,43.6135,-116.20345,823.0
+7095,Burns Arena,St. George,UT,37.10415,-113.58412,823.0
+1995,Dahlberg Arena,Missoula,MT,46.87215,-113.994,978.0
+7340,Liberty Arena (IN),Evansville,IN,37.97476,-87.55585,118.0
+1953,Neville Arena,Auburn,AL,32.60986,-85.48078,215.0
+2137,Holmes Convocation Center,Boone,NC,36.21679,-81.67455,981.0
+2075,Knapp Center,Des Moines,IA,41.60054,-93.60911,266.0
+2152,Hooper Eblen Center,Cookeville,TN,36.16284,-85.50164,334.0
+2166,Timmons Arena,Greenville,SC,34.85262,-82.39401,307.0
+2086,Charles Koch Arena,Wichita,KS,37.69224,-97.33754,396.0
+2609,Kimmel Arena,Asheville,NC,35.60095,-82.55402,649.0
+7116,Qubein Center,High Point,NC,35.95569,-80.00532,281.0
+2150,Michael J. Hagan '85 Arena,Philadelphia,PA,39.95238,-75.16362,12.0
+2004,Leede Arena,Hanover,NH,43.70229,-72.28954,162.0
+469,Bren Events Center,Irvine,CA,33.66946,-117.82311,17.0
+6020,Viking Pavilion,Portland,OR,45.52345,-122.67621,12.0
+2083,Thomas & Mack Center,Las Vegas,NV,36.17497,-115.13722,610.0
+5994,Dale E. and Sarah Ann Fowler Events Center,Riverside,CA,33.95335,-117.39616,252.0
+2111,Viejas Arena,San Diego,CA,32.71571,-117.16472,20.0
+553,Alex G. Spanos Center,Stockton,CA,37.9577,-121.29078,4.0
+1937,Pan American Center,Las Cruces,NM,32.31232,-106.77834,1191.0
+2053,Arena-Auditorium,Laramie,WY,41.31137,-105.5911,2184.0
+2142,Bud Walton Arena,Fayetteville,AR,36.06258,-94.15743,427.0
+1966,Great Southern Bank Arena,Springfield,MO,37.21533,-93.29824,396.0
+1948,McLeod Center,Cedar Falls,IA,42.52776,-92.44547,268.0
+2012,Sharp Gymnasium,Houston,TX,29.76328,-95.36327,12.0
+557,Pete Maravich Assembly Center,Baton Rouge,LA,30.44332,-91.18747,14.0
+2071,Mizzou Arena,Columbia,MO,38.95171,-92.33407,215.0
+2114,Reed Arena,College Station,TX,30.62798,-96.33441,103.0
+363,Carver-Hawkeye Arena,Iowa City,IA,41.66113,-91.53017,204.0
+2131,Bramlage Coliseum,Manhattan,KS,39.18361,-96.57167,311.0
+1927,John Paul Jones Arena,Charlottesville,VA,38.02931,-78.47668,142.0
+1925,Coleman Coliseum,Tuscaloosa,AL,33.20984,-87.56917,68.0
+251,Rupp Arena,Lexington,KY,37.98869,-84.47772,295.0
+1921,Bodford Arena,Greensboro,NC,36.07264,-79.79198,266.0
+1958,UPMC Cooper Fieldhouse,Pittsburgh,PA,40.44062,-79.99589,233.0
+1962,Colonial Life Arena,Columbia,SC,34.00071,-81.03481,89.0
+2119,Cassell Coliseum,Blacksburg,VA,37.22957,-80.41394,633.0
+2206,McCamish Pavilion,Atlanta,GA,33.749,-84.38798,320.0
+2179,Thomas M. Ryan Center,Kingston,RI,41.48038,-71.52256,75.0
+135,Conte Forum,Chestnut Hill,MA,42.33065,-71.16616,60.0
+2066,Corbett Sports Center,Greensboro,NC,36.07264,-79.79198,266.0
+2044,Food City Center,Knoxville,TN,35.96064,-83.92074,276.0
+540,Stan Sheriff Center,Honolulu,HI,21.30694,-157.85833,5.0
+1918,Galen Center,Los Angeles,CA,34.05223,-118.24368,89.0
+812,Mott Athletics Center,San Luis Obispo,CA,35.28275,-120.65962,71.0
+2082,SRC Arena,Riverside,CA,33.95335,-117.39616,252.0
+1960,America First Events Center,Cedar City,UT,37.67748,-113.06189,1782.0
+475,Moby Arena,Fort Collins,CO,40.58526,-105.08442,1525.0
+7264,ICCU Arena,Moscow,ID,46.73239,-117.00017,786.0
+1977,Matthew Knight Arena,Eugene,OR,44.05207,-123.08675,131.0
+833,Desert Financial Arena,Tempe,AZ,33.41477,-111.90931,360.0
+789,The Sobrato Center,San Francisco,CA,37.77493,-122.41942,16.0
+782,Alaska Airlines Arena,Seattle,WA,47.60621,-122.33207,56.0
+820,Maples Pavilion,Stanford,CA,37.42411,-122.16608,23.0
+6853,LionTree Arena,San Diego,CA,32.71571,-117.16472,20.0
+11561,Hornet Pavilion,Sacramento,CA,38.58157,-121.4944,9.0
+544,Leavey Center,Santa Clara,CA,37.35411,-121.95524,23.0
+488,University Credit Union Pavilion,Moraga,CA,37.83493,-122.12969,152.0
+2212,University Credit Union Center,Davis,CA,38.54491,-121.74052,16.0
+461,Lawlor Events Center,Reno,NV,39.52963,-119.8138,1373.0
+506,Gill Coliseum,Corvallis,OR,44.56457,-123.26204,71.0
+2168,Bank of Colorado Arena,Greeley,CO,40.42331,-104.70913,1425.0
+2128,Dee Glen Smith Spectrum,Logan,UT,41.73549,-111.83439,1382.0
+501,Jenny Craig Pavilion,San Diego,CA,32.71571,-117.16472,20.0
+7509,Foster Pavilion,Waco,TX,31.54933,-97.14667,143.0
+1938,The Super Pit,Denton,TX,33.21484,-97.13307,201.0
+64,PeoplesBank Arena,Hartford,CT,41.76371,-72.68509,18.0
+7317,Moody Center,Austin,TX,30.26715,-97.74306,149.0
+2126,Fertitta Center,Houston,TX,29.76328,-95.36327,12.0
+2030,KFC Yum! Center,Louisville,KY,38.25424,-85.75941,142.0
+3093,Delta Center,Salt Lake City,UT,40.76078,-111.89105,1299.0
+914,Save Mart Center,Fresno,CA,36.74773,-119.77237,94.0
+470,The Thunderdome,Santa Barbara,CA,34.42083,-119.69819,15.0
+2052,Beasley Coliseum,Pullman,WA,46.73127,-117.17962,717.0
+2024,The Pit,Albuquerque,NM,35.08449,-106.65114,1511.0
+2196,Jon M. Huntsman Center,Salt Lake City,UT,40.76078,-111.89105,1299.0
+1992,Gallagher-Iba Arena,Stillwater,OK,36.11561,-97.05837,273.0
+2094,The Barn by Blue Cross and Blue Shield of Minnesota,Minneapolis,MN,44.97997,-93.26384,253.0
+4534,Global Credit Union Arena,Phoenix,AZ,33.44838,-112.07404,331.0
+2207,CU Events Center,Boulder,CO,40.01499,-105.27055,1624.0
+2130,Pete Mathews Coliseum,Jacksonville,AL,33.81382,-85.7613,216.0
+5168,The Sandy and John Black Pavilion at Ole Miss,Oxford,MS,34.3665,-89.51925,154.0
+7507,Event Center,Huntsville,AL,34.7304,-86.58594,193.0
+2153,UTRGV Fieldhouse,Edinburg,TX,26.30174,-98.16334,30.0
+1896,Montagne Center,Beaumont,TX,30.08605,-94.10185,5.0
+1908,Farris Center,Conway,AR,35.0887,-92.4421,95.0
+2127,State Farm Center,Champaign,IL,40.11642,-88.24338,225.0
+2171,Allen Fieldhouse,Lawrence,KS,38.97167,-95.23525,263.0
+2009,Reed Green Coliseum,Hattiesburg,MS,31.32712,-89.29034,52.0
+5059,Baxter Arena,Omaha,NE,41.25626,-95.94043,323.0
+5433,Scheels Center,Fargo,ND,46.87719,-96.7898,276.0
+11954,EECU Center,Stephenville,TX,32.2207,-98.20226,388.0
+3416,College Park Center,Arlington,TX,32.73569,-97.10807,184.0
+2159,Athletics-Recreation Center,Valparaiso,IN,41.47309,-87.06114,242.0
+2462,Ford Center,Evansville,IN,37.97476,-87.55585,118.0
+406,Carver Arena,Peoria,IL,40.69365,-89.58899,153.0
+1989,Joseph G. Echols Hall,Norfolk,VA,36.84681,-76.28522,2.0
+2049,Reynolds Center,Tulsa,OK,36.15398,-95.99277,220.0
+2010,Strahan Arena at the University Events Center,San Marcos,TX,29.88327,-97.94139,188.0
+2182,Chace Athletic Center,Smithfield,RI,41.92204,-71.54951,84.0
+2190,Banterra Center,Carbondale,IL,37.72727,-89.21675,126.0
+1990,Welsh-Ryan Arena,Evanston,IL,42.04114,-87.69006,187.0
+2091,UCCU Center,Orem,UT,40.2969,-111.69465,1455.0
+2194,Schollmaier Arena,Fort Worth,TX,32.72541,-97.32085,199.0
+2048,Avron B. Fogelman Arena in the Devlin Fieldhouse,New Orleans,LA,29.95465,-90.07507,0.0
+1961,Moody Coliseum (Dallas),Dallas,TX,32.78306,-96.80667,128.0
+496,Haas Pavilion,Berkeley,CA,37.87159,-122.27275,52.0
+7508,F&M Bank Arena,Clarksville,TN,36.52977,-87.35945,145.0
+2136,Chiles Center,Portland,OR,45.52345,-122.67621,12.0
+1947,Chaifetz Arena,St. Louis,MO,38.62727,-90.19789,142.0
+1933,Gentile Arena,Chicago,IL,41.85003,-87.65005,179.0
+2193,Mitchell Center,Mobile,AL,30.69436,-88.04305,3.0
+2033,First National Bank Arena,Jonesboro,AR,35.8423,-90.70428,99.0
+373,Cajundome,Lafayette,LA,30.22409,-92.01984,11.0
+2120,LJVM Coliseum,Winston-Salem,NC,36.09986,-80.24422,293.0
+5427,Wintrust Arena,Chicago,IL,41.85003,-87.65005,179.0
+353,CHI Health Center Omaha,Omaha,NE,41.25626,-95.94043,323.0
+1991,Lloyd Noble Center,Norman,OK,35.22257,-97.43948,357.0
+2041,Yuengling Center,Tampa,FL,27.94752,-82.45843,1.0
+5060,T-Mobile Arena,Las Vegas,NV,36.17497,-115.13722,610.0
+1955,TD Arena,Charleston,SC,32.77632,-79.93275,6.0
+522,Resch Center,Ashwaubenon,WI,44.48221,-88.0701,185.0
+2191,Pete Hanna Center,Homewood,AL,33.47177,-86.80082,203.0
+2079,William R. Johnson Coliseum,Nacogdoches,TX,31.60351,-94.65549,92.0
+7511,Joan Perry Brock Center,Farmville,VA,37.3021,-78.39194,94.0
+1971,E.A. Diddle Arena,Bowling Green,KY,36.99032,-86.4436,161.0
+348,Kohl Center,Madison,WI,43.07305,-89.40123,267.0
+1826,Prudential Center,Newark,NJ,40.73566,-74.17237,9.0
+2098,Curb Event Center Arena,Nashville,TN,36.16589,-86.78444,170.0
+1917,Show Me Center,Cape Girardeau,MO,37.30588,-89.51815,108.0
+4569,Pinnacle Bank Arena,Lincoln,NE,40.8,-96.66696,367.0
+999,Lenovo Center,Raleigh,NC,35.7721,-78.63861,96.0
+1942,Bryce Jordan Center,University Park,PA,,,
+2125,Charles E. Smith Center,Washington,DC,38.89511,-77.03637,7.0
+1982,Thomas Assembly Center,Ruston,LA,32.52321,-92.63793,102.0
+2061,b1Bank Fant Coliseum,Monroe,LA,32.50931,-92.1193,23.0
+5777,Fiserv Forum,Milwaukee,WI,43.0389,-87.90647,188.0
+2095,Humphrey Coliseum,Starkville,MS,33.45049,-88.81961,101.0
+2088,Stegeman Coliseum,Athens,GA,33.96095,-83.37794,228.0
+1987,Breslin Center,East Lansing,MI,42.73698,-84.48387,261.0
+2047,United Supermarkets Arena,Lubbock,TX,33.57786,-101.85517,976.0
+2084,Memorial Gymnasium (TN),Nashville,TN,36.16589,-86.78444,170.0
+1915,Baptist Health Arena,Richmond,KY,37.74786,-84.29465,289.0
+2021,Hill Field House,Baltimore,MD,39.29038,-76.61219,10.0
+2216,Ocean Bank Convocation Center,Miami,FL,25.77427,-80.19366,2.0
+1957,Memorial Hall (DE),Dover,DE,39.15817,-75.52437,9.0
+2157,Trask Coliseum,Wilmington,NC,34.23556,-77.94604,9.0
+2015,VyStar Arena,Kennesaw,GA,34.02343,-84.61549,332.0
+1919,First Community Arena,Edwardsville,IL,38.81144,-89.95316,165.0
+2027,William J. Nicks Building,Prairie View,TX,30.09327,-95.98773,82.0
+2170,Hulman Center,Terre Haute,IN,39.4667,-87.41391,152.0
+1916,William H. Pitt Center,Fairfield,CT,41.14121,-73.26373,10.0
+1923,John J. Lee Amphitheater,New Haven,CT,41.30815,-72.92816,18.0
+4485,Kennedy Family Athletic Complex,Lowell,MA,42.63342,-71.31617,36.0
+11945,UWF Field House,Pensacola,FL,30.42131,-87.21691,31.0
+2199,Hope Coliseum,Morgantown,WV,39.62953,-79.9559,271.0
+4484,Addition Financial Arena,Orlando,FL,28.53834,-81.37924,30.0
+2002,Levien Gymnasium,New York,NY,,,
+2189,Bob Carpenter Center,Newark,DE,39.68372,-75.74966,38.0
+1994,Swisher Gymnasium,Jacksonville,FL,30.33218,-81.65565,5.0
+2046,Templeton Center,Clinton,SC,34.47263,-81.88066,206.0
+1999,Case Gym,Boston,MA,42.35843,-71.05977,14.0
+2001,Hynes Athletics Center,New Rochelle,NY,40.91149,-73.78235,26.0
+2209,Lavietes Pavilion,Cambridge,MA,42.3751,-71.10561,5.0
+1934,McCann Arena,Poughkeepsie,NY,41.70037,-73.92097,62.0
+2051,Siegel Center,Richmond,VA,37.55376,-77.46026,64.0
+7341,Merkert Gymnasium,South Easton,MA,,,
+2110,Abessinio Court at Eleanor R. Baldwin Arena,Boca Raton,FL,26.35869,-80.0831,4.0
+2201,Williams Arena at Minges Coliseum,Greenville,NC,35.61266,-77.36635,18.0
+2200,Kaplan Arena,Williamsburg,VA,37.2707,-76.70746,25.0
+1912,Littlejohn Coliseum,Clemson,SC,34.68344,-82.83737,221.0
+2133,XFINITY Center,College Park,MD,38.98067,-76.93692,21.0
+2092,Simon Skjodt Assembly Hall,Bloomington,IN,39.16533,-86.52639,235.0
+207,Dean E. Smith Center,Chapel Hill,NC,35.9132,-79.05584,148.0
+201,Fifth Third Arena,Cincinnati,OH,39.12711,-84.51439,191.0
+192,Nutter Center,Dayton,OH,39.75895,-84.19161,225.0
+2036,Pizzitola Sports Center,Providence,RI,41.82399,-71.41283,2.0
+2042,Reilly Center,Saint Bonaventure,NY,42.08034,-78.47502,435.0
+4486,Robins Center,Richmond,VA,37.55376,-77.46026,64.0
+2039,UD Arena,Dayton,OH,39.75895,-84.19161,225.0
+10675,Jack and Ruth Ann Hill Convocation Center,Statesboro,GA,32.44879,-81.78317,77.0
+7107,Atlantic Union Bank Center,Harrisonburg,VA,38.44957,-78.86892,404.0
+4489,Trojan Arena,Troy,AL,31.80877,-85.96995,165.0
+4308,The HTC Center,Conway,SC,33.836,-79.04781,10.0
+1940,Chartway Arena,Norfolk,VA,36.84681,-76.28522,2.0
+1935,Cam Henderson Center,Huntington,WV,38.41925,-82.44515,173.0
+1964,JMA Wireless Dome,Syracuse,NY,43.04812,-76.14742,121.0
+2025,Petersen Events Center,Pittsburgh,PA,40.44062,-79.99589,233.0
+1973,Cintas Center,Cincinnati,OH,39.12711,-84.51439,191.0
+146,Amica Mutual Pavilion,Providence,RI,41.82399,-71.41283,2.0
+2032,Hinkle Fieldhouse,Indianapolis,IN,39.76838,-86.15804,218.0
+1914,Cameron Indoor Stadium,Durham,NC,35.99403,-78.89862,123.0
+2019,Carnesecca Arena,Queens,NY,40.68149,-73.83652,12.0
+5309,Stony Brook Arena,Stony Brook,NY,40.92565,-73.14094,27.0
+2011,Liacouras Center,Philadelphia,PA,39.95238,-75.16362,12.0
+1976,Broadview Center,Albany,NY,42.65258,-73.75623,45.0
+1823,Capital One Arena,Washington,DC,38.89511,-77.03637,7.0
+1902,Tudor Fieldhouse,Houston,TX,29.76328,-95.36327,12.0
+1396,Benchmark International Arena,Tampa,FL,27.94752,-82.45843,1.0
+1986,Crisler Center,Ann Arbor,MI,42.27756,-83.74088,269.0
+5432,Sanford Coyote Sports Center,Vermillion,SD,42.77944,-96.92921,374.0
+1970,Cameron Hall,Lexington,VA,37.78402,-79.44282,324.0
+1913,Newman Arena,Ithaca,NY,42.44063,-76.49661,125.0
+7393,GSU Convocation Center,Atlanta,GA,33.749,-84.38798,320.0
+1895,Credit Union 1 Arena,Chicago,IL,41.85003,-87.65005,179.0
+1900,Jadwin Gymnasium,Princeton,NJ,40.34872,-74.65905,62.0
+2167,EagleBank Arena,Fairfax,VA,38.84622,-77.30637,131.0
+2192,Provident Credit Union Event Center,San Jose,CA,37.33939,-121.89496,26.0
+2077,Smith-Hammond-Middleton Memorial Center,Orangeburg,SC,33.49182,-80.85565,74.0
+2067,David R. Stopher Gymnasium,Thibodaux,LA,29.79576,-90.82287,4.0
+1897,Murphy Center,Murfreesboro,TN,35.84562,-86.39027,186.0
+2058,David S. Mack Sports and Exhibition Complex,Hempstead,NY,40.70621,-73.61874,17.0
+4796,Sanford Pentagon,Sioux Falls,SD,43.54369,-96.72796,448.0
+1974,Hawkins Arena,Macon,GA,32.84069,-83.6324,112.0
+12371,James T. Morris Arena,Indianapolis,IN,39.76838,-86.15804,218.0
+7239,Rock Hill Sports & Event Center,Rock Hill,SC,34.92487,-81.02508,207.0
+3282,Palazzo dello Sport,Rome,Italy,,,

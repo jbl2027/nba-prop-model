@@ -389,6 +389,9 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
 - **Model (from 2026-11-19, user's research `NCAAM Free Data Predictive Modeling.md`)**: plan + milestones in
   `docs/NCAAB_MODEL_PLAN.md`. M0 done (`nbaprops/ncaab/dataset.py` -> data/ncaab/games_model.parquet, `reports/ncaab_m0_data.md`):
   ESPN pickcenter's prediction sites (teamrankings, numberfire, accuscore, betegy) are NOT market lines, always excluded.
+  M1 ratings (`nbaprops/ncaab/ratings.py`, `reference/ncaab_m1_params.json`, `reports/ncaab_m1_ratings.md`); M2 features
+  (`features.py`, `roster.py` + `scripts/ncaab_players.py` player boxes, `venues.py` + GeoNames -> `reference/ncaab_venues.csv`)
+  + LightGBM residuals (`scripts/ncaab_m2.py`, `reports/ncaab_m2.md`). Next M3 = betting rule at the opening number.
 - History (home PC, resumable cache `data/raw/ncaab/lines/<season>.jsonl`): `python -m scripts.ncaab backfill
   --seasons 2019-2027`: sportsdataverse ESPN schedules + team box scores (back to 2003 available) and ESPN pregame lines
   per game (summary pickcenter to 2022, core odds from 2023 with opening numbers; "Live" providers skipped; untimestamped,

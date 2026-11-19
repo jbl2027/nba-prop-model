@@ -1,0 +1,10 @@
+{
+ "params": {
+  "hl": Infinity,
+  "lam": 4,
+  "lam_p": 2,
+  "carry": 0.85,
+  "carry_p": 0.6
+ },
+ "note": "2026-11-19 M2: roster prior (c0 0.6 c1 0.6: 8.946) and team HCA (8.939, 3x slower) did not beat M1 (8.943) on 2020/2022 -> M1 ratings; roster enters via LightGBM features"
+}
