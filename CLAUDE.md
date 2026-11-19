@@ -232,6 +232,10 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   the card images keep the 21+ footer). The daily props Reddit post always opens with "**Record: W-L**", a blank line, then last night with its record and
   units in bold and ✅/❌ (user's posted format 2026-11-14; pick header with its write-up on the next line; bold numbers in the footer; counts from 2026-11-08, the Monte Carlo switch, since 2026-11-11: `scripts/content.py` RECORD_FROM),
   and ends (after the last prop) with the whole model's record paragraph from v_public_summary 'season' (`captions.props_footer`, user 2026-11-12), replacing any record line the agent wrote.
+- Marketing leans (2026-11-19, user: ~4 v2 flags a day left 1 post): the shortlist also gets `tier` 'lean' candidates =
+  the v2 rule's next-best plays (rule_ev >= `picks.LEAN_EV_MIN` 1%, one per player, unflagged players only), ranked below
+  every flag; the agent fills to 4-5 props with them. Posts only: site, board and public record unchanged (the posted
+  props record in the Reddit post does include them). Rollback: LEAN_EV_MIN = 1.0.
 - Alt-line parlay (`nbaprops/content/parlay.py`, replaced the model-overs card 2026-10-30): 3-4 over candidates, each
   bumped down a sportsbook milestone rung (>= 1 below the main line and our projection, cleared in >= 80% of his last 10,
   leg -150 to -600), ONE book (DK / FD / BetMGM / Fanatics), different games, total -115 to +150; built at shortlist time

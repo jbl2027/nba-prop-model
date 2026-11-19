@@ -31,7 +31,7 @@ import pandas as pd
 
 from nbaprops import db
 from nbaprops.content import buffer, captions, cards, parlay as altp, reel, social, xposts
-from nbaprops.content.picks import (MARKET_LABEL, build_candidates, default_selection, grade, key_absences, pick_key,
+from nbaprops.content.picks import (MARKET_LABEL, build_candidates, pool, default_selection, grade, key_absences, pick_key,
                                     units)
 
 ET = ZoneInfo("America/New_York")
@@ -45,7 +45,7 @@ POTD_ON = False
 AGENT_ON = True
 AGENT_DEADLINE_ET = dt.time(11, 55)    # picks wait for the agent (runs 10:40 and 11:40 ET) until then, then use rules
 SHORTLIST_COLS = ["key", "player_key", "player_name", "team", "matchup", "tip_utc", "market", "stat_label", "side",
-                  "line", "projection", "edge_ratio", "edge_type", "best_play", "model_prob", "book_prob", "proj_min", "l5_min",
+                  "line", "projection", "edge_ratio", "edge_type", "best_play", "tier", "model_prob", "book_prob", "proj_min", "l5_min",
                   "season_avg", "season_avg_label",
                   "season_games", "season_hits", "l10_avg", "l10_hits", "l10_n", "book_count", "sb_book", "sb_line",
                   "sb_price", "best_book", "best_line", "best_price", "p_play", "injury_status", "confidence",
@@ -72,7 +72,7 @@ def load_candidates(day: dt.date) -> pd.DataFrame:
     now = dt.datetime.now(dt.timezone.utc).isoformat()
     edges = edges[edges["tip_utc"] > now]                       # games not started
     proj = db.select("v_projections_latest", "player_key,player_name,team,min,p_play", {"game_date": f"eq.{day}"})
-    keys = sorted(edges.loc[edges["flagged"], "player_key"].dropna().unique())
+    keys = sorted(pool(edges)["player_key"].dropna().unique())          # flags + marketing leans
     absent = proj[(proj["min"].fillna(0) >= 24) & (proj["p_play"].fillna(1) <= 0.25)]["player_key"].tolist()
     with ThreadPoolExecutor(8) as ex:
         logs = dict(zip(keys, ex.map(lambda k: db.rpc("player_game_log", p_player_key=k), keys)))

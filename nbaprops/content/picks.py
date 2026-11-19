@@ -1,6 +1,9 @@
 """Pick shortlist, red flags, default selection and grading for the daily posts.
 
-A candidate is one flagged prop (prop_edges_grouped, best offer per player+market+side). Red flags mark projections
+A candidate is one flagged prop (prop_edges_grouped, best offer per player+market+side), tier 'edge'. Since 2026-11-19
+(user: too few posts under edge rule v2, ~4 flags a day) the posts may also use 'lean' candidates: the v2 rule's next-best
+plays (rule_ev >= LEAN_EV_MIN, one per player, not flagged). Marketing only: the site, the board and the public record
+still count flags only; leans rank below every edge. Red flags mark projections
 that disagree with the market for reasons the model may not see yet (role change, injury, rookie prior, thin market).
 The morning agent reviews the clean shortlist (plus news) and may override the default selection with a picks file.
 """
@@ -29,6 +32,7 @@ MAX_EDGE_RATIO = 4.0                         # bigger "edges" than this are usua
 MAX_PROB_EDGE_RATIO = 3.0   # same screen for M8 probability edges (2026-11-07: 3x ~ the top 1.5% of flags, as 4x was)
 MAX_V2_EDGE_RATIO = 5.0     # edge rule v2 (sql/042): strength = EV / 3%, so 5x = 15% EV (the shrink already discounts the sim)
 MIN_SEASON_GAMES = 2
+LEAN_EV_MIN = 0.01          # marketing-only leans (v2 dates): expected return >= 1% at the best offer (site flags: 3%)
 
 
 def season_start(day: dt.date) -> dt.date:
@@ -122,14 +126,31 @@ def best_offer(offers: list[dict], books: tuple[str, ...], side: str) -> dict | 
     return min(ok, key=lambda o: (o["line"] if side == "over" else -o["line"], -(o.get("price") or -999)))
 
 
+def pool(edges: pd.DataFrame) -> pd.DataFrame:
+    """Shortlist rows: every flagged prop (tier 'edge') + on v2 dates the leans (tier 'lean'): unflagged props with
+    rule_ev >= LEAN_EV_MIN, a model side and a real sportsbook / PrizePicks best offer (not Pinnacle), the player's
+    best one, players without a flag only."""
+    ok = ~edges["suspended"].fillna(False).astype(bool)
+    flagged = edges[edges["flagged"].fillna(False).astype(bool) & ok].assign(tier="edge")
+    if "rule_ev" not in edges or "edge_rule" not in edges:
+        return flagged
+    ev = pd.to_numeric(edges["rule_ev"], errors="coerce")
+    lean = edges[ok & ~edges["flagged"].fillna(False).astype(bool) & (edges["edge_rule"] == "v2") & (ev >= LEAN_EV_MIN)
+                 & edges["model_side"].notna() & (edges["best_book"] != "pinnacle")
+                 & ~edges["player_key"].isin(set(flagged["player_key"]))].copy()
+    lean["_ev"] = ev[lean.index]
+    lean = lean.sort_values("_ev", ascending=False).drop_duplicates(["game_id", "player_key"]).drop(columns="_ev")
+    return pd.concat([flagged, lean.assign(tier="lean")], ignore_index=True)
+
+
 def build_candidates(day: dt.date, edges: pd.DataFrame, proj: pd.DataFrame, logs: dict[str, list[dict]],
                      out_by_team: dict[str, list[str]] | None = None) -> pd.DataFrame:
-    """One row per flagged prop with recent form, minutes and red flags (pure; inputs from Supabase).
+    """One row per shortlist prop (pool(): flags + leans) with recent form, minutes and red flags (pure; inputs from Supabase).
 
     out_by_team: regular rotation players ruled out today, per team (see key_absences)."""
     rows = []
     pm = proj.set_index("player_key")["min"].to_dict() if len(proj) else {}
-    for e in edges[edges["flagged"] & ~edges["suspended"].fillna(False)].to_dict("records"):
+    for e in pool(edges).to_dict("records"):
         if e["market"] not in MARKET_LABEL:
             continue
         offers = e["offers"] if isinstance(e["offers"], list) else json.loads(e["offers"] or "[]")
@@ -139,6 +160,7 @@ def build_candidates(day: dt.date, edges: pd.DataFrame, proj: pd.DataFrame, logs
                                "confidence", "p_play", "injury_status", "projection_version")}
         c["injury_status"] = None if pd.isna(c["injury_status"]) else c["injury_status"]
         c["side"] = side
+        c["tier"] = e.get("tier", "edge")
         c["edge_type"] = e.get("edge_type")
         c["edge_rule"] = e.get("edge_rule") or "v1"
         c["best_play"] = bool(e.get("best_play")) if e.get("best_play") is not None and not pd.isna(e.get("best_play")) else False
@@ -159,7 +181,8 @@ def build_candidates(day: dt.date, edges: pd.DataFrame, proj: pd.DataFrame, logs
     if out.empty:
         return out
     hit = out["l10_hits"] / out["l10_n"].where(out["l10_n"] > 0)
-    out["score"] = out["edge_ratio"].clip(upper=3.0) + hit.fillna(0.5) + 10.0 * out["best_play"].astype(float)   # best plays first
+    out["score"] = (out["edge_ratio"].fillna(0).clip(upper=3.0) + hit.fillna(0.5) + 10.0 * out["best_play"].astype(float)
+                    + 5.0 * (out["tier"] == "edge"))       # best plays first, then the other flags, then leans
     return out.sort_values(["clean", "score"], ascending=False).reset_index(drop=True)
 
 

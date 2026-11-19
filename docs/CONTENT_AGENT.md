@@ -26,7 +26,8 @@ without one they fall back to rules at 11:55 ET. Pick posts are scheduled from 1
 - Days without NBA games have no shortlist all day: stop.
 Never sit in one long sleep; wait in short background loops.
 Each candidate: `key` (`player_key|market|side`), player, team, `opponent`, `home`, matchup, tip, side, line,
-projection, `edge_ratio`, `edge_type`, `best_play` (from 2026-11-19, upgraded edge model: true = one of the day's best
+projection, `edge_ratio`, `edge_type`, `tier` (from 2026-11-19: `edge` = flagged on the site; `lean` = the model's
+next-best play, expected return >= 1% but under the site's 3% bar, for the posts only), `best_play` (from 2026-11-19, upgraded edge model: true = one of the day's best
 plays, the ~5 a day the public record tracks; prefer them), `model_prob` / `book_prob` (from 2026-11-08: our probability for the
 side, from 10,000 simulations blended with the market, and the book's no-vig probability; null on projection edges),
 projected vs last-5 minutes, this-season and last-10 form (`season_hits`/`season_games`,
@@ -73,7 +74,8 @@ this season contradicts the pick, or when you can't find anything that supports 
 - **No POTD: it's paused since 2026-11-01** (the user's call). Don't choose a `potd` and don't write `copy.potd`;
   the system ignores both. Put that effort into the props post and the parlay write-up.
 - `props`: 4-5 keys, one per player, mixed games and markets. Pick from `best_play` candidates first (they are the
-  model's strongest plays and the ones the site's record counts); add others only when there are too few clean ones.
+  model's strongest plays and the ones the site's record counts), then other `tier` `edge` candidates, then `lean`
+  ones until you have 4-5 (leans are real model plays, just a smaller edge: never call them "flagged" or a top edge).
 - No `parlay` keys: the alt-line parlay is built by code (see `alt_parlay` in the shortlist) and you only write it up.
 - `notes`: one plain sentence per key, the real reason (goes on the card image under "Why:").
 
