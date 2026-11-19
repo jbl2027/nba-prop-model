@@ -197,6 +197,10 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
 - Accounts (`sql/018`): `profiles` (display_name, referral_source, referral_other; filled by a trigger on auth.users from
   signUp options.data; users read their own row and may update only display_name, admins read all), `v_referral_counts`
   (security_invoker), `v_last_updated` (per date: projections_at, lines_checked_at, edges_refreshed_at). Authenticated only.
+- Founding-member waitlist (`sql/045`, 2026-11-18, user; paid plans ~January, pricing report "PropPredictor Pricing Strategy"):
+  `founding_waitlist` (private, RLS, no grants), `join_founding_waitlist(p_email, p_source)` (anon + authenticated; signed in
+  = account email) and `on_founding_waitlist()` (authenticated). Landing email form + one-click card on /today. Service role
+  reads the list for the launch email; never print the emails.
 - Player profile (`sql/020`): functions `player_info(p_player_key)` and `player_game_log(p_player_key, p_since)` (box score +
   our last pre-tip projection + the game's middle sportsbook line per market), security definer, authenticated only (checked
   by `scripts.check_anon`). Per-player calls, so no view scans every player.
