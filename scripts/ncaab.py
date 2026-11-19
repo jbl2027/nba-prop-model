@@ -55,13 +55,14 @@ def cmd_predict(day: dt.date, dry_run: bool = False) -> int:
     if not dry_run and db.count("ncaab_runs", run_date=str(day), status="ok") == 0:
         print("NCAAM daily ingest hasn't run today; ingesting first")
         cmd_daily(7)
-    df = predict.predict(day)
+    df, rt = predict.predict(day, with_ratings=True)
     if len(df):
         print(df.round(2).to_string(index=False))
+    print(rt.sort_values("net", ascending=False).head(10).to_string(index=False))
     if dry_run:
-        print(f"dry run: {len(df)} predictions not stored")
+        print(f"dry run: {len(df)} predictions, {len(rt)} team ratings not stored")
         return 0
-    print(f"stored {predict.store(df)} predictions for {day}")
+    print(f"stored {predict.store(df)} predictions, {predict.store_ratings(rt)} team ratings for {day}")
     return 0
 
 
