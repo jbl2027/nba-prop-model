@@ -366,6 +366,7 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   the morning run) every sportsbook 3PM alt rung with morning-run Monte Carlo EV >= 5% (P(play) >= 0.9, not low confidence,
   best book per player + rung) into `alt_3pm_plays`; from 03:00 ET stores yesterday's last pre-tip price (CLV) before the
   alt prune archives ticks. `v_alt_3pm_plays` grades (service role only). Not on the site or in posts. Check-in ~2026-12-02.
+- Second rule `r1` (`sql/047`, 2026-11-19, user; `reports/alt3pm_strategy_2026_11.md`): best book per player + rung (2+ books), fair = morning main-line 3PM consensus no-vig carried to the rung by a logit shift of the sim curve, EV >= 0, price <= +600 (`ops.alt3pm_r1_offers` = dry run). Column `rule` ('sim' | 'r1'). The sim rule lost -27% 11/11-11/17: the sim adds nothing beyond the main line.
 
 ## NCAAM game lines (data only, 2026-11-05; model planned ~late Nov) (`sql/028`, `nbaprops/ncaab/`, `scripts/ncaab.py`)
 - Separate from everything NBA. Goal: model moneylines, spreads and totals for men's college basketball later.
