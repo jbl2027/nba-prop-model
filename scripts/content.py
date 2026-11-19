@@ -65,21 +65,21 @@ def morning_ready(day: dt.date) -> bool:
     return db.count("pipeline_runs", target_date=str(day), mode="morning", run_kind="live", status="ok") > 0
 
 
-def load_candidates(day: dt.date) -> pd.DataFrame:
+def load_candidates(day: dt.date, keep: set[str] | None = None) -> pd.DataFrame:
     edges = db.select("prop_edges_grouped", "*", {"game_date": f"eq.{day}"})
     if edges.empty:
         return pd.DataFrame()
     now = dt.datetime.now(dt.timezone.utc).isoformat()
     edges = edges[edges["tip_utc"] > now]                       # games not started
     proj = db.select("v_projections_latest", "player_key,player_name,team,min,p_play", {"game_date": f"eq.{day}"})
-    keys = sorted(pool(edges)["player_key"].dropna().unique())          # flags + marketing leans
+    keys = sorted(pool(edges, keep)["player_key"].dropna().unique())    # flags + marketing leans + recorded picks
     absent = proj[(proj["min"].fillna(0) >= 24) & (proj["p_play"].fillna(1) <= 0.25)]["player_key"].tolist()
     with ThreadPoolExecutor(8) as ex:
         logs = dict(zip(keys, ex.map(lambda k: db.rpc("player_game_log", p_player_key=k), keys)))
         info = dict(zip(absent, ex.map(lambda k: db.rpc("player_info", p_player_key=k), absent)))
     last_game = {k: (v[0]["last_game_date"] if v else None) for k, v in info.items()}
     out_by_team = key_absences(proj, last_game, day)
-    cands = build_candidates(day, edges, proj, logs, out_by_team)
+    cands = build_candidates(day, edges, proj, logs, out_by_team, keep)
     if len(cands):
         cands["stat_label"] = cands["market"].map(MARKET_LABEL)
         cands["key"] = cands.apply(pick_key, axis=1)
@@ -349,7 +349,11 @@ def cmd_picks(day: dt.date, picks_file: str | None, store: str, force: bool) -> 
         if sel is None and not force and now_et.time() < AGENT_DEADLINE_ET:
             print(f"no agent selection for {day} yet; waiting until {AGENT_DEADLINE_ET:%H:%M} ET, then rules")
             return 0
-    cands = load_candidates(day)
+    keep = set()
+    if store == "supabase" and db.exists("content_picks"):      # a rebuild keeps today's recorded picks on the board
+        r = db.select("content_picks", "player_key,market,side", {"pick_date": f"eq.{day}", "kind": "in.(potd,prop)"})
+        keep = {f"{x['player_key']}|{x['market']}|{x['side']}" for x in r.to_dict("records")} if len(r) else set()
+    cands = load_candidates(day, keep)
     if cands.empty:
         print("no candidates (no slate, or every game started)")
         return 0

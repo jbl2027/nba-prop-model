@@ -126,12 +126,14 @@ def best_offer(offers: list[dict], books: tuple[str, ...], side: str) -> dict | 
     return min(ok, key=lambda o: (o["line"] if side == "over" else -o["line"], -(o.get("price") or -999)))
 
 
-def pool(edges: pd.DataFrame) -> pd.DataFrame:
+def pool(edges: pd.DataFrame, keep: set[str] | None = None) -> pd.DataFrame:
     """Shortlist rows: every flagged prop (tier 'edge') + on v2 dates the leans (tier 'lean'): unflagged props with
     rule_ev >= LEAN_EV_MIN, a model side and a real sportsbook / PrizePicks best offer (not Pinnacle), the player's
-    best one, players without a flag only."""
+    best one, players without a flag only. `keep` = keys already recorded today (player_key|market|side): kept on a
+    rebuild even after the line moved and the flag went away."""
     ok = ~edges["suspended"].fillna(False).astype(bool)
-    flagged = edges[edges["flagged"].fillna(False).astype(bool) & ok].assign(tier="edge")
+    key = edges["player_key"].astype(str) + "|" + edges["market"].astype(str) + "|" + edges["model_side"].astype(str)
+    flagged = edges[(edges["flagged"].fillna(False).astype(bool) | key.isin(keep or set())) & ok].assign(tier="edge")
     if "rule_ev" not in edges or "edge_rule" not in edges:
         return flagged
     ev = pd.to_numeric(edges["rule_ev"], errors="coerce")
@@ -144,13 +146,13 @@ def pool(edges: pd.DataFrame) -> pd.DataFrame:
 
 
 def build_candidates(day: dt.date, edges: pd.DataFrame, proj: pd.DataFrame, logs: dict[str, list[dict]],
-                     out_by_team: dict[str, list[str]] | None = None) -> pd.DataFrame:
+                     out_by_team: dict[str, list[str]] | None = None, keep: set[str] | None = None) -> pd.DataFrame:
     """One row per shortlist prop (pool(): flags + leans) with recent form, minutes and red flags (pure; inputs from Supabase).
 
     out_by_team: regular rotation players ruled out today, per team (see key_absences)."""
     rows = []
     pm = proj.set_index("player_key")["min"].to_dict() if len(proj) else {}
-    for e in pool(edges).to_dict("records"):
+    for e in pool(edges, keep).to_dict("records"):
         if e["market"] not in MARKET_LABEL:
             continue
         offers = e["offers"] if isinstance(e["offers"], list) else json.loads(e["offers"] or "[]")
