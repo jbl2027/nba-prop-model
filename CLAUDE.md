@@ -399,7 +399,12 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   in `ncaab_model.yml` (dispatched by ops.ncaab_tick 08:00-09:45 ET) -> ncaab_predictions; 10:05 ET ops.ncaab_paper_log ->
   ncaab_paper_bets (10 AM PropLine median line / best ML price, rules in ncaab_rule_config), Pinnacle close next morning,
   `v_ncaab_paper` grades. Parity: live predictor == backtest (totals exact, margins <= 0.4 pts: home venue from past games only).
-  Nothing public; review after 2-3 weeks on the user's go.
+  Review after 2-3 weeks on the user's go. sql/049: opener paper log (rules `*_open`, predictions include last night's
+  late results: slightly flatters it), `ncaab_team_ratings` (predict writes daily). Site (shipped 2026-11-19, user):
+  members' board = Edges -> NCAAB (`?sport=ncaab`, `v_ncaab_board` sql/050, authenticated only): model vs market spread /
+  total + Value (same rule as the paper log, on the CURRENT median line; strong >= 8% EV), defaults to value plays;
+  public `/college-basketball` = SEO + top-10 PropPredictor Power Rankings (`v_public_ncaab_ratings` anon); game lines
+  are NOT public. Logos: ESPN CDN a.espncdn.com/i/teamlogos/ncaa/500/<team_id>.png. No college record/ROI public yet.
 - History (home PC, resumable cache `data/raw/ncaab/lines/<season>.jsonl`): `python -m scripts.ncaab backfill
   --seasons 2019-2027`: sportsdataverse ESPN schedules + team box scores (back to 2003 available) and ESPN pregame lines
   per game (summary pickcenter to 2022, core odds from 2023 with opening numbers; "Live" providers skipped; untimestamped,
