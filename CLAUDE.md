@@ -372,6 +372,13 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   alt prune archives ticks. `v_alt_3pm_plays` grades (service role only). Not on the site or in posts. Check-in ~2026-12-02.
 - Second rule `r1` (`sql/047`, 2026-11-19, user; `reports/alt3pm_strategy_2026_11.md`): best book per player + rung (2+ books), fair = morning main-line 3PM consensus no-vig carried to the rung by a logit shift of the sim curve, EV >= 0, price <= +600 (`ops.alt3pm_r1_offers` = dry run). Column `rule` ('sim' | 'r1'). The sim rule lost -27% 11/11-11/17: the sim adds nothing beyond the main line.
 
+## Member Tools (`sql/053`, shipped 2026-11-20, user; groundwork for the paid Sharp / Pro tiers ~January)
+- Site nav Tools dropdown -> `/tools` (Fair Odds Calculator) and `/tools?tool=alt3pm` (Alt 3PM Ladder), all signed-in members.
+  Calculator = v2 edge-tier probability at any line, client side (`src/lib/tools.ts`: v_player_dists pmf + v_edges main lines +
+  `v_edge_rule_params`), plus an odds converter. Ladder = `alt3pm_ladder()` (R1 math, every rung now, is_value = R1 rule).
+  Admin Tracker toggle NBA props | Alt 3PM (`alt3pm_tracked(date)` = logged R1 plays). All three blocked for anon (check_anon).
+  Next tool planned: PrizePicks optimizer (payout tables as config, same-game correlation warning).
+
 ## NCAAM game lines (data only, 2026-11-05; model planned ~late Nov) (`sql/028`, `nbaprops/ncaab/`, `scripts/ncaab.py`)
 - Separate from everything NBA. Goal: model moneylines, spreads and totals for men's college basketball later.
 - Live lines with **no Actions minutes**: pg_cron `nbaprops-ncaab-lines` (5 min) runs `ops.ncaab_tick()`, which calls
