@@ -19,7 +19,7 @@ import requests
 
 VIEWS = ["v_public_summary", "v_public_edge_results", "v_clv_daily", "v_clv_by_market", "v_clv_by_book",
          "v_public_daily_props", "v_public_prop_days",    # sql/027: the daily public props pages
-         "v_public_ncaab_games", "v_public_ncaab_ratings"]   # sql/049: college page (model line vs market, ratings)
+         "v_public_ncaab_ratings"]   # sql/049: college SEO page power rankings (game lines members-only, sql/050)
 BLOCKED = ["v_projections_latest", "v_projection_versions", "v_results", "v_daily_accuracy", "v_games", "v_pipeline_health",
            "v_edges", "v_line_movement", "v_edge_flags", "v_clv", "v_edge_results", "v_edge_summary", "v_edge_thresholds",
            "prop_edges_grouped", "v_clv_offers", "v_clv_props", "v_edge_results_props",
