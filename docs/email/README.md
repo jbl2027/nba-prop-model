@@ -20,6 +20,10 @@ Structure, top to bottom (copy the HTML and swap the text):
 
 Personalisation: `{{ subscriber.first_name | default: "there" }}`. Images are served by the site from
 `hardwood-projection-keeper/public/email/` (add new ones there; frontend ship rules apply).
+**Before every email (user 2026-11-19): sync the subscriber list first:** `python -m scripts.kit_sync` (adds site
+accounts Kit doesn't have yet, tags `site_user` / `unconfirmed`, never resubscribes anyone, prints counts only).
+Run `--dry-run` first to see the counts.
+
 Sending: Claude creates or updates a Kit draft via the v4 API (`KIT_API_KEY` in .env, never printed); the user reviews,
 picks recipients and sends / schedules in Kit. Claude never sends.
 
