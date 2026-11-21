@@ -797,6 +797,52 @@ def studio_cards(day: dt.date) -> int:
     return n
 
 
+def cmd_ncaab(day: dt.date, picks_file: str | None, store: str, force: bool) -> int:
+    """College basketball posts (2026-11-21, user; nbaprops/content/ncaab.py): 1-2 value plays on a logo card for X /
+    Threads / Instagram (Buffer) and 1-4 for the r/sportsbook daily NCAAB thread (Content page). Built once a day
+    (a hand-researched --picks-file day is never overwritten by the automatic run)."""
+    from nbaprops.content import ncaab
+    if store == "supabase" and not force and not picks_file:
+        done = db.select("content_posts", "name", {"post_date": f"eq.{day}", "slot": "eq.ncaab"})
+        if len(done):
+            print(f"ncaab posts for {day} already built")
+            return 0
+    cands = ncaab.candidates(day)
+    if picks_file:                               # [{game_id, market, note, reddit?, card_note?, card?}]
+        want = json.loads(Path(picks_file).read_text(encoding="utf-8"))
+        chosen = []
+        for w in want:
+            c = next((c for c in cands if c["game_id"] == str(w["game_id"]) and c["market"] == w["market"]), None)
+            if c is None:
+                print(f"ncaab: {w['game_id']} {w['market']} is not a value play now, skipped")
+                continue
+            chosen.append({**c, **{k: v for k, v in w.items() if k in ("note", "reddit", "card_note", "card")}})
+        intro = next((w.get("intro") for w in want if w.get("intro")), None)
+    else:
+        chosen, intro = [], None
+        for c in cands:
+            why = ncaab.screen(c)
+            print(f"ncaab {c['label']:28s} EV {100 * (c['ev'] or 0):5.1f}%  move {c['move']}  {'SKIP: ' + why if why else 'ok'}")
+            if not why:
+                chosen.append({**c, "note": ncaab.auto_note(c)})
+        chosen = chosen[:4]
+    if not chosen:
+        print(f"no NCAAB plays pass for {day}")
+        return 0
+    on_card = [c for c in chosen if c.get("card", True)][:2]
+    images = {"ncaab.png": cards.render(ncaab.card(on_card, label(day)), out_dir(day) / "ncaab.png")}
+    first_tip = min(c["tip"] for c in on_card).astimezone(ET)
+    post_t = min(dt.time(11, 30), (first_tip - dt.timedelta(minutes=75)).time())
+    when = at_least(post_t)
+    posts = [{"name": "ncaab_x", "platform": "x", "body": ncaab.x_text(on_card), "image": "ncaab.png", "post_at": when},
+             {"name": "ig_ncaab", "platform": "instagram", "body": ncaab.ig_text(on_card), "image": "ncaab.png", "post_at": when},
+             {"name": "ncaab_reddit", "platform": "reddit", "title": f"NCAAB daily thread · {label(day)}",
+              "body": ncaab.reddit_text(chosen, intro)}]
+    store_posts(day, "ncaab", posts, images, store)
+    push_buffer(day, store)
+    return 0
+
+
 def cmd_buffer(day: dt.date, store: str) -> int:
     """X Studio graphics, then every X post of the day -> Buffer (ops.content_tick dispatches it for late Studio posts)."""
     if store == "supabase":
@@ -836,7 +882,7 @@ def cmd_cleanup() -> int:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("task", choices=["shortlist", "picks", "results", "cleanup", "buffer"])
+    ap.add_argument("task", choices=["shortlist", "picks", "results", "cleanup", "buffer", "ncaab"])
     ap.add_argument("--date", type=dt.date.fromisoformat)
     ap.add_argument("--picks-file")
     ap.add_argument("--store", choices=["local", "supabase"], default="local")
@@ -849,6 +895,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_picks(a.date or today_et(), a.picks_file, a.store, a.force)
     if a.task == "results":
         return cmd_results(a.date or today_et() - dt.timedelta(days=1), a.store, True if a.weekly else None)
+    if a.task == "ncaab":
+        return cmd_ncaab(a.date or today_et(), a.picks_file, a.store, a.force)
     if a.task == "buffer":
         return cmd_buffer(a.date or today_et(), a.store)
     return cmd_cleanup()

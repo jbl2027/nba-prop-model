@@ -106,7 +106,7 @@ LIST = ("query($o: OrganizationId!, $c: [ChannelId!], $s: DateTime){ posts(first
 
 
 def category(slot: str) -> str:
-    return {"picks": "picks", "studio": "studio"}.get(slot, "results")      # results / sheet / weekly / cashed
+    return {"picks": "picks", "studio": "studio", "ncaab": "picks"}.get(slot, "results")      # results / sheet / weekly / cashed
 
 
 def due_utc(day: dt.date, post_at: str | None, now: dt.datetime | None = None) -> dt.datetime:

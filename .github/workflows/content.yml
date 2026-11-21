@@ -16,7 +16,7 @@ on:
       task:
         description: "results (+ cleanup), shortlist, picks, buffer (X Studio cards + X posts -> Buffer drafts), agent-test (login + shortlist read) or agent-dry (full agent run, prints, no submit)"
         type: choice
-        options: [results, shortlist, picks, buffer, agent-test, agent-dry]
+        options: [results, shortlist, picks, buffer, ncaab, agent-test, agent-dry]
         default: picks
       date:
         description: "ET date (YYYY-MM-DD); blank = today (results: yesterday)"
@@ -161,6 +161,8 @@ jobs:
           args=(--store supabase)
           [ -n "$DATE" ] && args+=(--date "$DATE")
           python -m scripts.content picks "${args[@]}"
+          # college basketball card + Reddit draft (nbaprops/content/ncaab.py); never fails the NBA run
+          python -m scripts.content ncaab "${args[@]}" || echo "::warning::NCAAB content failed"
       - name: Buffer check
         if: always()
         run: |
