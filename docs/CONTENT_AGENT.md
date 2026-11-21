@@ -64,6 +64,27 @@ Good sources (open in a browser fetch; prefer pages dated today):
 - ESPN / team / beat-reporter articles found by web search: search `"<player>" <team> <today's date>` and
   `<team> injury report <today's date>`; skip anything not from today or yesterday.
 
+### Absences: only NEW ones are a reason (user 2026-11-21)
+Each candidate has `absences`: every rotation player ruled out today on his team (`team: own`) or the opponent's,
+with `games_missed` (straight team games) and `status`:
+- `new` (first or second game missed): can matter. His recent games mostly don't include it yet.
+- `priced_in` (3+ games missed, or out all season): it does NOT matter for today. His last games, our projection
+  and the line were all set without that player. Never write "X is out, so Y gets more shots / minutes / usage" about
+  a `priced_in` absence. (11/21: "Lively is out for Dallas" about a player out for a year, and "Edwards and DiVincenzo
+  are out" for Kuminga when both had missed 12+ games. Both were wrong reasons.)
+Before you cite ANY other player in a write-up, check all four:
+1. Which team he's on today (trades and signings happen; check the shortlist and today's news, not memory).
+2. He's ruled out for TODAY (or questionable today, if that's your point).
+3. His `games_missed` in `absences`. A player who isn't in `absences` at all is usually a long-term absence or
+   not on the roster: confirm with a dated source how many games he's missed before saying anything.
+4. If it's new: does `recent` show games without him yet? If yes, use those games as the evidence instead.
+A returning player works the same way in reverse: a starter back after a long absence takes minutes and shots,
+and the player's recent games (without him) overstate his role.
+
+Final self-check before submitting: list every claim in your copy about another player (out, back, questionable,
+traded), and delete or rewrite any that fails the four checks. If a write-up has no reason left beyond our number,
+say that plainly or drop the pick.
+
 Drop a finalist when the research explains the line (role change, a teammate back or out, a minutes cap), when
 this season contradicts the pick, or when you can't find anything that supports it beyond our number.
 - Never pick `clean = false`. Unders that rely on fewer minutes than he has been playing are the classic trap.

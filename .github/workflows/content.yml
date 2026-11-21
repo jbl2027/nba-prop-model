@@ -113,7 +113,10 @@ jobs:
             the web, choose 0-4, write the copy and submit it through content_agent_submit_ncaab.
             Rules: credentials are in SUPABASE_URL, SUPABASE_ANON_KEY and CONTENT_AGENT_TOKEN (trim them as the doc
             shows); never print, echo or log their values. Only call those four RPCs. Do not commit, push or edit files in the repo. Never pick a candidate
-            with clean = false. Never invent news, quotes or stats. End with a short summary of what you submitted.
+            with clean = false. Never invent news, quotes or stats. Absences: only cite players whose `absences` status is
+            `new` (out 1-2 games); 3+ games out is already in the numbers and the line, never a reason (doc section 2,
+            "Absences"); run the doc's self-check on every claim about another player before submitting.
+            End with a short summary of what you submitted.
       - name: Agent test (no submit)
         if: inputs.task == 'agent-test'
         timeout-minutes: 10

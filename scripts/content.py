@@ -44,7 +44,7 @@ LATEST_SHORTLIST_ET = dt.time(10, 50)  # after this, shortlist from whatever ver
 POTD_ON = False
 AGENT_ON = True
 AGENT_DEADLINE_ET = dt.time(11, 55)    # picks wait for the agent (runs 10:40 and 11:40 ET) until then, then use rules
-SHORTLIST_COLS = ["key", "player_key", "player_name", "team", "matchup", "tip_utc", "market", "stat_label", "side",
+SHORTLIST_COLS = ["absences", "key", "player_key", "player_name", "team", "matchup", "tip_utc", "market", "stat_label", "side",
                   "line", "projection", "edge_ratio", "edge_type", "best_play", "tier", "model_prob", "book_prob", "proj_min", "l5_min",
                   "season_avg", "season_avg_label",
                   "season_games", "season_hits", "l10_avg", "l10_hits", "l10_n", "book_count", "sb_book", "sb_line",
@@ -73,7 +73,7 @@ def load_candidates(day: dt.date, keep: set[str] | None = None) -> pd.DataFrame:
     edges = edges[edges["tip_utc"] > now]                       # games not started
     proj = db.select("v_projections_latest", "player_key,player_name,team,min,p_play", {"game_date": f"eq.{day}"})
     keys = sorted(pool(edges, keep)["player_key"].dropna().unique())    # flags + marketing leans + recorded picks
-    absent = proj[(proj["min"].fillna(0) >= 24) & (proj["p_play"].fillna(1) <= 0.25)]["player_key"].tolist()
+    absent = proj[(proj["min"].fillna(0) >= 15) & (proj["p_play"].fillna(1) <= 0.25)]["player_key"].tolist()
     with ThreadPoolExecutor(8) as ex:
         logs = dict(zip(keys, ex.map(lambda k: db.rpc("player_game_log", p_player_key=k), keys)))
         info = dict(zip(absent, ex.map(lambda k: db.rpc("player_info", p_player_key=k), absent)))
@@ -84,7 +84,32 @@ def load_candidates(day: dt.date, keep: set[str] | None = None) -> pd.DataFrame:
         cands["stat_label"] = cands["market"].map(MARKET_LABEL)
         cands["key"] = cands.apply(pick_key, axis=1)
         add_game_context(cands, day, out_by_team)
+        add_absences(cands, day, proj, last_game)
     return cands
+
+
+def add_absences(cands: pd.DataFrame, day: dt.date, proj: pd.DataFrame, last_game: dict[str, str | None]) -> None:
+    """Every rotation player ruled out today on either team, with straight team games missed (user 2026-11-21: the agent
+    wrote "Lively is out" about a player out for a year). status 'new' = first or second game missed (can matter);
+    'priced_in' = 3+ games: already in the player's recent games, our projection and the line, never a reason."""
+    games = db.select("games", "game_id,game_date,home,away,home_score", {"game_date": f"gte.{day - dt.timedelta(days=400)}"})
+    games = games[games["home_score"].notna() & (pd.to_datetime(games["game_date"]).dt.date < day)] if len(games) else games
+    out = proj[(proj["min"].fillna(0) >= 15) & (proj["p_play"].fillna(1) <= 0.25)]
+    by_team: dict[str, list[dict]] = {}
+    for r in out.to_dict("records"):
+        lg = last_game.get(r["player_key"])
+        t = r["team"]
+        tg = games[(games["home"] == t) | (games["away"] == t)] if len(games) else games
+        if lg:
+            missed = int((pd.to_datetime(tg["game_date"]).dt.date > dt.date.fromisoformat(str(lg)[:10])).sum()) if len(tg) else None
+        else:
+            missed = None
+        status = "new" if missed is not None and missed <= 2 else "priced_in"
+        by_team.setdefault(t, []).append({"name": r["player_name"], "games_missed": missed, "last_played": str(lg)[:10] if lg else None,
+                                          "status": status})
+    cands["absences"] = [
+        [{**a, "team": "own"} for a in by_team.get(r["team"], [])] + [{**a, "team": "opponent"} for a in by_team.get(r["opponent"], [])]
+        for r in cands.to_dict("records")]
 
 
 def add_game_context(cands: pd.DataFrame, day: dt.date, out_by_team: dict[str, list[str]]) -> None:
