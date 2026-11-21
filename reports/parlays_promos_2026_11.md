@@ -76,3 +76,22 @@ Yes, but only in two situations:
    above (about 13-22% for 2-4 fair legs) and the cap allows it; with our +EV legs it is +EV at any boost.
 Otherwise straight bets: unboosted parlays grow a bankroll slower, give up line shopping (~3% per leg), and cross-player
 correlation is too small to exploit. Same-game parlays: no evidence they help; not testable without SGP prices.
+
+## 5. PrizePicks optimizer backtest (`pp_build.py`, `pp_bt.py`; every PrizePicks main offer at morning flag time 11/8-11/19)
+5,631 graded offers. p = v2 edge-tier probability of our side (model + sportsbook market), fair = sportsbook consensus at
+PrizePicks' line. Break-even per leg on a 5/6-pick Flex ~54.25%.
+| legs | n | players/day | mean p | hit | se |
+|---|---|---|---|---|---|
+| all offers p 50-54% | 5,191 | | 0.516 | 0.516 | |
+| p 54-55% | 268 | | 0.544 | 0.582 | |
+| **p >= 55%** | 172 | 12.5 | 0.561 | **0.605** | 0.037 |
+| p >= 55% and books fair > 54.3% (user's idea) | 84 | 6.8 | 0.565 | 0.595 | 0.054 |
+| books fair >= 55% only (no model) | 61 | 4.9 | 0.564 | 0.590 | 0.063 |
+| current flags (EV >= 3%) | 55 | 4.6 | 0.574 | 0.636 | 0.065 |
+- p >= 55% gives 11+ players on 11 of 12 days (enough for 6-pick entries); the extra books filter halves the pool with no
+  better hit rate (p already includes the market). p looks conservative (hit > p in every bucket above 54%).
+- Entries (one set a day from the top legs): 11 days is far too few to judge entries (day se 25-40%). Every-5-of-6 Flex
+  +44% (66 entries), single 6-Flex -24%, Power 5/6 never cashed (expected ~1 cash in 11 days). Leg hit rate is the evidence.
+- Built: Tools -> PrizePicks Optimizer (frontend `src/lib/pp.ts`): legs p >= 55% (v_edges model_p, PrizePicks rows), skip
+  injury-tagged / P(play) < 0.9 / low confidence, one per player, no teammates' points overs, 2+ teams; Flex 5/6, Power 5/6 and
+  every-5-of-6 compared by EV and quarter-Kelly stake; payouts editable (state differences).
