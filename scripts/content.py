@@ -854,7 +854,7 @@ def cmd_ncaab(day: dt.date, picks_file: str | None, store: str, force: bool) -> 
     posts = [{"name": "ncaab_x", "platform": "x", "body": ncaab.x_text(on_card), "image": "ncaab.png", "post_at": when},
              {"name": "ig_ncaab", "platform": "instagram", "body": ncaab.ig_text(on_card), "image": "ncaab.png", "post_at": when},
              {"name": "ncaab_reddit", "platform": "reddit", "title": f"NCAAB daily thread · {label(day)}",
-              "body": ncaab.reddit_text(chosen, intro)}]
+              "body": ncaab.reddit_text(chosen, intro), "image": "ncaab.png"}]      # same card, downloadable on the Content page
     store_posts(day, "ncaab", posts, images, store)
     push_buffer(day, store)
     return 0
