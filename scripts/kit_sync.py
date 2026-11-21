@@ -86,6 +86,9 @@ def main() -> None:
     u["email_l"] = u.email.str.strip().str.lower()
     dom = u.email_l.str.split("@").str[-1]
     bad = ~dom.str.contains(r"\.[a-z]{2,}$", regex=True) | dom.isin(TYPO)
+    demo = os.environ.get("VIDEO_DEMO_EMAIL", "").strip().lower()   # launch-video demo member: never emailed
+    if demo:
+        bad |= u.email_l == demo
     p = db.select("profiles", "user_id,display_name")
     u = u[~bad].merge(p, left_on="id", right_on="user_id", how="left")
     u["confirmed"] = u.email_confirmed_at.notna()

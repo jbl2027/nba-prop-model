@@ -230,3 +230,8 @@ smoke_results.json
 users_*.csv
 research/**/*.parquet
 research/**/*.pkl
+
+# launch videos (video/): deps, captured screenshots, renders
+video/node_modules/
+video/public/shots/
+video/out/
