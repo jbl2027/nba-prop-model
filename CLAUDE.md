@@ -301,6 +301,13 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   accounts), one per day rotating by date from Storage `content/music/` (local: data/music/); none = silent track.
   `buffer.CHANNELS` maps platform -> channel; same AUTO_FROM. Buffer IG type is `post` (several images = carousel;
   `carousel` is refused). The Content page still shows Reddit + X only. A Facebook group channel is connected but locked.
+- **College basketball posts (2026-11-21, user; `nbaprops/content/ncaab.py`, sql/055 slot `ncaab`, sql/056 agent RPCs)**: the
+  shortlist task stores the day's NCAAB value plays (v_ncaab_board) in `content_ncaab_shortlists` with automatic screens (line moved
+  1.5+ pts against us since PropLine's first line, 20+ spreads, < 5 books, tip < 90 min); the morning agent (doc section 6) researches
+  them on the web and submits 0-4 picks + copy (`content_agent_submit_ncaab`); content.yml step "College basketball posts" builds a
+  logo card (ESPN CDN logos) for X / Threads / Instagram (Buffer) and the r/sportsbook NCAAB daily-thread comment (Content page,
+  College Basketball section) from that selection, else the automatic picks. No college record/ROI in posts (paper only).
+  Hand-researched day: `python -m scripts.content ncaab --store supabase --picks-file F`.
 - Local: `python -m scripts.content shortlist|picks|results|buffer [--date D] [--picks-file F] [--weekly]` -> `data/content/<date>/`.
 
 ## Frontend (separate repo; hosted on Cloudflare Workers since 2026-11-09, Lovable being retired)

@@ -212,3 +212,56 @@ Build the JSON with python3 (json.dumps) and send it with `curl -d @file.json`, 
 can't break the request. `ok` = done. An error lists keys that aren't in the shortlist; fix and resubmit (resubmitting replaces the
 selection until the picks are recorded at 10:45). Finish with a short summary of what you picked and what you dropped
 and why.
+
+## 6. College basketball (NCAAM, from 2026-11-21)
+
+After the NBA part, do the same job for men's college basketball: our NCAAB model (team ratings from this season's
+games plus venue and rest) against the market's spread and total. The pipeline posts 1-2 of your picks on a logo card
+(X / Threads / Instagram) and all of them (1-4) as a comment in r/sportsbook's daily NCAAB thread. It builds those
+posts right after you finish (same job), from your selection; without one it falls back to automatic picks.
+
+Read today's candidates (same `$U` `$K` `$T` `$D` as section 1):
+```bash
+curl -s "$U/rest/v1/rpc/content_agent_ncaab" -H "apikey: $K" -H "Authorization: Bearer $K" \
+  -H "Content-Type: application/json" -d "{\"p_token\":\"$T\",\"p_date\":\"$D\"}" > ncaab.json
+```
+`null` = no college games today: skip this section. `posts_built: true` = already done: skip.
+Each candidate: `key` (`game_id:market`), `label` (e.g. "Michigan -3.5", "Over 143.5"), `matchup` (away @ home, or
+"vs" on a neutral floor), `tip_et`, `market` (spread | total), `side`, `team`, `line`, `book`, `price` (the best
+current price), `ev`, `model_line` (our spread for the picked team, negative = favored, or our total), `edge_pts`,
+`move_since_open` (points the market has moved TOWARD our side since its first line; negative = against us),
+`books`, `screen` (null = eligible; otherwise the automatic reason it's out: a 20+ point spread, a line that moved 1.5+
+points against us, too few books or too close to tip), `auto_note`.
+
+Research every eligible candidate (start with the highest `ev`, look at least 6 deep when there are that many), on the
+web, the same way as NBA: today's injury and availability news (a missing starter or a star returning can explain most
+of a gap), whether the line move has a reason, recent results with context (who they beat, by how much, at home or
+away), schedule spot (travel, third game in five days, a rivalry or a letdown spot), venue and pace. Use team sites,
+beat writers, AP / ESPN / CBS game previews. Pass on any play where:
+- the market has moved hard against us and you can't find why (the model doesn't see injuries, so the market usually knows),
+- the news explains the gap away (a key player out for the side we like, or back for the other side),
+- the previews you find all lean the other way for a concrete reason you can name, and nothing supports our side.
+Keep the plays where the numbers AND what you found agree. Zero is a valid answer.
+
+Write (plain, specific, human; section 4's style rules all apply, run the AI-ism checker until clean):
+- `intro` (optional, 1-3 sentences): what the model is and what you did today. Mention a big edge you passed on and
+  why if there was one. Different every day.
+- per pick, `reddit`: one or two short paragraphs. Our number vs the line in words ("we have Michigan by about 10, the
+  market is at 4"), what you found that supports it, AND the case against it. Name players and real numbers only when
+  a source says them. End with the best price, and where you'd stop playing it if that's useful.
+- per pick, `note` (<= 400 chars): 1-2 sentences for the Instagram caption.
+- per pick, `card_note` (<= 170 chars): the one-line "Why" on the graphic.
+- `card: true` on the 1-2 picks for the graphic (the strongest after research, ideally different start times).
+Never: a record, ROI or win rate for college (the college model is paper-tracked only), links, ** bold, "lock" /
+"guarantee" style words, invented injuries or quotes.
+
+Submit (build the JSON with python3, send with `curl -d @file.json`):
+```bash
+curl -s "$U/rest/v1/rpc/content_agent_submit_ncaab" -H "apikey: $K" -H "Authorization: Bearer $K" \
+  -H "Content-Type: application/json" -d @ncaab_sel.json
+# {"p_token":"...","p_date":"YYYY-MM-DD","p_selection":{"intro":"...","passed":"why you skipped the others (short)",
+#   "picks":[{"key":"401921776:spread","card":true,"reddit":"...","note":"...","card_note":"..."}]}}
+```
+The server rejects unknown or screened-out keys, more than 4 picks or 2 on the card, a missing write-up, links / ** /
+hype words; fix and resubmit (it replaces the selection until the posts are built). No picks today:
+`"picks": []` with the reason in `passed`. Add the college picks to your final summary.

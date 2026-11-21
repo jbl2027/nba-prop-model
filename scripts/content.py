@@ -183,6 +183,11 @@ def cmd_shortlist(day: dt.date, store: str = "local", force: bool = False) -> in
             row.pop("alt_parlay")
             db.upsert("content_shortlists", pd.DataFrame([row]), "post_date")
         print("stored shortlist")
+        try:                                     # college basketball candidates for the morning agent (sql/056)
+            from nbaprops.content import ncaab
+            print(f"stored {ncaab.store_shortlist(day)} NCAAB candidates")
+        except Exception as e:                   # noqa: BLE001 - never blocks the NBA shortlist
+            print(f"NCAAB shortlist skipped: {e}")
     return 0
 
 
@@ -818,6 +823,18 @@ def cmd_ncaab(day: dt.date, picks_file: str | None, store: str, force: bool) -> 
                 continue
             chosen.append({**c, **{k: v for k, v in w.items() if k in ("note", "reddit", "card_note", "card")}})
         intro = next((w.get("intro") for w in want if w.get("intro")), None)
+    elif store == "supabase" and (sel := _ncaab_selection(day)) is not None:   # the morning agent's researched picks
+        by_key = {ncaab.key(c): c for c in cands}
+        chosen, intro = [], sel.get("intro")
+        for p in sel.get("picks") or []:
+            c = by_key.get(p.get("key"))
+            if c is None:
+                print(f"ncaab: agent pick {p.get('key')} is no longer a value play, skipped")
+                continue
+            chosen.append({**c, **{k: p[k] for k in ("note", "reddit", "card_note", "card") if p.get(k) not in (None, "")}})
+        if not sel.get("picks"):
+            print(f"ncaab: the agent passed on every play today ({sel.get('passed') or 'no reason given'})")
+            return 0
     else:
         chosen, intro = [], None
         for c in cands:
@@ -829,7 +846,7 @@ def cmd_ncaab(day: dt.date, picks_file: str | None, store: str, force: bool) -> 
     if not chosen:
         print(f"no NCAAB plays pass for {day}")
         return 0
-    on_card = [c for c in chosen if c.get("card", True)][:2]
+    on_card = ([c for c in chosen if c.get("card")] or chosen)[:2]       # agent / picks file mark card: true
     images = {"ncaab.png": cards.render(ncaab.card(on_card, label(day)), out_dir(day) / "ncaab.png")}
     first_tip = min(c["tip"] for c in on_card).astimezone(ET)
     post_t = min(dt.time(11, 30), (first_tip - dt.timedelta(minutes=75)).time())
@@ -841,6 +858,15 @@ def cmd_ncaab(day: dt.date, picks_file: str | None, store: str, force: bool) -> 
     store_posts(day, "ncaab", posts, images, store)
     push_buffer(day, store)
     return 0
+
+
+def _ncaab_selection(day: dt.date) -> dict | None:
+    try:
+        from nbaprops.content import ncaab
+        return ncaab.selection(day)
+    except Exception as e:                       # noqa: BLE001 - before sql/056: automatic picks
+        print(f"ncaab selection unavailable: {e}")
+        return None
 
 
 def cmd_buffer(day: dt.date, store: str) -> int:

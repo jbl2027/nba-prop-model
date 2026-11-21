@@ -230,3 +230,37 @@ def reddit_text(picks: list[dict], intro: str | None = None) -> str:
     for c in picks:
         parts.append(f"{_line(c)}\n{matchup(c)}, {tip_et(c['tip_utc'])}\n\n{c.get('reddit') or c.get('note') or auto_note(c)}")
     return "\n\n".join(parts)
+
+
+# ---------------------------------------------------------------- morning agent (sql/056)
+def key(c: dict) -> str:
+    return f"{c['game_id']}:{c['market']}"
+
+
+def shortlist(day: dt.date) -> list[dict]:
+    """Today's value plays for the morning agent: numbers, line movement and the automatic screen (null = eligible)."""
+    out = []
+    for c in candidates(day):
+        out.append({"key": key(c), "label": c["label"], "matchup": matchup(c), "tip_utc": c["tip_utc"], "tip_et": tip_et(c["tip_utc"]),
+                    "neutral_site": c["neutral"], "home": c["home"]["name"], "away": c["away"]["name"], "market": c["market"],
+                    "side": c["side"], "team": c["team"]["name"] if c["team"] else None, "line": c["line"], "book": c["book"],
+                    "price": c["price"], "ev": round(c["ev"] or 0, 4), "model_line": round(c["model_line"], 1), "edge_pts": round(c["edge"], 1),
+                    "move_since_open": None if c["move"] is None else round(c["move"], 2), "books": c["books"],
+                    "screen": screen(c), "auto_note": auto_note(c)})
+    return out
+
+
+def store_shortlist(day: dt.date) -> int:
+    """Upsert the candidates (an existing agent selection is kept)."""
+    import pandas as pd
+    rows = shortlist(day)
+    if not rows:
+        return 0
+    db.upsert("content_ncaab_shortlists", pd.DataFrame([{"post_date": str(day), "candidates": rows,
+                                                          "created_at": dt.datetime.now(dt.timezone.utc).isoformat()}]), "post_date")
+    return len(rows)
+
+
+def selection(day: dt.date) -> dict | None:
+    rows = _rest("content_ncaab_shortlists", {"post_date": f"eq.{day}", "select": "selection"})
+    return rows[0]["selection"] if rows and rows[0].get("selection") is not None else None

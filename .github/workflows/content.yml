@@ -109,8 +109,10 @@ jobs:
             news, matchup, game script, form with context), choose 4-5 props (no POTD: it's paused), write real, human
             write-ups (`copy`, section 4: a paragraph per prop, the alt-parlay write-up, the X bullets,
             different every day, run the AI-ism checker until clean), and submit everything through content_agent_submit.
+            Then do the college basketball part (doc section 6): read content_agent_ncaab, research the eligible games on
+            the web, choose 0-4, write the copy and submit it through content_agent_submit_ncaab.
             Rules: credentials are in SUPABASE_URL, SUPABASE_ANON_KEY and CONTENT_AGENT_TOKEN (trim them as the doc
-            shows); never print, echo or log their values. Only call those two RPCs. Do not commit, push or edit files in the repo. Never pick a candidate
+            shows); never print, echo or log their values. Only call those four RPCs. Do not commit, push or edit files in the repo. Never pick a candidate
             with clean = false. Never invent news, quotes or stats. End with a short summary of what you submitted.
       - name: Agent test (no submit)
         if: inputs.task == 'agent-test'
@@ -161,7 +163,14 @@ jobs:
           args=(--store supabase)
           [ -n "$DATE" ] && args+=(--date "$DATE")
           python -m scripts.content picks "${args[@]}"
-          # college basketball card + Reddit draft (nbaprops/content/ncaab.py); never fails the NBA run
+      - name: College basketball posts
+        if: always() && inputs.task == 'shortlist'
+        env:
+          DATE: ${{ inputs.date }}
+        run: |
+          # card + Reddit draft from the agent's researched NCAAB picks (sql/056), else the automatic screen; never fails the run
+          args=(--store supabase)
+          [ -n "$DATE" ] && args+=(--date "$DATE")
           python -m scripts.content ncaab "${args[@]}" || echo "::warning::NCAAB content failed"
       - name: Buffer check
         if: always()
