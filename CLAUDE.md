@@ -381,7 +381,10 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   (NBA ~10 AM, alt 3PM ~10:30 ET), live record since Nov 19 (v_edge_results_props; alt = `alt3pm_record()` sql/054), pick cards.
   The Player page moved under Tools as "NBA Player Research" (route still /player).
   PrizePicks Optimizer (2026-11-20, branch pp-optimizer; `reports/parlays_promos_2026_11.md`): legs = PrizePicks props with v2 p >= 55%
-  (backtest 11/8-11/19: 172 legs hit 60.5% vs 54.25% break-even), 5/6-pick Flex, never 2/3-pick; payouts editable. Next: boost calculator.
+  (backtest 11/8-11/19: 172 legs hit 60.5% vs 54.25% break-even), 5/6-pick Flex, never 2/3-pick; payouts editable (shipped 2026-11-20).
+  Boost Calculator (2026-11-21, branch boost-calc; frontend `src/lib/boost.ts`): profit boost EV with max bet / max boost winnings / max payout /
+  min legs / min odds; leg chances = v_edges v2 model_p (every sportsbook prop) or typed odds with the book's prop hold removed; same-game
+  pairwise correlation from research corr.py; break-even boost; quarter-Kelly stake.
 
 ## NCAAM game lines (data only, 2026-11-05; model planned ~late Nov) (`sql/028`, `nbaprops/ncaab/`, `scripts/ncaab.py`)
 - Separate from everything NBA. Goal: model moneylines, spreads and totals for men's college basketball later.
