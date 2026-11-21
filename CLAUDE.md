@@ -392,6 +392,12 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   Boost Calculator (2026-11-21, branch boost-calc; frontend `src/lib/boost.ts`): profit boost EV with max bet / max boost winnings / max payout /
   min legs / min odds; leg chances = v_edges v2 model_p (every sportsbook prop) or typed odds with the book's prop hold removed; same-game
   pairwise correlation from research corr.py; break-even boost; quarter-Kelly stake.
+  Tool launch week (2026-11-21, user; paid plans ~January): Kit drafts docs/email/2026-11-2*_tool_*.html (11/22 fair odds, 11/23 player
+  research, 11/24 PrizePicks, 11/25 boost, 11/27 alt 3PM; no Thanksgiving email); r/PropPredictor walkthroughs `scripts/launch_week.py`
+  -> content_posts slot 'launch' (sql/057, Content page "Launch Week"). X / Threads / IG wait for launch videos (no Buffer yet).
+  Public SEO pages (branch tools-seo): /nba-betting-tools hub + /nba-betting-tools/<slug> (src/lib/toolPages.ts: no-vig-calculator,
+  prizepicks-calculator, profit-boost-calculator, alt-3pm-ladder, nba-player-research); free pure-math calculators (odds converter,
+  PrizePicks EV, boost EV) work signed out, member tools stay behind the account; slugs listed in sitemap.xml from TOOL_PAGES.
 
 ## NCAAM game lines (data only, 2026-11-05; model planned ~late Nov) (`sql/028`, `nbaprops/ncaab/`, `scripts/ncaab.py`)
 - Separate from everything NBA. Goal: model moneylines, spreads and totals for men's college basketball later.
