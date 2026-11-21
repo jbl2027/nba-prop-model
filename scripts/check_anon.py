@@ -33,7 +33,7 @@ BLOCKED = ["v_projections_latest", "v_projection_versions", "v_results", "v_dail
            "ncaab_lines", "ncaab_events", "v_public_ncaab_games", "v_ncaab_board",
            "v_edge_rule_params"]   # sql/053 member tools
 BLOCKED_RPC = {"player_info": {"p_player_key": "1628983"}, "player_game_log": {"p_player_key": "1628983"},   # sql/020
-               "alt3pm_ladder": {}, "alt3pm_tracked": {"p_date": "2026-11-19"},                           # sql/053
+               "alt3pm_ladder": {}, "alt3pm_tracked": {"p_date": "2026-11-19"}, "alt3pm_record": {},                           # sql/053
                # sql/021: callable by anon, but only with the agent token (a wrong one must fail)
                "content_agent_shortlist": {"p_token": "wrong", "p_date": "2026-10-25"},
                # sql/029: reply agent, same token

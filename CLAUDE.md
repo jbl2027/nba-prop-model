@@ -376,7 +376,10 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
 - Site nav Tools dropdown -> `/tools` (Fair Odds Calculator) and `/tools?tool=alt3pm` (Alt 3PM Ladder), all signed-in members.
   Calculator = v2 edge-tier probability at any line, client side (`src/lib/tools.ts`: v_player_dists pmf + v_edges main lines +
   `v_edge_rule_params`), plus an odds converter. Ladder = `alt3pm_ladder()` (R1 math, every rung now, is_value = R1 rule).
-  Admin Tracker toggle NBA props | Alt 3PM (`alt3pm_tracked(date)` = logged R1 plays). All three blocked for anon (check_anon).
+  Tracker toggle NBA props | Alt 3PM (`alt3pm_tracked(date)` = logged R1 plays). All three blocked for anon (check_anon).
+  2026-11-20 (user): /tracker opened to ALL members (paid feature later; nav right after Today): strategy cards with drop times
+  (NBA ~10 AM, alt 3PM ~10:30 ET), live record since Nov 19 (v_edge_results_props; alt = `alt3pm_record()` sql/054), pick cards.
+  The Player page moved under Tools as "NBA Player Research" (route still /player).
   Next tool planned: PrizePicks optimizer (payout tables as config, same-game correlation warning).
 
 ## NCAAM game lines (data only, 2026-11-05; model planned ~late Nov) (`sql/028`, `nbaprops/ncaab/`, `scripts/ncaab.py`)
