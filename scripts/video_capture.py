@@ -30,11 +30,11 @@ class Shots:
         """Screenshot the viewport. focus = CSS/text selector of the area to zoom on; tap = element the cursor taps
         (box recorded BEFORE the click happens in the next step)."""
         p = self.page
-        if scroll_to:
-            p.locator(scroll_to).first.scroll_into_view_if_needed()
-            p.evaluate("window.scrollBy(0, -90)")
+        if scroll_to:                            # put the target near the top (scroll_into_view is a no-op if it's visible)
+            p.locator(scroll_to).locator("visible=true").first.evaluate(
+                "el => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 70)")
         p.wait_for_timeout(700)
-        box = lambda sel: (b := p.locator(sel).first.bounding_box()) and {k: round(v, 1) for k, v in b.items()}
+        box = lambda sel: (b := p.locator(sel).locator("visible=true").first.bounding_box()) and {k: round(v, 1) for k, v in b.items()}
         self.n += 1
         name = f"{self.n:02d}.png"
         p.screenshot(path=str(self.dir / name))
@@ -78,7 +78,7 @@ def alt3pm(page: Page, base: str, _: str) -> None:
     s.shot("Every alt 3PM rung, priced off the main line", focus="text=Value rungs right now")
     s.shot("Rungs paying more than fair", focus="table", scroll_to="table")
     page.get_by_role("tab", name="Full ladders").first.click(); page.wait_for_timeout(1000)
-    s.shot("Full ladder for every player", focus="section h3", scroll_to="section h3")
+    s.shot("Full ladder for every player", focus="section h3", scroll_to="section:has(h3) h3")
     s.save({"title": "Alt 3PM Ladder", "url": "theproppredictor.com/tools"})
 
 
@@ -87,7 +87,7 @@ def pp(page: Page, base: str, _: str) -> None:
     page.goto(f"{base}/tools?tool=pp"); settle(page)
     s.shot("Legs at 55%+ tonight", focus="text=Legs at 55%+ right now")
     s.shot("It builds the slip", focus="text=Your slip", scroll_to="text=Your slip")
-    s.shot("EV, chance of profit and stake", focus="text=Suggested stake", scroll_to="text=Suggested stake")
+    s.shot("EV, chance of profit and stake", focus="text=Suggested stake", scroll_to="text=Chance of any payout")
     s.shot("Every PrizePicks prop, best first", focus="text=Tonight's legs", scroll_to="text=Tonight's legs")
     s.save({"title": "PrizePicks Optimizer", "url": "theproppredictor.com/tools"})
 

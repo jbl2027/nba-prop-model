@@ -14,14 +14,18 @@ const tools = process.argv.slice(2).length ? process.argv.slice(2) : fs.readdirS
 const music = fs.existsSync(path.join(here, "public", "music.mp3")) ? "music.mp3" : null;
 
 const chrome = ["C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe"].find(p => fs.existsSync(p)) ?? null;
-const serveUrl = await bundle({ entryPoint: path.join(here, "src", "index.ts") });
-fs.mkdirSync(path.join(here, "out"), { recursive: true });
+// copy the screenshots BEFORE bundling: the bundle snapshots public/
 for (const tool of tools) {
   const man = JSON.parse(fs.readFileSync(path.join(capture, tool, "manifest.json"), "utf8"));
   const dst = path.join(here, "public", "shots", tool);
   fs.rmSync(dst, { recursive: true, force: true });
   fs.mkdirSync(dst, { recursive: true });
   for (const s of man.steps) fs.copyFileSync(path.join(capture, tool, s.img), path.join(dst, s.img));
+}
+const serveUrl = await bundle({ entryPoint: path.join(here, "src", "index.ts") });
+fs.mkdirSync(path.join(here, "out"), { recursive: true });
+for (const tool of tools) {
+  const man = JSON.parse(fs.readFileSync(path.join(capture, tool, "manifest.json"), "utf8"));
   const inputProps = { tool, steps: man.steps, vw: man.viewport.w, vh: man.viewport.h, music };
   const comp = await selectComposition({ serveUrl, id: "ToolVideo", inputProps, browserExecutable: chrome });
   const out = path.join(here, "out", `${tool}.mp4`);
