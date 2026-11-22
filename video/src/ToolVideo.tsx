@@ -12,7 +12,7 @@ export const duration = (n: number) => HOOK + n * STEP + STATS + OUTRO;
 
 const LIME = "#ade74e", BG = "#0b0f14", INK = "#eceff2", MUTED = "#94a3b8";
 const FONT = "'Barlow Condensed', 'Arial Narrow', sans-serif", BODY = "Inter, 'Segoe UI', sans-serif";
-const PHONE_W = 780;
+const PHONE_W = 720;   // 720 x 1561: the whole screenshot fits under the caption, nothing cropped
 
 function Backdrop() {
   return <AbsoluteFill style={{ background: `radial-gradient(1200px 900px at 80% 0%, rgba(173,231,78,.16), transparent 60%), ${BG}` }}>
@@ -45,10 +45,11 @@ function StepScene({ step, vw, vh, tool }: { step: Step; vw: number; vh: number;
   const f = useCurrentFrame(), { fps } = useVideoConfig();
   const k = PHONE_W / vw, phoneH = vh * k, top = 300;
   const enter = spring({ frame: f, fps, config: { damping: 18 } });
-  // zoom toward the focus box from ~0.9 s
-  const z = step.focus ? interpolate(f, [26, 56], [1, 1.18], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: Easing.inOut(Easing.cubic) }) : 1;
-  const fx = PHONE_W / 2;   // zoom vertically toward the focus, never crop the sides
-  const fy = step.focus ? Math.min(Math.max((step.focus.y + step.focus.height / 2) * k, 0), phoneH) : phoneH / 2;
+  // highlight the focus box from ~0.9 s (no zoom: scaling inside the frame cropped the screenshot's edges)
+  const hl = step.focus ? interpolate(f, [26, 44], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: Easing.inOut(Easing.cubic) }) : 0;
+  const fb = step.focus && (() => { const pad = 10, x = Math.max(step.focus.x * k - pad, 6), y = Math.max(step.focus.y * k - pad, 6);
+    const r = Math.min((step.focus.x + step.focus.width) * k + pad, PHONE_W - 6), b = Math.min((step.focus.y + step.focus.height) * k + pad, phoneH - 6);
+    return b - y > 20 ? { x, y, w: r - x, h: b - y } : null; })();
   const fade = interpolate(f, [STEP - 8, STEP], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
   const cap = spring({ frame: f - 4, fps, config: { damping: 16 } });
   // tap cursor: arrives at ~1.9 s, ripple at ~2.3 s
@@ -58,11 +59,13 @@ function StepScene({ step, vw, vh, tool }: { step: Step; vw: number; vh: number;
   return <AbsoluteFill style={{ opacity: fade }}>
     <div style={{ position: "absolute", top: 110, left: 70, right: 70, textAlign: "center", fontFamily: FONT, fontWeight: 800, fontSize: 78, lineHeight: 1.02,
       textTransform: "uppercase", color: INK, transform: `translateY(${(1 - cap) * -30}px)`, opacity: cap }}>{step.caption}</div>
-    <div style={{ position: "absolute", top, left: (1080 - PHONE_W) / 2, width: PHONE_W, height: Math.min(phoneH, 1920 - top - 60), overflow: "hidden",
+    <div style={{ position: "absolute", top, left: (1080 - PHONE_W) / 2, width: PHONE_W, height: phoneH, overflow: "hidden",
       borderRadius: 54, border: "3px solid #2a343e", boxShadow: "0 40px 120px rgba(0,0,0,.6), 0 0 80px rgba(173,231,78,.12)",
       transform: `translateY(${(1 - enter) * 120}px)`, opacity: enter }}>
-      <div style={{ position: "absolute", inset: 0, transformOrigin: `${fx}px ${fy}px`, transform: `scale(${z})` }}>
+      <div style={{ position: "absolute", inset: 0 }}>
         <Img src={staticFile(`shots/${tool}/${step.img}`)} style={{ width: PHONE_W, height: phoneH, display: "block" }} />
+        {fb && <div style={{ position: "absolute", left: fb.x, top: fb.y, width: fb.w, height: fb.h, borderRadius: 18, border: `4px solid ${LIME}`,
+          opacity: hl, boxShadow: `0 0 0 3000px rgba(0,0,0,${0.5 * hl}), 0 0 40px rgba(173,231,78,${0.45 * hl})` }} />}
         {t && <div style={{ position: "absolute", left: (t.x + t.width / 2) * k - 34, top: (t.y + t.height / 2) * k - 34, width: 68, height: 68 }}>
           <div style={{ position: "absolute", inset: 0, borderRadius: 99, background: "rgba(255,255,255,.85)", border: `4px solid ${LIME}`, opacity: tapIn,
             transform: `scale(${0.6 + 0.4 * tapIn})` }} />
@@ -93,7 +96,7 @@ function Outro({ spec }: { spec: Spec }) {
     <Brand y={420} />
     <div style={{ fontFamily: FONT, fontWeight: 800, fontSize: 104, textTransform: "uppercase", color: INK, textAlign: "center", padding: "0 80px", lineHeight: 1, opacity: a,
       transform: `scale(${0.9 + 0.1 * a})` }}>{spec.outro}</div>
-    <div style={{ fontFamily: BODY, fontSize: 44, color: MUTED, opacity: a }}>Free for members during launch</div>
+    <div style={{ fontFamily: BODY, fontSize: 44, color: MUTED, opacity: a }}>Free with an account</div>
     <div style={{ marginTop: 30, padding: "26px 54px", borderRadius: 24, background: LIME, color: "#13200a", fontFamily: FONT, fontWeight: 800, fontSize: 64, opacity: a }}>theproppredictor.com</div>
   </AbsoluteFill>;
 }

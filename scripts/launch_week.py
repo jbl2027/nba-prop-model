@@ -12,8 +12,7 @@ from nbaprops.content import cards
 from scripts.content import out_dir, store_posts
 
 SITE = "theproppredictor.com"
-SIGNOFF = ("All five tools are free for members right now. Paid plans start in January; founding-member signup is on "
-           f"the Today page if you want first access.")
+SIGNOFF = "All five tools come with a free account; sign in and they are under Tools in the menu."
 
 POSTS = {
     "2026-11-22": dict(
@@ -23,7 +22,7 @@ POSTS = {
               "stats": [{"label": "Lines", "value": "Any"}, {"label": "Books compared", "value": "8"},
                         {"label": "Tells you", "value": "Fair odds"}, {"label": "And", "value": "Your EV"}],
               "note": "Tool week, day 1 of 5"},
-        body=f"""Paid plans start in January, so this week I'm doing one walkthrough a day of the tools members get. All of them are free right now with an account.
+        body=f"""This week I'm doing one walkthrough a day of the tools members get. All of them come with a free account.
 
 Day 1 is the Fair Odds Calculator.
 
