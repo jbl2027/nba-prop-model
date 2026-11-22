@@ -203,7 +203,7 @@ def post_input(row: dict, image: str | None, quote: str | None, now: dt.datetime
     if quote and platform == "x":                # quote tweet: the original already shows the card
         i["metadata"] = {"twitter": {"retweet": {"id": quote, "comment": row["body"]}}}
     elif video:
-        i["assets"] = [{"video": {"url": video["video_url"], **({"thumbnailUrl": video["thumb_url"]} if video.get("thumb_url") else {})}}]
+        i["assets"] = [{"video": {"url": video["video_url"]}}]   # no thumbnailUrl: Buffer refuses it (2026-11-21)
     elif imgs:
         i["assets"] = [{"image": {"url": u}} for u in imgs[:10]]
     if platform == "instagram":

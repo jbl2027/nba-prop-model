@@ -155,10 +155,10 @@ def test_instagram_reel_input_and_meta():
            "post_at": "11:00 AM"}
     vid = {"video_url": "https://x/r.mp4", "thumb_url": "https://x/c.png"}
     i = buffer.check_input(buffer.post_input(row, "https://x/0.png", None, NOW, images=["https://x/0.png"], video=vid))
-    assert i["assets"] == [{"video": {"url": "https://x/r.mp4", "thumbnailUrl": "https://x/c.png"}}]
+    assert i["assets"] == [{"video": {"url": "https://x/r.mp4"}}]
     assert i["metadata"] == {"instagram": {"type": "reel", "shouldShareToFeed": True}}
     x = buffer.post_input({**row, "platform": "x", "name": "x_prop_1"}, "https://x/0.png", None, NOW, video=vid)
-    assert x["assets"] == [{"video": {"url": "https://x/r.mp4", "thumbnailUrl": "https://x/c.png"}}]   # launch videos: any platform
+    assert x["assets"] == [{"video": {"url": "https://x/r.mp4"}}]   # launch videos: any platform
     assert "metadata" not in x
     q = buffer.post_input({**row, "platform": "x", "name": "cashed_1"}, None, "123", NOW, video=vid)
     assert "assets" not in q and q["metadata"]["twitter"]["retweet"]["id"] == "123"   # a quote tweet stays a quote
