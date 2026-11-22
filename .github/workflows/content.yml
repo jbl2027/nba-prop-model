@@ -110,7 +110,7 @@ jobs:
             write-ups (`copy`, section 4: a paragraph per prop, the alt-parlay write-up, the X bullets,
             different every day, run the AI-ism checker until clean), and submit everything through content_agent_submit.
             Then do the college basketball part (doc section 6): read content_agent_ncaab, research the eligible games on
-            the web, choose 0-4, write the copy and submit it through content_agent_submit_ncaab.
+            the web, choose 1-4 (at least 1 when any play is eligible), write the copy and submit it through content_agent_submit_ncaab.
             Rules: credentials are in SUPABASE_URL, SUPABASE_ANON_KEY and CONTENT_AGENT_TOKEN (trim them as the doc
             shows); never print, echo or log their values. Only call those four RPCs. Do not commit, push or edit files in the repo. Never pick a candidate
             with clean = false. Never invent news, quotes or stats. Absences: only cite players whose `absences` status is

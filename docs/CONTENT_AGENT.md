@@ -262,7 +262,9 @@ beat writers, AP / ESPN / CBS game previews. Pass on any play where:
 - the market has moved hard against us and you can't find why (the model doesn't see injuries, so the market usually knows),
 - the news explains the gap away (a key player out for the side we like, or back for the other side),
 - the previews you find all lean the other way for a concrete reason you can name, and nothing supports our side.
-Keep the plays where the numbers AND what you found agree. Zero is a valid answer.
+Keep the plays where the numbers AND what you found agree. There is a college post EVERY day there are eligible plays
+(user 2026-11-22): pick at least 1, the best-supported one, and write the case against it honestly. If you pass on
+all of them anyway, the code posts the automatic screen's top 2 with template notes, so a researched pick is better.
 
 Write (plain, specific, human; section 4's style rules all apply, run the AI-ism checker until clean):
 - `intro` (optional, 1-3 sentences): what the model is and what you did today. Mention a big edge you passed on and
@@ -284,5 +286,5 @@ curl -s "$U/rest/v1/rpc/content_agent_submit_ncaab" -H "apikey: $K" -H "Authoriz
 #   "picks":[{"key":"401921776:spread","card":true,"reddit":"...","note":"...","card_note":"..."}]}}
 ```
 The server rejects unknown or screened-out keys, more than 4 picks or 2 on the card, a missing write-up, links / ** /
-hype words; fix and resubmit (it replaces the selection until the posts are built). No picks today:
+hype words; fix and resubmit (it replaces the selection until the posts are built). Only when there are no eligible candidates:
 `"picks": []` with the reason in `passed`. Add the college picks to your final summary.

@@ -827,6 +827,18 @@ def studio_cards(day: dt.date) -> int:
     return n
 
 
+def _ncaab_auto(cands: list[dict]) -> list[dict]:
+    """The automatic screen (no research): eligible value plays, best EV first, with the template note."""
+    from nbaprops.content import ncaab
+    out = []
+    for c in cands:
+        why = ncaab.screen(c)
+        print(f"ncaab {c['label']:28s} EV {100 * (c['ev'] or 0):5.1f}%  move {c['move']}  {'SKIP: ' + why if why else 'ok'}")
+        if not why:
+            out.append({**c, "note": ncaab.auto_note(c)})
+    return out
+
+
 def cmd_ncaab(day: dt.date, picks_file: str | None, store: str, force: bool) -> int:
     """College basketball posts (2026-11-21, user; nbaprops/content/ncaab.py): 1-2 value plays on a logo card for X /
     Threads / Instagram (Buffer) and 1-4 for the r/sportsbook daily NCAAB thread (Content page). Built once a day
@@ -857,19 +869,14 @@ def cmd_ncaab(day: dt.date, picks_file: str | None, store: str, force: bool) -> 
                 print(f"ncaab: agent pick {p.get('key')} is no longer a value play, skipped")
                 continue
             chosen.append({**c, **{k: p[k] for k in ("note", "reddit", "card_note", "card") if p.get(k) not in (None, "")}})
-        if not sel.get("picks"):
-            print(f"ncaab: the agent passed on every play today ({sel.get('passed') or 'no reason given'})")
-            return 0
+        if not chosen:                           # user 2026-11-22: a college post every day, out with the NBA post
+            print(f"ncaab: no agent pick left ({sel.get('passed') or 'its picks are no longer value plays'}); "
+                  "posting the automatic screen's top plays instead")
+            chosen, intro = _ncaab_auto(cands)[:2], None
     else:
-        chosen, intro = [], None
-        for c in cands:
-            why = ncaab.screen(c)
-            print(f"ncaab {c['label']:28s} EV {100 * (c['ev'] or 0):5.1f}%  move {c['move']}  {'SKIP: ' + why if why else 'ok'}")
-            if not why:
-                chosen.append({**c, "note": ncaab.auto_note(c)})
-        chosen = chosen[:4]
+        chosen, intro = _ncaab_auto(cands)[:4], None
     if not chosen:
-        print(f"no NCAAB plays pass for {day}")
+        print(f"no NCAAB plays pass the automatic screen for {day}")
         return 0
     on_card = ([c for c in chosen if c.get("card")] or chosen)[:2]       # agent / picks file mark card: true
     images = {"ncaab.png": cards.render(ncaab.card(on_card, label(day)), out_dir(day) / "ncaab.png")}
