@@ -158,7 +158,10 @@ def test_instagram_reel_input_and_meta():
     assert i["assets"] == [{"video": {"url": "https://x/r.mp4", "thumbnailUrl": "https://x/c.png"}}]
     assert i["metadata"] == {"instagram": {"type": "reel", "shouldShareToFeed": True}}
     x = buffer.post_input({**row, "platform": "x", "name": "x_prop_1"}, "https://x/0.png", None, NOW, video=vid)
-    assert x["assets"] == [{"image": {"url": "https://x/0.png"}}]          # video is Instagram-only
+    assert x["assets"] == [{"video": {"url": "https://x/r.mp4", "thumbnailUrl": "https://x/c.png"}}]   # launch videos: any platform
+    assert "metadata" not in x
+    q = buffer.post_input({**row, "platform": "x", "name": "cashed_1"}, None, "123", NOW, video=vid)
+    assert "assets" not in q and q["metadata"]["twitter"]["retweet"]["id"] == "123"   # a quote tweet stays a quote
 
 
 def test_reel_timing_music_rotation_and_caption():

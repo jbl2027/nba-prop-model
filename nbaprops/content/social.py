@@ -41,7 +41,7 @@ def threads_text(x_body: str) -> str:
 
 def threads_post(x: dict) -> dict:
     """A Threads copy of an X post dict (store_posts input) or content_posts row."""
-    keep = ("name", "slot", "post_date", "title", "image", "image_path", "post_at", "sort", "card")
+    keep = ("name", "slot", "post_date", "title", "image", "image_path", "post_at", "sort", "card", "video", "thumb")
     return {**{k: x[k] for k in keep if k in x}, "platform": "threads", "body": threads_text(x["body"])}
 
 

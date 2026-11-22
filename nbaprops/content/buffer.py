@@ -106,7 +106,7 @@ LIST = ("query($o: OrganizationId!, $c: [ChannelId!], $s: DateTime){ posts(first
 
 
 def category(slot: str) -> str:
-    return {"picks": "picks", "studio": "studio", "ncaab": "picks"}.get(slot, "results")      # results / sheet / weekly / cashed
+    return {"picks": "picks", "studio": "studio", "ncaab": "picks", "launch": "studio"}.get(slot, "results")      # results / sheet / weekly / cashed
 
 
 def due_utc(day: dt.date, post_at: str | None, now: dt.datetime | None = None) -> dt.datetime:
@@ -164,7 +164,8 @@ def public_slides(row: dict, known: dict | None = None) -> list[str]:
 
 
 def public_reel(row: dict, known: dict | None = None) -> dict | None:
-    """Instagram Reel (reel.py: card.video + card.thumb private paths) -> public video + cover URLs, kept in card."""
+    """A video post (card.video + card.thumb private paths: the Instagram Reel from reel.py, or a launch video on any
+    platform) -> public video + cover URLs, kept in card."""
     card = row["card"] if isinstance(row.get("card"), dict) else {}
     if not card.get("video"):
         return None
@@ -191,8 +192,8 @@ def auto(day: dt.date) -> bool:
 
 def post_input(row: dict, image: str | None, quote: str | None, now: dt.datetime | None = None,
                images: list[str] | None = None, video: dict | None = None) -> dict:
-    """Buffer CreatePostInput for one content_posts row; `images` = carousel slides, `video` = a Reel
-    ({video_url, thumb_url}, Instagram only; wins over the slides)."""
+    """Buffer CreatePostInput for one content_posts row; `images` = carousel slides, `video` = a video
+    ({video_url, thumb_url}; a Reel on Instagram; wins over the image / slides)."""
     day = dt.date.fromisoformat(str(row["post_date"])[:10])
     platform = row.get("platform") or "x"
     i = {"text": row["body"], "channelId": CHANNELS[platform], "schedulingType": "automatic", "mode": "customScheduled",
@@ -201,7 +202,7 @@ def post_input(row: dict, image: str | None, quote: str | None, now: dt.datetime
     imgs = images or ([image] if image else [])
     if quote and platform == "x":                # quote tweet: the original already shows the card
         i["metadata"] = {"twitter": {"retweet": {"id": quote, "comment": row["body"]}}}
-    elif video and platform == "instagram":
+    elif video:
         i["assets"] = [{"video": {"url": video["video_url"], **({"thumbnailUrl": video["thumb_url"]} if video.get("thumb_url") else {})}}]
     elif imgs:
         i["assets"] = [{"image": {"url": u}} for u in imgs[:10]]
@@ -308,11 +309,11 @@ def push(day: dt.date) -> dict:
             img = public_image(r, known)
             quote = quote_for(r, originals) if (r.get("platform") or "x") == "x" else None
             vid = None
-            if r.get("platform") == "instagram":
+            if r.get("platform") == "instagram" or (isinstance(r.get("card"), dict) and r["card"].get("video")):
                 try:
                     vid = public_reel(r, known)
-                except Exception as e:           # noqa: BLE001 - the carousel is the fallback
-                    print(f"buffer: reel copy failed, posting the carousel: {e}")
+                except Exception as e:           # noqa: BLE001 - the carousel / card is the fallback
+                    print(f"buffer: video copy failed, posting the image: {e}")
             urls = public_slides(r, known) if slides(r) and not vid else None
             if r.get("platform") == "instagram" and not (img or urls or vid):
                 continue                         # Instagram needs an image or a video
