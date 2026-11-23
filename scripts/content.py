@@ -353,7 +353,9 @@ def carry_buffer(day: dt.date, slot: str, rows: list[dict]) -> None:
         o = old.get((r["name"], r["platform"]))
         if o:
             keep.add((r["name"], r["platform"]))
-            r.update({k: o[k] for k in buffer.COLS})
+            # not image_url: the rebuild re-rendered the cards, so the public copy is made again (2026-11-23: a rebuild
+            # kept the old pick cards in Buffer under the new captions)
+            r.update({k: o[k] for k in buffer.COLS if k != "image_url"})
     for k, o in old.items():
         if k not in keep and buffer.enabled():
             try:
