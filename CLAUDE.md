@@ -236,6 +236,10 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   the v2 rule's next-best plays (rule_ev >= `picks.LEAN_EV_MIN` 1%, one per player, unflagged players only), ranked below
   every flag; the agent fills to 4-5 props with them. Posts only: site, board and public record unchanged (the posted
   props record in the Reddit post does include them). Rollback: LEAN_EV_MIN = 1.0.
+- Short-priced posted picks (2026-11-23, user: losing days kill engagement): `picks.short_price` = sportsbook price -110..-200;
+  the shortlist ranks them first by model_prob and the agent picks them first (doc section 3). Clean shortlists 11/8-11/22:
+  69.6% hit, +19% ROI, 12 of 14 winning days vs 52% / -4% in the old order. Posts only; every posted pick is still recorded
+  and graded. Rollback: SHORT_MAX = -10000.
 - Alt-line parlay (`nbaprops/content/parlay.py`, replaced the model-overs card 2026-10-30): 3-4 over candidates, each
   bumped down a sportsbook milestone rung (>= 1 below the main line and our projection, cleared in >= 80% of his last 10,
   leg -150 to -600), ONE book (DK / FD / BetMGM / Fanatics), different games, total -115 to +150; built at shortlist time

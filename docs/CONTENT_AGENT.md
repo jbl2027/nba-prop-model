@@ -88,15 +88,17 @@ say that plainly or drop the pick.
 Drop a finalist when the research explains the line (role change, a teammate back or out, a minutes cap), when
 this season contradicts the pick, or when you can't find anything that supports it beyond our number.
 - Never pick `clean = false`. Unders that rely on fewer minutes than he has been playing are the classic trap.
-- Prefer real sportsbook prices for the props (`sb_book` not null, price >= -150) and PTS / REB / AST / 3PM / PRA.
+- Prefer real sportsbook prices for the props (`sb_book` not null) and PTS / REB / AST / 3PM / PRA.
 
 ## 3. Choose
 
 - **No POTD: it's paused since 2026-11-01** (the user's call). Don't choose a `potd` and don't write `copy.potd`;
   the system ignores both. Put that effort into the props post and the parlay write-up.
-- `props`: 4-5 keys, one per player, mixed games and markets. Pick from `best_play` candidates first (they are the
-  model's strongest plays and the ones the site's record counts), then other `tier` `edge` candidates, then `lean`
-  ones until you have 4-5 (leans are real model plays, just a smaller edge: never call them "flagged" or a top edge).
+- `props`: 4-5 keys, one per player, mixed games and markets. **Pick `short_price` candidates first** (sportsbook price
+  -110 to -200, still a value play: user 2026-11-23, posts need to hit more often; backtest 11/8-11/22 ~70% hit vs 52%),
+  highest `model_prob` first; the shortlist is already sorted that way. Only when fewer than 4 clean `short_price`
+  candidates survive research, fill with `best_play`, then other `tier` `edge`, then `lean` candidates (leans are real
+  model plays, just a smaller edge: never call them "flagged" or a top edge). Never pick a price shorter than -200.
 - No `parlay` keys: the alt-line parlay is built by code (see `alt_parlay` in the shortlist) and you only write it up.
 - `notes`: one plain sentence per key, the real reason (goes on the card image under "Why:").
 

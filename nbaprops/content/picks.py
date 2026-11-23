@@ -33,6 +33,11 @@ MAX_PROB_EDGE_RATIO = 3.0   # same screen for M8 probability edges (2026-11-07: 
 MAX_V2_EDGE_RATIO = 5.0     # edge rule v2 (sql/042): strength = EV / 3%, so 5x = 15% EV (the shrink already discounts the sim)
 MIN_SEASON_GAMES = 2
 LEAN_EV_MIN = 0.01          # marketing-only leans (v2 dates): expected return >= 1% at the best offer (site flags: 3%)
+# Posted picks favor short prices (user 2026-11-23: losing days kill engagement; post value plays that hit more often).
+# A sportsbook price in [SHORT_MIN, SHORT_MAX] -> `short_price`; ranked first, highest model chance first. Clean
+# shortlists 11/8-11/22: top 5 a day at -110..-200 by model_prob 69.6% hit, +19% ROI, 12 winning days of 14 (score
+# order: 52%, -4%). Rollback: SHORT_MAX = -10000 (nothing qualifies, the old order).
+SHORT_MIN, SHORT_MAX = -200.0, -110.0
 
 
 def season_start(day: dt.date) -> dt.date:
@@ -183,8 +188,12 @@ def build_candidates(day: dt.date, edges: pd.DataFrame, proj: pd.DataFrame, logs
     if out.empty:
         return out
     hit = out["l10_hits"] / out["l10_n"].where(out["l10_n"] > 0)
-    out["score"] = (out["edge_ratio"].fillna(0).clip(upper=3.0) + hit.fillna(0.5) + 10.0 * out["best_play"].astype(float)
-                    + 5.0 * (out["tier"] == "edge"))       # best plays first, then the other flags, then leans
+    sbp = pd.to_numeric(out["sb_price"], errors="coerce")
+    out["short_price"] = out["sb_book"].notna() & sbp.between(SHORT_MIN, SHORT_MAX)
+    mp = pd.to_numeric(out["model_prob"], errors="coerce").fillna(0.5)
+    # short-priced plays first (highest model chance first), then best plays, the other flags, then leans
+    out["score"] = (100.0 * out["short_price"].astype(float) + 20.0 * mp + 10.0 * out["best_play"].astype(float)
+                    + 5.0 * (out["tier"] == "edge") + out["edge_ratio"].fillna(0).clip(upper=3.0) + hit.fillna(0.5))
     return out.sort_values(["clean", "score"], ascending=False).reset_index(drop=True)
 
 
