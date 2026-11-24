@@ -799,8 +799,9 @@ def cmd_results(day: dt.date, store: str, weekly: bool | None = None) -> int:
 
 
 def studio_cards(day: dt.date) -> int:
-    """Render a card for each X Studio post without one (sql/039): the agent's `card` spec, else the season-numbers
-    card, unless its media note says no image."""
+    """Render a card for each X Studio post without one (sql/039): the agent's `card` spec, else a list card built from
+    a post that ranks players with numbers (cards.list_spec_from_text), else the season-numbers card, unless its media
+    note says no image."""
     try:
         rows = db.select("content_posts", "*", {"post_date": f"eq.{day}", "slot": "eq.studio", "platform": "eq.x",
                                                 "image_path": "is.null"})
@@ -813,6 +814,8 @@ def studio_cards(day: dt.date) -> int:
         if spec is None:
             if re.search(r"\bno (image|media)\b", str(r.get("title") or ""), re.I):
                 continue
+            spec = cards.list_spec_from_text(r.get("body") or "")      # a ranked-list post without its list card
+        if spec is None:
             if season is None:
                 season = season_row() or {}
             spec = cards.season_card_spec(season)

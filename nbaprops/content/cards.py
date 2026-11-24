@@ -9,6 +9,7 @@ import base64
 import datetime as dt
 import html
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -410,6 +411,34 @@ def weekly_card(week_label: str, days: list[dict], wk: dict, props: dict, site7:
 {site_html}
 {footer()}"""
     return page(body)
+
+
+_LIST_STATS = [(r"\bassists?\b|\bdimes\b", "assists"), (r"\b3pm\b|\bthrees\b|\b3-pointers?\b|\bthree-pointers?\b", "3PM"),
+               (r"\brebounds?\b|\bboards\b", "rebounds"), (r"\bpra\b|\bpts\s*\+\s*reb\s*\+\s*ast\b", "PRA"),
+               (r"\bpoints\b|\bscoring\b", "points"), (r"\bsteals?\b", "steals"), (r"\bblocks?\b", "blocks")]
+_NAME_W = r"(?:Jr\.|Sr\.|[A-Z]\.|[A-Z][\w'\-]+)"
+_LIST_ROW = re.compile(rf"({_NAME_W}(?: {_NAME_W}){{0,2}})(?: at| is at|:)? (\d{{1,2}}(?:\.\d)?)\b(?!\s*(?:%|u\b|-\d))")
+_NOT_NAMES = {"Our", "Tonight", "Top", "The", "Each", "These", "Projections", "Record", "Season", "Last", "Nov", "Dec", "Jan",
+              "Feb", "Mar", "Apr", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "NBA", "Game"}
+
+
+def list_spec_from_text(text: str) -> dict | None:
+    """X Studio fallback (user 2026-11-24: "top assists" posts went out with the season card): a post that ranks 3+
+    players with a number each ("Jokic 9.5, Cade 8.7, Trae 8.7 ...") gets a list card of exactly those rows, in order."""
+    t = str(text or "")
+    rows, seen = [], set()
+    for m in _LIST_ROW.finditer(t):
+        name = m.group(1).strip()
+        if name.split()[0] in _NOT_NAMES or name in seen:
+            continue
+        seen.add(name)
+        rows.append({"name": name[:30], "value": m.group(2)})
+    if len(rows) < 3:
+        return None
+    hits = [(m.start(), lab) for pat, lab in _LIST_STATS if (m := re.search(pat, t, re.I))]
+    stat = min(hits)[1] if hits else None          # the stat named first ("Top scoring ... also tops threes" = points)
+    title = f"Top projected {stat} tonight" if stat else "Our top projections tonight"
+    return {"type": "list", "title": title, "rows": rows[:10], "note": "Projections, not picks"}
 
 
 def season_card_spec(season: dict | None) -> dict | None:

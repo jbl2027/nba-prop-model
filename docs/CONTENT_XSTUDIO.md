@@ -75,8 +75,10 @@ Code renders a branded 1080x1350 card from your `card` (same look as the pick ca
   1-4 big numbers (value <= 14 characters, label <= 28).
 - `{"type": "list", "title": "Top 5 3PM projections tonight", "rows": [{"name": "Stephen Curry", "team": "GSW", "value": "4.6"}], "note": "Projections, not picks"}`:
   1-10 ranked rows (name <= 30, team <= 4, value <= 12).
-`title` 1-70 characters (short titles render bigger), `note` optional, <= 90. No card and media not "No image" -> the
-model's season numbers card is used. The server rejects a malformed card (the error says which field).
+`title` 1-70 characters (short titles render bigger), `note` optional, <= 90. **Every post that lists players with
+numbers (top 5 projections etc.) MUST send a `list` card with the same rows in the same order** (2026-11-19 to 11-24
+those posts went out without one and showed the season card under a "top assists" caption). Code rebuilds a list card
+from the text if you forget, but send it. No card and media not "No image" -> the model's season numbers card is used. The server rejects a malformed card (the error says which field).
 
 ## 4. Submit
 

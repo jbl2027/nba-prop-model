@@ -58,6 +58,18 @@ def test_studio_card_html():
     assert cards.season_card_spec({"picks": 0}) is None
 
 
+def test_list_card_from_studio_text():
+    t = ("Our projected assists for tonight's slate: Jokic 9.5, Cade 8.7, Trae 8.7, Franz Wagner 6.6, Tatum 6.2. "
+         "Each is projected for 32+ minutes. These are projections only, no picks here.")
+    spec = cards.list_spec_from_text(t)
+    assert spec["title"] == "Top projected assists tonight"
+    assert [(r["name"], r["value"]) for r in spec["rows"]] == [("Jokic", "9.5"), ("Cade", "8.7"), ("Trae", "8.7"),
+                                                              ("Franz Wagner", "6.6"), ("Tatum", "6.2")]
+    s2 = cards.list_spec_from_text("Our model has Luka at 4.4 threes tonight against Sacramento. Alexander-Walker 3.1, Murray 2.9")
+    assert s2["title"] == "Top projected 3PM tonight" and [r["name"] for r in s2["rows"]] == ["Luka", "Alexander-Walker", "Murray"]
+    assert cards.list_spec_from_text("31-21, +7.8u since Nov 19. The line moved our way 81% of the time.") is None
+
+
 def test_inputs_match_buffer_schema():
     """Every create / edit input passes check_input (2026-11-16: channelId missing, all posts failed)."""
     import pytest
