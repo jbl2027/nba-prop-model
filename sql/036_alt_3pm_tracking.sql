@@ -64,7 +64,7 @@ begin
             order by game_id, book, player_key, kind, line, fetched_at desc) a
         on a.game_id = p.game_id and a.player_key = p.player_key
       where p.tip_utc > p_now and p.p_play >= 0.9 and p.confidence <> 'low'
-        and not a.suspended and a.book <> 'prizepicks' and a.over_price is not null and abs(a.over_price) <= 2000
+        and not a.suspended and a.book not in ('prizepicks', 'fliff') and a.over_price is not null and abs(a.over_price) <= 2000
     ) o
   ) x
   where x.ev >= 0.05

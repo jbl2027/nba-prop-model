@@ -208,8 +208,9 @@ g as (   -- main line per book only; sc = simulated P(over | no push) at this li
   where f.rn_main = 1
 ),
 h as (   -- market consensus per prop, as an offset from the simulation: mean (no-vig over - sc) over sportsbooks
+         -- (not Fliff: added 2026-11-24 as a shown offer only, never in the consensus or flagged, sql/059)
   select g.*,
-         avg(case when g.book not in ('prizepicks', 'underdog') and not g.suspended and g.nv_over is not null
+         avg(case when g.book not in ('prizepicks', 'underdog', 'fliff') and not g.suspended and g.nv_over is not null
                        and g.v2_sc is not null then g.nv_over - g.v2_sc end)
            over (partition by g.purpose, g.run_id, g.game_id, g.player_key, g.market)               as v2_adj
   from g
@@ -240,7 +241,7 @@ l2 as (   -- EV per unit at this offer's own price (push returns the stake)
          (1 - k2.p_push) * (k2.v2_pb * k2.dec_over - 1)                                            as v2_evo_best,
          (1 - k2.p_push) * ((1 - k2.v2_pb) * k2.dec_under - 1)                                     as v2_evu_best,
          coalesce(k2.v2_pe is not null and k2.dec_over is not null and k2.dec_under is not null
-                  and k2.book <> 'pinnacle' and not k2.suspended, false)                          as v2_elig
+                  and k2.book not in ('pinnacle', 'fliff') and not k2.suspended, false)           as v2_elig
   from k2
 ),
 m2 as (

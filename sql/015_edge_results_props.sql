@@ -71,7 +71,7 @@ d as (   -- sql/044: DFS rows on v2 dates, the sportsbook consensus moved to OUR
     from (select distinct on (l.book) l.book, l.line, l.suspended, l.over_price, l.under_price
           from prop_lines l
           where s.is_dfs and s.edge_rule = 'v2' and l.game_id = s.game_id and l.player_key = s.player_key
-            and l.market = s.market and l.book not in ('prizepicks', 'underdog') and l.fetched_at <= s.flagged_at
+            and l.market = s.market and l.book not in ('prizepicks', 'underdog', 'fliff') and l.fetched_at <= s.flagged_at
           order by l.book, l.fetched_at desc) b
     where dd.sf is not null and not b.suspended and b.over_price is not null and b.under_price is not null
   ) f on true
@@ -79,7 +79,7 @@ d as (   -- sql/044: DFS rows on v2 dates, the sportsbook consensus moved to OUR
     select avg(nv_side(cl.over_price, cl.under_price, 'over') - least(greatest((case when (cast(floor(cl.line) as int) + 1) < dd.lo then 1.0 when (cast(floor(cl.line) as int) + 1) >= dd.lo + dd.n then 0.0 else dd.sf[dd.off + (cast(floor(cl.line) as int) + 1) - dd.lo + 1] / 10000.0 end) / nullif(1 - (case when cl.line = floor(cl.line) then (case when cast(floor(cl.line) as int) < dd.lo then 1.0 when cast(floor(cl.line) as int) >= dd.lo + dd.n then 0.0 else dd.sf[dd.off + cast(floor(cl.line) as int) - dd.lo + 1] / 10000.0 end) - (case when (cast(floor(cl.line) as int) + 1) < dd.lo then 1.0 when (cast(floor(cl.line) as int) + 1) >= dd.lo + dd.n then 0.0 else dd.sf[dd.off + (cast(floor(cl.line) as int) + 1) - dd.lo + 1] / 10000.0 end) else 0 end), 0), 0.02), 0.98)) as adj, count(*) as nb
     from prop_closing_lines cl
     where s.is_dfs and s.edge_rule = 'v2' and dd.sf is not null and cl.game_id = s.game_id
-      and cl.player_key = s.player_key and cl.market = s.market and cl.book not in ('prizepicks', 'underdog')
+      and cl.player_key = s.player_key and cl.market = s.market and cl.book not in ('prizepicks', 'underdog', 'fliff')
       and not cl.suspended and cl.over_price is not null and cl.under_price is not null and cl.tip_utc <= now()
   ) k on true
   left join lateral (

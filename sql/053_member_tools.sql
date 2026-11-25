@@ -49,7 +49,7 @@ p as (
 ), mv as (
   select m.*, ops.amer_imp(m.over_price) / (ops.amer_imp(m.over_price) + ops.amer_imp(m.under_price)) as nv
   from m
-  where not m.suspended and m.book not in ('prizepicks', 'underdog') and m.over_price is not null
+  where not m.suspended and m.book not in ('prizepicks', 'underdog', 'fliff') and m.over_price is not null
     and m.under_price is not null and abs(m.over_price) <= 2000 and abs(m.under_price) <= 2000
 ), sh as (                                  -- logit shift: sim curve -> consensus no-vig at the main line
   select d.game_id, d.player_key,

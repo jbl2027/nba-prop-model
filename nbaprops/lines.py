@@ -39,7 +39,10 @@ MARKETS = {"player_points": "pts", "player_rebounds": "reb", "player_assists": "
            "player_rebounds_assists": "ra"}
 # fanatics added and underdog dropped 2026-10-29; novig (exchange) collected 10-29/30 only, then dropped and its rows
 # deleted (user: odd, jumpy prices). Older underdog rows stay in prop_lines.
-BOOKS = ["draftkings", "fanduel", "betmgm", "pinnacle", "fanatics", "betrivers", "hardrock", "prizepicks"]   # +BetRivers, Hard Rock 2026-11-08
+# fliff added 2026-11-24 (user): shown on the site as an offer, but kept out of the consensus, flags and paper records
+# (REFERENCE_ONLY; sql/059) until its prices have been reviewed.
+BOOKS = ["draftkings", "fanduel", "betmgm", "pinnacle", "fanatics", "betrivers", "hardrock", "prizepicks", "fliff"]   # +BetRivers, Hard Rock 2026-11-08
+REFERENCE_ONLY = ("fliff",)
 DAILY_CAP = 700
 CLOSING_MIN = 30.0           # snapshots in a game's final 30 min store every line (is_closing)
 WINDOW_START = dt.time(7, 0)   # early projections from ~3-6 AM ET (scripts/daily.py); sql/011 matches

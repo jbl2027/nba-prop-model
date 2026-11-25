@@ -331,7 +331,7 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
 - PropLine API (`X-API-Key` header, key `PROPLINE_API_KEY`; never print it). Free tier 1,000 requests/UTC day,
   every request counts (events list too). Our hard cap: 700 per UTC day in `prop_api_usage` (PropLine's own
   `x-daily-used` header is respected as well). One request per open game per run (8 markets x 8 books: DraftKings, FanDuel, BetMGM, Pinnacle, Fanatics,
-  BetRivers, Hard Rock, PrizePicks; BetRivers + Hard Rock added 2026-11-08 (best price on ~1 in 3 props, ~+1% payout); Fanatics added and Underdog dropped 2026-10-29; Novig tried 10-29/30, dropped and its rows deleted (user:
+  BetRivers, Hard Rock, PrizePicks, Fliff; Fliff added 2026-11-24 (user) as a SHOWN offer only (sql/059: never in the consensus, never flagged, not in the alt 3PM paper rules or content leans, until its prices are reviewed); BetRivers + Hard Rock added 2026-11-08 (best price on ~1 in 3 props, ~+1% payout); Fanatics added and Underdog dropped 2026-10-29; Novig tried 10-29/30, dropped and its rows deleted (user:
   jumpy exchange prices); extra books cost no quota, only DB space).
 - Dispatched by Supabase (`sql/011_lines_scheduler.sql`, docs/LINES_SCHEDULER.md): pg_cron every 5 min runs
   `ops.lines_tick()`, which calls GitHub's workflow-dispatch API via pg_net (PAT in Vault `github_lines_pat`) at the :07

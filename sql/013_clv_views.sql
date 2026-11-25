@@ -133,7 +133,7 @@ r as (
 cons as (
   select game_id, player_key, market, percentile_cont(0.5) within group (order by line) as med_line, count(*) as n_books
   from clv_closing_main
-  where book not in ('prizepicks', 'underdog')
+  where book not in ('prizepicks', 'underdog', 'fliff')
   group by game_id, player_key, market
 ),
 p as (

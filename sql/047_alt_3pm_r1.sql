@@ -52,7 +52,7 @@ with p as (
                            when floor(m.line) + 1 >= d.lo + d.n then 0.0
                            else d.sf[d.off + (floor(m.line) + 1)::int - d.lo + 1] / 10000.0 end)) as delta
   from d join m on m.game_id = d.game_id and m.player_key = d.player_key
-  where not m.suspended and m.book not in ('prizepicks', 'underdog') and m.over_price is not null
+  where not m.suspended and m.book not in ('prizepicks', 'underdog', 'fliff') and m.over_price is not null
     and m.under_price is not null and abs(m.over_price) <= 2000 and abs(m.under_price) <= 2000
   group by d.game_id, d.player_key
 ), a as (                                   -- each alt offer's latest price
@@ -66,7 +66,7 @@ with p as (
   select a.game_id, a.player_key, a.book, a.kind, a.over_price::int as price, a.fetched_at,
          cast(round(a.line + 0.5) as int) as rung
   from a
-  where not a.suspended and a.book not in ('prizepicks', 'underdog') and a.over_price is not null
+  where not a.suspended and a.book not in ('prizepicks', 'underdog', 'fliff') and a.over_price is not null
     and abs(a.over_price) <= 2000
 ), nb as (                                  -- number of books offering each player + rung
   select o.game_id, o.player_key, o.rung, count(distinct o.book) as n_books

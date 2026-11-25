@@ -143,7 +143,7 @@ def pool(edges: pd.DataFrame, keep: set[str] | None = None) -> pd.DataFrame:
         return flagged
     ev = pd.to_numeric(edges["rule_ev"], errors="coerce")
     lean = edges[ok & ~edges["flagged"].fillna(False).astype(bool) & (edges["edge_rule"] == "v2") & (ev >= LEAN_EV_MIN)
-                 & edges["model_side"].notna() & (edges["best_book"] != "pinnacle")
+                 & edges["model_side"].notna() & ~edges["best_book"].isin(["pinnacle", "fliff"])
                  & ~edges["player_key"].isin(set(flagged["player_key"]))].copy()
     lean["_ev"] = ev[lean.index]
     lean = lean.sort_values("_ev", ascending=False).drop_duplicates(["game_id", "player_key"]).drop(columns="_ev")

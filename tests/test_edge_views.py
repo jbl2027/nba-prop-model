@@ -290,7 +290,8 @@ def _v2_db(day: str = "2026-11-20"):
               [[20] * 60, [200] * 12, lo, n, off, [8800, 8500, 5200], [300, 320, 360]])
     for book, mk, ln, o, u in (("draftkings", "pts", 24.5, -110, -110), ("fanduel", "pts", 24.5, -115, -105),
                                ("pinnacle", "pts", 24.5, 105, -125), ("prizepicks", "pts", 24.5, 100, 100),
-                               ("draftkings", "reb", 5.5, -110, -110), ("fanduel", "reb", 5.5, -110, -110)):
+                               ("draftkings", "reb", 5.5, -110, -110), ("fanduel", "reb", 5.5, -110, -110),
+                               ("fliff", "pts", 24.5, 150, -200)):
         c.execute("insert into prop_lines (game_id, book, market, propline_player_id, player_key, line, over_price, under_price, "
                   f"line_type, suspended, is_closing, fetched_at) values ('v2g', '{book}', '{mk}', 'nba:1', '1', {ln}, {o}, {u}, "
                   f"'main', false, false, timestamptz '{day} 14:00:00+00')")
@@ -323,6 +324,8 @@ def test_edge_rule_v2():
     assert dk[3] is (dk[7] >= 0.03 or dk[9]) and dk[11] == pytest.approx(dk[7] / 0.03, abs=1e-6)
     assert dk[3] is True and dk[7] > 0.05 and dk[4] is True                          # EV ~8.7%: edge + best play
     assert rows[("pts", "pinnacle")][3] is False and rows[("reb", "draftkings")][3] is False
+    fl = rows[("pts", "fliff")]                                         # Fliff: shown, never in the consensus or flagged
+    assert fl[12] == pytest.approx(pe, abs=1e-6) and fl[7] > 0.3 and fl[3] is False and fl[8] is False
 
 
 def test_dfs_clv_from_sportsbook_consensus():
