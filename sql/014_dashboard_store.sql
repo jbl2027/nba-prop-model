@@ -1,3 +1,4 @@
+set statement_timeout = '15min';   -- the SQL editor's default is too short for the rebuild below
 -- Stored results for the heavy dashboard views. Run in the Supabase SQL editor after 007, 010, 012 and 013 (and
 -- again after re-running any of them). Re-runnable: rebuilds its own tables from scratch, then refreshes every date.
 --
@@ -242,4 +243,7 @@ create or replace view v_clv_by_book as select * from store_clv_by_book;
 -- ---------------------------------------------------------------- schedule + first fill
 select cron.schedule('nbaprops-dashboard-tick', '*/5 * * * *', 'select dashboard_store_tick()');
 select cron.schedule('nbaprops-dashboard-overnight', '15 8 * * *', $$select refresh_dashboard_store(p_caller => 'overnight')$$);
-select refresh_dashboard_store(p_all => true, p_caller => 'sql/014');
+-- First fill = today only: the full rebuild (p_all => true) times out in the SQL editor (2026-11-24). Fill the other dates
+-- in batches right after this file, one week per run, e.g.
+--   select refresh_dashboard_store(array(select generate_series(date '2026-10-01', date '2026-10-07', interval '1 day')::date), p_caller => 'backfill');
+select refresh_dashboard_store(array[(now() at time zone 'America/New_York')::date], p_caller => 'sql/014');
