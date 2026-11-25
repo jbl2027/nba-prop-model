@@ -197,7 +197,7 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
 - Accounts (`sql/018`): `profiles` (display_name, referral_source, referral_other; filled by a trigger on auth.users from
   signUp options.data; users read their own row and may update only display_name, admins read all), `v_referral_counts`
   (security_invoker), `v_last_updated` (per date: projections_at, lines_checked_at, edges_refreshed_at). Authenticated only.
-- Founding-member waitlist (`sql/045`, 2026-11-18, user; paid plans ~January, pricing report "PropPredictor Pricing Strategy"):
+- Founding-member waitlist (`sql/045`, 2026-11-18, user; paid plans ~mid-December 2026 (user 2026-11-24: before costs hit in the 3rd week of each month; was ~January), pricing report "PropPredictor Pricing Strategy"):
   `founding_waitlist` (private, RLS, no grants), `join_founding_waitlist(p_email, p_source)` (anon + authenticated; signed in
   = account email) and `on_founding_waitlist()` (authenticated). Landing email form + one-click card on /today. Service role
   reads the list for the launch email; never print the emails.
@@ -383,7 +383,7 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   alt prune archives ticks. `v_alt_3pm_plays` grades (service role only). Not on the site or in posts. Check-in ~2026-12-02.
 - Second rule `r1` (`sql/047`, 2026-11-19, user; `reports/alt3pm_strategy_2026_11.md`): best book per player + rung (2+ books), fair = morning main-line 3PM consensus no-vig carried to the rung by a logit shift of the sim curve, EV >= 0, price <= +600 (`ops.alt3pm_r1_offers` = dry run). Column `rule` ('sim' | 'r1'). The sim rule lost -27% 11/11-11/17: the sim adds nothing beyond the main line.
 
-## Member Tools (`sql/053`, shipped 2026-11-20, user; groundwork for the paid Sharp / Pro tiers ~January)
+## Member Tools (`sql/053`, shipped 2026-11-20, user; groundwork for the paid Sharp / Pro tiers ~mid-December)
 - Site nav Tools dropdown -> `/tools` (Fair Odds Calculator) and `/tools?tool=alt3pm` (Alt 3PM Ladder), all signed-in members.
   Calculator = v2 edge-tier probability at any line, client side (`src/lib/tools.ts`: v_player_dists pmf + v_edges main lines +
   `v_edge_rule_params`), plus an odds converter. Ladder = `alt3pm_ladder()` (R1 math, every rung now, is_value = R1 rule).
@@ -396,7 +396,7 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   Boost Calculator (2026-11-21, branch boost-calc; frontend `src/lib/boost.ts`): profit boost EV with max bet / max boost winnings / max payout /
   min legs / min odds; leg chances = v_edges v2 model_p (every sportsbook prop) or typed odds with the book's prop hold removed; same-game
   pairwise correlation from research corr.py; break-even boost; quarter-Kelly stake.
-  Tool launch week (2026-11-21, user; paid plans ~January): Kit drafts docs/email/2026-11-2*_tool_*.html (11/22 fair odds, 11/23 player
+  Tool launch week (2026-11-21, user; paid plans ~mid-December): Kit drafts docs/email/2026-11-2*_tool_*.html (11/22 fair odds, 11/23 player
   research, 11/24 PrizePicks, 11/25 boost, 11/27 alt 3PM; no Thanksgiving email); r/PropPredictor walkthroughs `scripts/launch_week.py`
   -> content_posts slot 'launch' (sql/057, Content page "Launch Week"). X / Threads / IG wait for launch videos (no Buffer yet).
   Public SEO pages (branch tools-seo): /nba-betting-tools hub + /nba-betting-tools/<slug> (src/lib/toolPages.ts: no-vig-calculator,
