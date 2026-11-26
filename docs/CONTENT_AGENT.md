@@ -256,6 +256,33 @@ current price), `ev`, `model_line` (our spread for the picked team, negative = f
 `books`, `screen` (null = eligible; otherwise the automatic reason it's out: a 20+ point spread, a line that moved 1.5+
 points against us, too few books or too close to tip), `auto_note`.
 
+Every candidate also has `matchup_data` (2026-11-25, user: "make sure the agent sees and uses all these numbers"): the
+same numbers as the members' game page (theproppredictor.com/ncaab/<game_id>), all ours:
+- `projected_score`, `home_win_chance` (our margin blended with the market's).
+- per team (`away`, `home`): `rank` of `of_teams` (net rating), `net`, `adj_off` / `off_rank`, `adj_def` / `def_rank`
+  (points per 100 possessions vs an average D1 team, adjusted for opponent and venue; lower defense = better), `tempo` /
+  `tempo_rank`, `net_trend` (last 7 days), `ppg` / `opp_ppg`, `record`, `ats` (vs ESPN's DraftKings close), `splits`
+  (home / away / neutral W-L and average margin), `last5` (date, vs / @ / N, opponent with our rank if top 100, score,
+  closing spread and whether they covered), `rest_days`, `travel_miles` (0 = home floor), and `style`: shooting (eFG%),
+  turnovers, rebounding (off. reb % on offense, def. reb % on defense), free throw rate, 3-point volume and 3P%, each
+  with a Division I `pctile` (0-100, 100 = best at it on that end).
+- `style_callouts`: the biggest mismatches (one team's offense vs the other's defense, 30+ percentile points apart; 3P%
+  is excluded, it's mostly noise), `past_meetings` (since 2018-19), `venue`, `conference_game`.
+
+Use it to CHOOSE, not just to decorate. Before keeping a pick, check that the matchup supports it:
+- spreads: does the side we like have the better ratings or the style edges (callouts), and is there a spot reason
+  against it (the team has played 3 games in 5 days, long travel, a terrible road split, a run of missed covers as a
+  big favorite)? A big model gap that the ratings and style don't explain is usually news the model hasn't seen:
+  research it harder.
+- totals: tempo ranks of both teams, both offenses vs both defenses (an over between two bottom-50 defenses with
+  top-100 tempo reads very differently from an over between two slow, elite defenses), free throw rate and
+  offensive rebounding (extra possessions), 3-point volume.
+- when the data and your research disagree, say so in the write-up or pass.
+Use these numbers in the write-ups (1-3 per pick, the ones that carry the argument, in plain words: "Houston ranks 3rd
+in adjusted defense and forces turnovers on 22% of possessions, top 5% in D1"; "Bellarmine is bottom 5% on the
+defensive glass and NKU crashes it"). Our own ranks / percentiles are fine to cite; never our college record, ROI or
+win rate. Don't paste a list of numbers: pick the two or three that make the case and the one against it.
+
 Research every eligible candidate (start with the highest `ev`, look at least 6 deep when there are that many), on the
 web, the same way as NBA: today's injury and availability news (a missing starter or a star returning can explain most
 of a gap), whether the line move has a reason, recent results with context (who they beat, by how much, at home or

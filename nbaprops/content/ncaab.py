@@ -123,6 +123,88 @@ def auto_note(c: dict) -> str:
     return f"Our model projects {c['model_line']:.0f} total points, against a total of {c['line']:g}. {move}".strip()
 
 
+# ---------------------------------------------------------------- matchup brief (sql/060, the members' game page)
+FACTORS = {"efg": ("shooting", "shooting defense"), "tov": ("ball security", "turnover pressure"),
+           "orb": ("offensive rebounding", "defensive rebounding"), "ftr": ("getting to the line", "keeping teams off the line"),
+           "tpar": ("3-point volume", "running teams off the 3-point line"), "tp": ("3-point shooting", "3-point defense")}
+CALLOUT_GAP = 30          # same threshold as the site's style callouts
+
+
+def _tier(p) -> str | None:
+    if p is None:
+        return None
+    return f"top {max(1, round(100 - p))}%" if p >= 50 else f"bottom {max(1, round(p))}%"
+
+
+def _team_brief(t: dict) -> dict:
+    r, f, rec = t.get("rating") or {}, t.get("factors") or {}, t.get("record") or {}
+    style = {}
+    for k, (off, dfn) in FACTORS.items():
+        o, d = (f.get("off") or {}).get(k), (f.get("def") or {}).get(k)
+        style[k] = {"off": o and {"value": o[0], "pctile": o[1], "what": off},
+                    "def": d and {"value": d[0], "pctile": d[1], "what": dfn}}
+    def g(x):
+        site = {"home": "vs", "away": "@", "neutral": "N"}[x["site"]]
+        res = "W" if x["pts"] > x["opp_pts"] else "L"
+        rank = f"#{x['opp_rank']} " if x.get("opp_rank") and x["opp_rank"] <= 100 else ""
+        ats = "" if x.get("spread") is None else f", {x['spread']:+g} {'covered' if x['ats'] == 'W' else 'missed' if x['ats'] == 'L' else 'push'}"
+        return f"{x['date'][5:]} {site} {rank}{x.get('opp_abbr') or x.get('opp') or 'non-D1'}: {res} {x['pts']}-{x['opp_pts']}{ats}"
+    return {"team": t.get("school") or t.get("name"), "abbr": t.get("abbr"),
+            "rank": r.get("net_rank"), "of_teams": r.get("n_teams"), "net": r.get("net"),
+            "adj_off": r.get("adj_o"), "off_rank": r.get("o_rank"), "adj_def": r.get("adj_d"), "def_rank": r.get("d_rank"),
+            "tempo": r.get("tempo"), "tempo_rank": r.get("t_rank"),
+            "net_trend": [p["net"] for p in (t.get("trend") or [])][-7:],
+            "ppg": f.get("ppg"), "opp_ppg": f.get("opp_ppg"), "games": f.get("games"),
+            "record": rec and f"{rec.get('w', 0)}-{rec.get('l', 0)}",
+            "ats": rec and f"{rec.get('ats_w', 0)}-{rec.get('ats_l', 0)}" + (f"-{rec['ats_p']}" if rec.get("ats_p") else ""),
+            "splits": {k: f"{v['w']}-{v['l']} (avg margin {v['margin']:+g})" for k, v in (rec.get("splits") or {}).items() if v.get("margin") is not None},
+            "last5": [g(x) for x in (t.get("recent") or [])],
+            "rest_days": t.get("rest_days"), "travel_miles": t.get("miles"), "style": style}
+
+
+def _callouts(d: dict) -> list[str]:
+    out = []
+    for o_side, d_side in (("away", "home"), ("home", "away")):
+        o, dd = d.get(o_side) or {}, d.get(d_side) or {}
+        fo, fd = (o.get("factors") or {}).get("off") or {}, (dd.get("factors") or {}).get("def") or {}
+        for k, (off, dfn) in FACTORS.items():
+            if k == "tp" or k not in fo or k not in fd or fo[k][1] is None or fd[k][1] is None:
+                continue                                   # 3P% is mostly noise: never a callout (site does the same)
+            gap = fo[k][1] - fd[k][1]
+            if abs(gap) >= CALLOUT_GAP:
+                edge = o if gap > 0 else dd
+                out.append((abs(gap), f"Edge {edge.get('school') or edge.get('abbr')}: {o.get('school')}'s {off} ({_tier(fo[k][1])}) "
+                                      f"vs {dd.get('school')}'s {dfn} ({_tier(fd[k][1])})"))
+    return [t for _, t in sorted(out, reverse=True)[:3]]
+
+
+def brief(detail: dict | None) -> dict | None:
+    """The game page's numbers, compact, for the morning agent (and the automatic notes). Our numbers only: ranks,
+    ratings, style percentiles, records / ATS vs ESPN's DraftKings close, rest, travel, past meetings."""
+    if not detail:
+        return None
+    c = detail.get("call") or {}
+    home, away = detail.get("home") or {}, detail.get("away") or {}
+    names = {home.get("id"): home.get("abbr") or home.get("school"), away.get("id"): away.get("abbr") or away.get("school")}
+    h2h = [f"{m['date']}: {names.get(m['home_id'], '?')} {m['home_score']}-{m['away_score']} {names.get(m['away_id'], '?')}"
+           f"{' (neutral)' if m.get('neutral') else ''}" for m in (detail.get("h2h") or [])[:5]]
+    return {"projected_score": c and f"{away.get('abbr')} {c.get('proj_away')} - {home.get('abbr')} {c.get('proj_home')}",
+            "home_win_chance": c.get("home_win_p"), "away": _team_brief(away), "home": _team_brief(home),
+            "style_callouts": _callouts(detail), "past_meetings": h2h,
+            "venue": (detail.get("game") or {}).get("venue"), "conference_game": (detail.get("game") or {}).get("conference_game")}
+
+
+def game_briefs(game_ids) -> dict[str, dict | None]:
+    out = {}
+    for gid in sorted(set(game_ids)):
+        try:
+            out[gid] = brief(db.rpc("ncaab_game_detail", p_game_id=gid))
+        except Exception as e:                       # the brief is extra context; never block the shortlist
+            print(f"ncaab brief {gid}: {e}")
+            out[gid] = None
+    return out
+
+
 def matchup(c: dict) -> str:
     return f"{c['away']['name']} {'vs' if c['neutral'] else '@'} {c['home']['name']}"
 
@@ -240,8 +322,10 @@ def key(c: dict) -> str:
 def shortlist(day: dt.date) -> list[dict]:
     """Today's value plays for the morning agent: numbers, line movement and the automatic screen (null = eligible)."""
     out = []
-    for c in candidates(day):
-        out.append({"key": key(c), "label": c["label"], "matchup": matchup(c), "tip_utc": c["tip_utc"], "tip_et": tip_et(c["tip_utc"]),
+    cands = candidates(day)
+    briefs = game_briefs(c["game_id"] for c in cands)
+    for c in cands:
+        out.append({"matchup_data": briefs.get(c["game_id"]), "key": key(c), "label": c["label"], "matchup": matchup(c), "tip_utc": c["tip_utc"], "tip_et": tip_et(c["tip_utc"]),
                     "neutral_site": c["neutral"], "home": c["home"]["name"], "away": c["away"]["name"], "market": c["market"],
                     "side": c["side"], "team": c["team"]["name"] if c["team"] else None, "line": c["line"], "book": c["book"],
                     "price": c["price"], "ev": round(c["ev"] or 0, 4), "model_line": round(c["model_line"], 1), "edge_pts": round(c["edge"], 1),

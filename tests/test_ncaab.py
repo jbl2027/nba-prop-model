@@ -72,3 +72,20 @@ def test_team_box_parse():
 def test_season_of():
     import datetime as dt
     assert espn.season_of(dt.date(2026, 11, 5)) == 2027 and espn.season_of(dt.date(2027, 3, 20)) == 2027
+
+
+def test_content_matchup_brief():
+    from nbaprops.content import ncaab as c
+    fac = lambda p: {k: [0.5, p] for k in ("efg", "tov", "orb", "ftr", "tpar", "tp")}
+    team = lambda i, ab, po, pd: {"id": i, "school": ab.title(), "abbr": ab, "rating": {"net_rank": 3, "n_teams": 365},
+                                 "factors": {"off": fac(po), "def": fac(pd), "ppg": 80, "opp_ppg": 70, "games": 6},
+                                 "record": {"w": 5, "l": 1, "ats_w": 4, "ats_l": 2, "ats_p": 0, "splits": {"home": {"w": 3, "l": 0, "margin": 12.5}}},
+                                 "recent": [{"date": "2026-11-20", "site": "away", "pts": 70, "opp_pts": 60, "opp_abbr": "X", "opp_rank": 40, "spread": -3.5, "ats": "W"}],
+                                 "trend": [], "rest_days": 2, "miles": 0}
+    d = {"call": {"proj_home": 80, "proj_away": 70, "home_win_p": 0.8}, "home": team("1", "HOU", 90, 90), "away": team("2", "RICE", 20, 10),
+         "h2h": [], "game": {}}
+    b = c.brief(d)
+    assert b["projected_score"] == "RICE 70 - HOU 80" and b["home"]["splits"]["home"] == "3-0 (avg margin +12.5)"
+    assert b["away"]["last5"] == ["11-20 @ #40 X: W 70-60, -3.5 covered"]
+    assert len(b["style_callouts"]) == 3 and all(s.startswith("Edge Hou") for s in b["style_callouts"])   # no 3P% callout
+    assert c.brief(None) is None
