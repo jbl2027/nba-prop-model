@@ -171,11 +171,13 @@ def test_finalize_and_props_record_line():
     assert cap.props_record_line(rec(0, 0), None) is None
     # the user's posted format (2026-11-14): bold record line, blank line, last night with bold record + units + mark
     assert cap.props_record_line(rec(12, 8, u=3.14), rec(3, 1, u=1.97)) == \
-        "**Record: 12-8**\n\nSolid day yesterday, went **3-1.** **(+1.97u)** ✅"
-    assert cap.props_record_line(rec(5, 5), rec(1, 3, u=-2.1), salt=1) == "**Record: 5-5**\n\nWent **1-3** last night. **(-2.10u)** ❌"
+        "**Record: 12-8, +3.14u, +15.7% ROI**\n\nSolid day yesterday, went **3-1.** **(+1.97u)** ✅"
+    assert cap.props_record_line(rec(5, 5), rec(1, 3, u=-2.1), salt=1) == "**Record: 5-5, +0.00u, +0.0% ROI**\n\nWent **1-3** last night. **(-2.10u)** ❌"
     assert "Swept on 10/27, **4 for 4.**" in cap.props_record_line(rec(5, 5), rec(4, 0), "Last slate (10/27)")
     assert cap.props_record_line(rec(5, 5), rec(2, 2)).endswith("Went **2-2** last night.")     # 0 units: no units, no mark
-    assert cap.props_record_line(rec(12, 8), None, since="Nov 8") == "**Record: 12-8**"
+    assert cap.props_record_line(rec(12, 8), None, since="Nov 8") == "**Record: 12-8, +0.00u, +0.0% ROI**"
+    assert cap.props_record_line(rec(46, 31, u=7.85), None) == "**Record: 46-31, +7.85u, +10.2% ROI**"
+    assert cap.props_record_line(rec(3, 5, 1, u=-2.5), None) == "**Record: 3-5-1, -2.50u, -27.8% ROI**"
     f = cap.props_footer({"picks": 492, "wins": 279, "losses": 213, "pushes": 0, "units": 32.7, "roi": 0.0665, "clv_beat": 0.6592})
     assert f.endswith("This season that's **279-213**, **+32.7 units**, **+6.7% ROI**, and we've beaten the closing line **66%** of the time.")
     assert cap.finalize(f, "reddit", "props") == f                                  # number bold survives finalize

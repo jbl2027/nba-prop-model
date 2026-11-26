@@ -125,13 +125,17 @@ def props_record_line(overall: dict, last: dict | None, last_label: str = "Last 
                       since: str | None = None) -> str | None:
     """Opening of the daily props post, in the format the user posted (2026-11-14): a bold "Record: W-L" line, a blank
     line, then how the last slate went in a plain sentence with its record and units in bold and a check / cross
-    ("Good night yesterday at **3-1.** **(+1.97u)** ✅"). No "2-2, a split" style labels (a reader flagged those as
+    ("Good night yesterday at **3-1.** **(+1.97u)** ✅"). The record line carries units and ROI (units / graded picks,
+    pushes count, voids don't; user 2026-11-26): "**Record: 46-31, +7.85u, +10.2% ROI**". No "2-2, a split" style labels (a reader flagged those as
     AI-isms, 2026-10-31). `salt` (the date) rotates the wording. `since` is accepted for callers but not shown."""
     n = overall["wins"] + overall["losses"] + overall["pushes"]
     if not n:
         return None
     wl = lambda r: f"{r['wins']}-{r['losses']}" + (f"-{r['pushes']}" if r["pushes"] else "")
-    line = f"**Record: {wl(overall)}**"
+    u_all = float(overall.get("units") or 0)                    # + units and ROI per graded pick (user 2026-11-26)
+    sgn = lambda x: "+" if x >= 0 else "-"
+    line = (f"**Record: {wl(overall)}, {sgn(u_all)}{abs(u_all):.2f}u, "
+            f"{sgn(u_all)}{abs(u_all) / n * 100:.1f}% ROI**")
     if last and last["wins"] + last["losses"] + last["pushes"]:
         w, l = last["wins"], last["losses"]
         r, r_end = f"**{wl(last)}**", f"**{wl(last)}.**"          # mid-sentence / end of sentence

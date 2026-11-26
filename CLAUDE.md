@@ -229,7 +229,7 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   AI-isms: `nbaprops/content/slop.py` (patterns from a Reddit reader's call-out, 2026-10-31); the agent runs
   `python3 -m nbaprops.content.slop <drafts>` until clean, `apply_copy` logs hits, `finalize` strips em dashes.
   `captions.finalize` runs on every stored post: no 21+ / "not betting advice" text, no ** bold on Reddit (user, 2026-10-26;
-  the card images keep the 21+ footer). The daily props Reddit post always opens with "**Record: W-L**", a blank line, then last night with its record and
+  the card images keep the 21+ footer). The daily props Reddit post always opens with "**Record: W-L, +X.XXu, +Y.Y% ROI**" (units + ROI added 2026-11-26, user), a blank line, then last night with its record and
   units in bold and ✅/❌ (user's posted format 2026-11-14; pick header with its write-up on the next line; bold numbers in the footer; counts from 2026-11-08, the Monte Carlo switch, since 2026-11-11: `scripts/content.py` RECORD_FROM),
   and ends (after the last prop) with the whole model's record paragraph from v_public_summary 'season' (`captions.props_footer`, user 2026-11-12), replacing any record line the agent wrote.
 - Marketing leans (2026-11-19, user: ~4 v2 flags a day left 1 post): the shortlist also gets `tier` 'lean' candidates =
