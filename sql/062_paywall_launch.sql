@@ -3,6 +3,8 @@
 -- (it reads v_public_props, v_edge_results_m, v_ncaab_board_m, ncaab_game_page, alt3pm_*_m since the billing build).
 
 update public.billing_settings set paywall_on = true, updated_at = now() where id = 1;
+delete from public.subscriptions where livemode is distinct from true;   -- test-mode trials from testing
+delete from public.paywall_testers;                                      -- admins are unrestricted again
 
 revoke select on public.v_public_daily_props from anon, authenticated;            -- public pages read v_public_props
 revoke select on public.v_edge_results_props, public.v_ncaab_board, public.v_public_ncaab_games,
