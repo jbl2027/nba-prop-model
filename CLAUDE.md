@@ -403,6 +403,24 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   prizepicks-calculator, profit-boost-calculator, alt-3pm-ladder, nba-player-research); free pure-math calculators (odds converter,
   PrizePicks EV, boost EV) work signed out, member tools stay behind the account; slugs listed in sitemap.xml from TOOL_PAGES.
 
+## Paid plans + paywall (`sql/061`, `scripts/stripe_setup.py`, frontend branch `billing`; 2026-11-26, user)
+- Tiers (user): **Free** = today's top 2 NBA edges (= the public /props top 2) + 1 NCAAB value play (top 10 AM paper play), the
+  top PrizePicks Optimizer leg, Player Research, full graded record / CLV / archive, matchup pages without "Our call". **Pro**
+  $19.99/mo, $199/yr = every edge (NBA + NCAAB), tracker, Fair Odds Calculator. **Sharp** $39.99/mo, $399/yr = Pro + full
+  PrizePicks Optimizer, Alt 3PM Ladder, Boost Calculator. 7-day trial (card required, one per card fingerprint / account).
+- Stripe (TEST mode until launch): `scripts/stripe_setup.py` (idempotent; `--live`; `--webhook URL` writes STRIPE_WEBHOOK_SECRET
+  to .env). Products pp_pro / pp_sharp, prices by lookup_key, codes FOUNDING50 (waitlist, 50% forever), MEMBER25 (members, 25%
+  x 3 months), an owner test code; all expire 2026-12-31. Billing portal config metadata app=proppredictor.
+- ONE switch: `billing_settings.paywall_on` (false). Off = nothing changes for anyone except `paywall_testers` (the admins),
+  who get the paid site to test. `paywall_tier()` = free | pro | sharp for signed-in member requests only (SQL editor, cron,
+  service role, token RPCs = sharp). Enforced in the DB: v_edges / prop_edges_grouped redefined in place (re-run 061 after 014),
+  v_edge_results_m, v_ncaab_board_m, v_public_props (today top 2 once live, else 10), ncaab_game_page, alt3pm_*_m,
+  locked_preview (market / side / EV / books of hidden edges, never the player). 015 and 027 drop 061's views first: re-run 061 after them.
+- Site server (Cloudflare secrets STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, BILLING_TOKEN; never the service key): checkout +
+  portal server functions, `/api/stripe-webhook` -> `billing_save` / `billing_get` (BILLING_TOKEN; only its SHA-256 is in 061).
+- Launch day (user's go only): `sql/062_paywall_launch.sql` (switch on + revokes the old ungated names; rollback inside), live
+  key + `stripe_setup --live` + live webhook, drop noindex on /pricing, move v_public_daily_props to BLOCKED in check_anon.
+
 ## NCAAM game lines (data only, 2026-11-05; model planned ~late Nov) (`sql/028`, `nbaprops/ncaab/`, `scripts/ncaab.py`)
 - Separate from everything NBA. Goal: model moneylines, spreads and totals for men's college basketball later.
 - Live lines with **no Actions minutes**: pg_cron `nbaprops-ncaab-lines` (5 min) runs `ops.ncaab_tick()`, which calls

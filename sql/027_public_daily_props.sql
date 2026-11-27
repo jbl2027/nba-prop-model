@@ -15,6 +15,7 @@
 --                       (now graded) page once per ET day, from 10:30 ET once today's picks exist; pg_cron every 15 min.
 --                       The key is public by design: the site serves it at /e6ec6dfe85067d7449f869b6d258a2a8.txt.
 
+drop view if exists v_public_props;      -- sql/061 (re-run 061 after this file)
 drop view if exists v_public_prop_days;
 drop materialized view if exists v_public_daily_props;
 

@@ -24,6 +24,7 @@
 -- it is a view over v_edge_results, nothing to backfill.
 drop materialized view if exists v_public_summary; -- sql/016 (built on v_edge_results_props / v_clv_daily)
 drop view if exists v_public_edge_results;
+drop view if exists v_edge_results_m;    -- sql/061 (re-run 061 after 027)
 drop view if exists v_edge_results_props;
 create view v_edge_results_props as
 with x as not materialized (   -- inlined per use, so a game_date filter reaches v_edge_results

@@ -19,7 +19,9 @@ import requests
 
 VIEWS = ["v_public_summary", "v_public_edge_results", "v_clv_daily", "v_clv_by_market", "v_clv_by_book",
          "v_public_daily_props", "v_public_prop_days",    # sql/027: the daily public props pages
-         "v_public_ncaab_ratings"]   # sql/049: college SEO page power rankings (game lines members-only, sql/050)
+         "v_public_ncaab_ratings",   # sql/049 (see below)
+         "v_public_props"]   # sql/061: the public props pages (top 2 today once the paywall is live)
+# sql/049 v_public_ncaab_ratings: college SEO page power rankings (game lines members-only, sql/050)
 BLOCKED = ["v_projections_latest", "v_projection_versions", "v_results", "v_daily_accuracy", "v_games", "v_pipeline_health",
            "v_edges", "v_line_movement", "v_edge_flags", "v_clv", "v_edge_results", "v_edge_summary", "v_edge_thresholds",
            "prop_edges_grouped", "v_clv_offers", "v_clv_props", "v_edge_results_props",
@@ -31,10 +33,17 @@ BLOCKED = ["v_projections_latest", "v_projection_versions", "v_results", "v_dail
            "content_shortlists", "content_selections", "content_picks", "content_posts", "content_replies",
            "ncaab_predictions", "ncaab_paper_bets", "v_ncaab_paper", "ncaab_team_ratings", "ncaab_rule_config",
            "ncaab_lines", "ncaab_events", "ncaab_venues", "v_public_ncaab_games", "v_ncaab_board",
-           "v_edge_rule_params"]   # sql/053 member tools
+           "v_edge_rule_params",   # sql/053 member tools
+           "v_edge_results_m", "v_ncaab_board_m", "subscriptions", "billing_settings", "paywall_testers"]   # sql/061
 BLOCKED_RPC = {"player_info": {"p_player_key": "1628983"}, "player_game_log": {"p_player_key": "1628983"},   # sql/020
                "alt3pm_ladder": {}, "alt3pm_tracked": {"p_date": "2026-11-19"}, "alt3pm_record": {},                           # sql/053
                "ncaab_game_detail": {"p_game_id": "401827000"},   # sql/060
+               # sql/061 paywall: members only; the billing RPCs need BILLING_TOKEN (a wrong one must fail)
+               "ncaab_game_page": {"p_game_id": "401827000"}, "alt3pm_ladder_m": {}, "alt3pm_tracked_m": {"p_date": "2026-11-19"},
+               "locked_preview": {}, "my_billing": {}, "paywall_tier": {}, "free_edge_keys": {"p_date": "2026-11-25"},
+               "free_ncaab_game": {"p_date": "2026-11-25"},
+               "billing_get": {"p_token": "wrong", "p_user_id": "00000000-0000-0000-0000-000000000000"},
+               "billing_save": {"p_token": "wrong", "p_user_id": "00000000-0000-0000-0000-000000000000", "p": {}},
                # sql/021: callable by anon, but only with the agent token (a wrong one must fail)
                "content_agent_shortlist": {"p_token": "wrong", "p_date": "2026-10-25"},
                # sql/029: reply agent, same token

@@ -2,6 +2,9 @@
 
     python -m scripts.stripe_setup            # test mode (sk_test_ / rk_test_ key)
     python -m scripts.stripe_setup --live     # live mode, same objects, after checkout is tested
+    python -m scripts.stripe_setup --webhook https://<site>/api/stripe-webhook
+                                              # + the webhook endpoint; its signing secret goes to .env as
+                                              # STRIPE_WEBHOOK_SECRET (never printed) for the Cloudflare secret
 
 Reads STRIPE_SECRET_KEY from .env (never printed). Re-running is safe: products and coupons use fixed ids,
 prices are found by lookup_key, promotion codes by code. Existing objects are reported, not changed.
@@ -56,6 +59,9 @@ PROMOS = [  # coupon, code, extra params
                                     "restrictions[first_time_transaction]": "true"}),
     ("pp_owner_test", None, {"max_redemptions": 1, "expires_at": EXPIRES_AT}),  # code = random, printed once
 ]
+WEBHOOK_EVENTS = ["checkout.session.completed", "customer.subscription.created", "customer.subscription.updated",
+                  "customer.subscription.deleted", "customer.subscription.trial_will_end", "invoice.payment_failed"]
+SITE = "https://theproppredictor.com"
 
 
 def load_key() -> str:
@@ -87,6 +93,7 @@ class Stripe:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--live", action="store_true", help="allow a live key")
+    ap.add_argument("--webhook", help="create the webhook endpoint at this URL")
     a = ap.parse_args()
     key = load_key()
     mode = "live" if key.startswith(("sk_live_", "rk_live_")) else "test" if key.startswith(("sk_test_", "rk_test_")) else None
@@ -137,6 +144,48 @@ def main() -> None:
         code = code or f"PPTEST-{secrets.token_hex(4).upper()}"
         st.req("POST", "promotion_codes", {"coupon": cid, "code": code, **extra})
         print(f"  code for {cid}: created {code}")
+
+    # Customer portal (cancel at period end, switch plans, update the card, invoices). Found by metadata[app].
+    price_ids = {lk: pr["id"] for lk, pr in {pr["lookup_key"]: pr for pr in st.req("GET", "prices", {
+        "lookup_keys[]": [lk for lk, *_ in PRICES], "limit": 100})["data"]}.items()}
+    confs = [c for c in st.req("GET", "billing_portal/configurations", {"limit": 100})["data"]
+             if c.get("metadata", {}).get("app") == "proppredictor"]
+    if confs:
+        print(f"  billing portal: exists ({confs[0]['id']})")
+    else:
+        data = {"metadata[app]": "proppredictor", "business_profile[headline]": "PropPredictor membership",
+                "business_profile[privacy_policy_url]": f"{SITE}/privacy",
+                "business_profile[terms_of_service_url]": f"{SITE}/terms",
+                "default_return_url": f"{SITE}/account",
+                "features[invoice_history][enabled]": "true",
+                "features[payment_method_update][enabled]": "true",
+                "features[subscription_cancel][enabled]": "true",
+                "features[subscription_cancel][mode]": "at_period_end",
+                "features[subscription_update][enabled]": "true",
+                "features[subscription_update][default_allowed_updates][0]": "price",
+                "features[subscription_update][proration_behavior]": "create_prorations"}
+        for i, (pid, keys) in enumerate([("pp_pro", ["pro_monthly", "pro_yearly"]),
+                                         ("pp_sharp", ["sharp_monthly", "sharp_yearly"])]):
+            data[f"features[subscription_update][products][{i}][product]"] = pid
+            for j, lk in enumerate(keys):
+                data[f"features[subscription_update][products][{i}][prices][{j}]"] = price_ids[lk]
+        c = st.req("POST", "billing_portal/configurations", data)
+        print(f"  billing portal: created ({c['id']})")
+
+    if a.webhook:
+        hooks = [w for w in st.req("GET", "webhook_endpoints", {"limit": 100})["data"] if w["url"] == a.webhook]
+        if hooks:
+            print(f"  webhook {a.webhook}: exists ({hooks[0]['id']}); secret only shown at creation")
+        else:
+            data = {"url": a.webhook, "description": "PropPredictor site (subscriptions table)"}
+            for i, ev in enumerate(WEBHOOK_EVENTS):
+                data[f"enabled_events[{i}]"] = ev
+            w = st.req("POST", "webhook_endpoints", data)
+            env = ROOT / ".env"
+            lines = [ln for ln in env.read_text(encoding="utf-8").splitlines()
+                     if ln.split("=", 1)[0].strip() != "STRIPE_WEBHOOK_SECRET"]
+            env.write_text("\n".join(lines + [f"STRIPE_WEBHOOK_SECRET={w['secret']}"]) + "\n", encoding="utf-8")
+            print(f"  webhook {a.webhook}: created ({w['id']}); signing secret saved to .env as STRIPE_WEBHOOK_SECRET")
 
 
 if __name__ == "__main__":
