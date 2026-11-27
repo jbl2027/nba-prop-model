@@ -18,7 +18,7 @@
 --   ncaab_game_page(game)         = ncaab_game_detail without "call" (our numbers) for free callers, except the free game
 --   alt3pm_ladder_m / alt3pm_tracked_m   Sharp only
 --   v_public_props                = v_public_daily_props, today's picks = top 2 once the paywall is on (else 10)
---   locked_preview(date)          what the locks show: market / side / EV / books of hidden edges, never the player
+--   locked_preview(date)          what the locks show: game / market / side / EV / books of hidden edges, never the player or line
 -- The old names stay readable until launch; sql/062 (launch day) flips the switch and revokes them.
 --
 -- Stripe -> Supabase without the service key: the site's server calls billing_get / billing_save with BILLING_TOKEN
@@ -239,20 +239,32 @@ declare
   pp   int := 0;
 begin
   if t = 'free' then
-    select coalesce(jsonb_agg(jsonb_build_object('market', e.market, 'stat', e.stat, 'side', e.model_side,
-                                                 'ev', round(e.ev::numeric, 3), 'books', e.book_count,
-                                                 'best_play', coalesce(e.best_play, false), 'tip_utc', e.tip_utc)
-                              order by coalesce(e.best_play, false) desc, e.ev desc nulls last), '[]')
+    -- Only real edges (the same screen as the site's board, betting.ts eligibleEdge): flagged, strength 1-4x,
+    -- not low confidence, P(play) >= 0.9, one side per player + market. (Without it the count was every priced prop.)
+    select coalesce(jsonb_agg(jsonb_build_object('game_id', e.game_id, 'market', e.market, 'stat', e.stat,
+                                                 'side', e.model_side, 'ev', round(coalesce(e.rule_ev, e.ev)::numeric, 3),
+                                                 'books', e.book_count, 'best_play', coalesce(e.best_play, false),
+                                                 'tip_utc', e.tip_utc)
+                              order by coalesce(e.best_play, false) desc, coalesce(e.rule_ev, e.ev) desc nulls last), '[]')
     into nba
-    from store_edges_grouped e
-    where e.game_date = d and e.tip_utc > now()
-      and (e.game_id::text, e.player_key::text, e.market::text) not in (select * from free_edge_keys(d));
+    from (
+      select distinct on (g.game_id, g.player_key, g.market) g.*
+      from store_edges_grouped g
+      where g.game_date = d and g.tip_utc > now() and not coalesce(g.suspended, false) and g.model_side is not null
+        and g.edge_ratio >= 1 and g.edge_ratio <= 4 and (g.edge_rule is distinct from 'v2' or g.flagged)
+        and g.confidence is distinct from 'low' and g.p_play >= 0.9
+      order by g.game_id, g.player_key, g.market, g.edge_ratio desc
+    ) e
+    where (e.game_id::text, e.player_key::text, e.market::text) not in (select * from free_edge_keys(d));
     select coalesce(jsonb_agg(x order by (x ->> 'ev')::numeric desc), '[]') into col from (
-      select jsonb_build_object('market', 'spread', 'ev', v.spread_ev, 'strong', v.spread_ev >= 0.08, 'tip_utc', v.tip_utc) as x
+      select jsonb_build_object('game_id', v.game_id, 'away_id', v.away_id, 'home_id', v.home_id, 'away_name', v.away_name,
+                                'home_name', v.home_name, 'market', 'spread', 'ev', v.spread_ev, 'strong', v.spread_ev >= 0.08,
+                                'big', abs(v.spread_value_line) >= 20, 'tip_utc', v.tip_utc) as x
       from v_ncaab_board v
       where v.game_date = d and v.spread_value is not null and v.tip_utc > now() and v.game_id::text is distinct from free_ncaab_game(d)
       union all
-      select jsonb_build_object('market', 'total', 'ev', v.total_ev, 'strong', v.total_ev >= 0.08, 'tip_utc', v.tip_utc)
+      select jsonb_build_object('game_id', v.game_id, 'away_id', v.away_id, 'home_id', v.home_id, 'away_name', v.away_name,
+                                'home_name', v.home_name, 'market', 'total', 'ev', v.total_ev, 'strong', v.total_ev >= 0.08, 'big', false, 'tip_utc', v.tip_utc)
       from v_ncaab_board v
       where v.game_date = d and v.total_value is not null and v.tip_utc > now() and v.game_id::text is distinct from free_ncaab_game(d)
     ) z;
