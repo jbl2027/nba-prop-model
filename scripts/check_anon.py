@@ -34,7 +34,8 @@ BLOCKED = ["v_projections_latest", "v_projection_versions", "v_results", "v_dail
            "ncaab_predictions", "ncaab_paper_bets", "v_ncaab_paper", "ncaab_team_ratings", "ncaab_rule_config",
            "ncaab_lines", "ncaab_events", "ncaab_venues", "v_public_ncaab_games", "v_ncaab_board",
            "v_edge_rule_params",   # sql/053 member tools
-           "v_edge_results_m", "v_ncaab_board_m", "subscriptions", "billing_settings", "paywall_testers"]   # sql/061
+           "v_edge_results_m", "v_ncaab_board_m", "subscriptions", "billing_settings", "paywall_testers",   # sql/061
+           "user_bets", "user_bet_legs"]   # sql/063
 BLOCKED_RPC = {"player_info": {"p_player_key": "1628983"}, "player_game_log": {"p_player_key": "1628983"},   # sql/020
                "alt3pm_ladder": {}, "alt3pm_tracked": {"p_date": "2026-11-19"}, "alt3pm_record": {},                           # sql/053
                "ncaab_game_detail": {"p_game_id": "401827000"},   # sql/060
@@ -44,6 +45,10 @@ BLOCKED_RPC = {"player_info": {"p_player_key": "1628983"}, "player_game_log": {"
                "free_ncaab_game": {"p_date": "2026-11-25"},
                "billing_get": {"p_token": "wrong", "p_user_id": "00000000-0000-0000-0000-000000000000"},
                "billing_save": {"p_token": "wrong", "p_user_id": "00000000-0000-0000-0000-000000000000", "p": {}},
+               # sql/063 My Bets: members only
+               "log_bet": {"p": {}}, "delete_bet": {"p_id": "00000000-0000-0000-0000-000000000000"},
+               "update_bet": {"p_id": "00000000-0000-0000-0000-000000000000", "p": {}},
+               "settle_bet": {"p_id": "00000000-0000-0000-0000-000000000000", "p_status": "won"},
                # sql/021: callable by anon, but only with the agent token (a wrong one must fail)
                "content_agent_shortlist": {"p_token": "wrong", "p_date": "2026-10-25"},
                # sql/029: reply agent, same token

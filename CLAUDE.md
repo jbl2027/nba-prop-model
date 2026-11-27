@@ -421,6 +421,19 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
 - Launch day (user's go only): `sql/062_paywall_launch.sql` (switch on + revokes the old ungated names; rollback inside), live
   key + `stripe_setup --live` + live webhook, drop noindex on /pricing, move v_public_daily_props to BLOCKED in check_anon.
 
+## My Bets: members' own bet + CLV tracker (`sql/063`, frontend branch `bet-tracker`; 2026-11-27, user)
+- Tracker dropdown PropPredictor Model | My Bets (`/tracker?view=mine`). One site-wide bet slip (`BetSlip.tsx`): "+ Track" on Edges
+  rows / offers, the college board and matchup pages; logging from the tracker uses tonight's games / players / v_edges lines. Every
+  field is editable (line / odds / side / book; `edited` flag). Step 2 (not built): parlays from a multi-leg slip, Boost Calculator,
+  PrizePicks Optimizer entries, profit chart.
+- Tables `user_bets` + `user_bet_legs` (RLS: own rows only; writes only via log_bet / update_bet / delete_bet / settle_bet).
+  The server prices every leg: NBA fair at ANY line = sql/042's v2 fair (sportsbook consensus moved to the line with the player's
+  sim distribution, push removed); NCAAB = no-vig per book -> market margin / total on a normal curve (ncaab_rule_config sd), read
+  at the bettor's number. ev_market / ev_model at log; clv = EV vs the closing fair at the bettor's line and price (one %: line +
+  price moves). Logged after tip = late, no CLV. pg_cron `nbaprops-user-bets` (15 min) = `ops.user_bets_tick()`: CLV after tip,
+  NBA grading from player_games (DNP = void), NCAAB from ncaab_games finals; sport 'other' = manual.
+- log_bet requires paywall_tier() = 'sharp' (everyone before launch, Sharp after); reading your own history never does.
+
 ## NCAAM game lines (data only, 2026-11-05; model planned ~late Nov) (`sql/028`, `nbaprops/ncaab/`, `scripts/ncaab.py`)
 - Separate from everything NBA. Goal: model moneylines, spreads and totals for men's college basketball later.
 - Live lines with **no Actions minutes**: pg_cron `nbaprops-ncaab-lines` (5 min) runs `ops.ncaab_tick()`, which calls
