@@ -56,6 +56,9 @@ def candidates(day: dt.date, now: dt.datetime | None = None) -> list[dict]:
     names = {t["espn_team_id"]: t["location"] for t in _rest("ncaab_teams", {"espn_team_id": f"in.({','.join(ids)})", "select": "espn_team_id,location"})} if ids else {}
     evs = _rest("ncaab_events", {"game_id": f"in.({','.join(str(r['game_id']) for r in rows)})", "select": "propline_event_id,game_id"}) if rows else []
     ev_of = {str(e["game_id"]): e["propline_event_id"] for e in evs}
+    # teams still playing the night before (back-to-back tournament days): their numbers miss tonight's game (sql/065)
+    busy = {str(g[c]) for g in _rest("ncaab_games", {"game_date": f"eq.{day - dt.timedelta(days=1)}", "select": "home_id,away_id,status"})
+            if g["status"] not in ("STATUS_FINAL", "STATUS_POSTPONED", "STATUS_CANCELED") for c in ("home_id", "away_id")}
     out = []
     for r in rows:
         tip = dt.datetime.fromisoformat(str(r["tip_utc"]).replace("Z", "+00:00"))
@@ -63,6 +66,7 @@ def candidates(day: dt.date, now: dt.datetime | None = None) -> list[dict]:
         away = {"id": str(r["away_id"]), "name": school(r["away_id"], r["away_name"], names), "abbr": r["away_abbr"]}
         base = {"game_id": str(r["game_id"]), "tip_utc": r["tip_utc"], "tip": tip, "home": home, "away": away,
                 "neutral": bool(r.get("neutral_site")), "books": int(r.get("books") or 0), "event": ev_of.get(str(r["game_id"])),
+                "playing_tonight": bool({home["id"], away["id"]} & busy),
                 "minutes_to_tip": (tip - now).total_seconds() / 60}
         if r.get("spread_value") in ("home", "away"):
             side = r["spread_value"]; team = home if side == "home" else away
@@ -100,6 +104,8 @@ def line_move(c: dict) -> float | None:
 
 
 def screen(c: dict) -> str | None:
+    if c.get("playing_tonight"):
+        return "a team is still playing tonight (its result isn't in our numbers yet)"
     if c["books"] < MIN_BOOKS:
         return f"only {c['books']} books"
     if c["minutes_to_tip"] < 90:

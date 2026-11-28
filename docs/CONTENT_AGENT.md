@@ -243,7 +243,16 @@ games plus venue and rest) against the market's spread and total. The pipeline p
 (X / Threads / Instagram) and all of them (1-4) as a comment in r/sportsbook's daily NCAAB thread. It builds those
 posts right after you finish (same job), from your selection; without one it falls back to automatic picks.
 
-Read today's candidates (same `$U` `$K` `$T` `$D` as section 1):
+**Night before (from 2026-11-28, user):** the college part now runs the NIGHT BEFORE, ~9:30 PM ET (content.yml task
+`ncaab-night`, its own prompt gives you tomorrow's date as `D`), because college openers are softest in their first hours
+and move toward our number by tip (reports/ncaab_review_2026_11_27.md: +2.0 pts of CLV at 9 PM vs +0.6 at 10 AM). The
+Reddit comment goes into r/sportsbook's thread for tomorrow, which opens ~9:30-10:20 PM ET. In the morning run,
+`posts_built: true` means the night run already did it: skip this section.
+Teams still playing tonight are screened out automatically (`screen`). Prefer, all else equal (paper-tracked tiers,
+2024-26 history): spreads on the home or neutral-site side under 16 points (55% ATS vs 50% for true road sides), and totals
+only at EV 6%+ (2-4% totals have broken even). Neutral-site spreads have been the strongest spot.
+
+Read the candidates (same `$U` `$K` `$T` `$D` as section 1):
 ```bash
 curl -s "$U/rest/v1/rpc/content_agent_ncaab" -H "apikey: $K" -H "Authorization: Bearer $K" \
   -H "Content-Type: application/json" -d "{\"p_token\":\"$T\",\"p_date\":\"$D\"}" > ncaab.json

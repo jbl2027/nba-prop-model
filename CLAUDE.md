@@ -312,6 +312,12 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   logo card (ESPN CDN logos) for X / Threads / Instagram (Buffer) and the r/sportsbook NCAAB daily-thread comment (Content page,
   College Basketball section) from that selection, else the automatic picks. No college record/ROI in posts (paper only).
   Hand-researched day: `python -m scripts.content ncaab --store supabase --picks-file F`.
+  **Night before since 2026-11-28 (user; sql/065, reports/ncaab_review_2026_11_27.md: 9 PM lines +2.0 pts CLV vs +0.6 at 10 AM)**:
+  ops.ncaab_model_tick dispatches ncaab_model.yml ~21:00 ET for TOMORROW (daily = true: ESPN results first), then ~21:30 the
+  paper rules `*_night` and content.yml task `ncaab-night` (shortlist -> night agent, NCAAB only -> posts; Reddit comment for
+  the thread that opens ~9:30-10:20 PM ET, X / Threads / IG still next morning). Teams still playing tonight are screened /
+  skipped. The morning predict re-runs after a night run. New paper rule `luck` (3P luck fade, from 12/1, 10 AM line) and
+  `v_ncaab_paper_tiers` (core = home/neutral spread < 16, total6 = totals EV >= 6%, ml_open).
 - Local: `python -m scripts.content shortlist|picks|results|buffer [--date D] [--picks-file F] [--weekly]` -> `data/content/<date>/`.
 
 ## Frontend (separate repo; hosted on Cloudflare Workers since 2026-11-09, Lovable being retired)

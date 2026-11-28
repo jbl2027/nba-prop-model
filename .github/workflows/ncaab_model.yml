@@ -2,13 +2,18 @@ name: ncaab-model
 
 # NCAAM model M4 (docs/NCAAB_MODEL_PLAN.md, sql/048): predictions for today's D1 games -> ncaab_predictions, before the
 # 10 AM ET paper-bet log (ops.ncaab_tick in SQL). Dispatched by Supabase (ops.ncaab_tick: from 08:00 ET until today's
-# predictions exist). Separate from every NBA workflow. Paper tracking only: nothing reaches the site or posts.
+# predictions exist) and the night before (sql/065: ~21:00 ET, date = tomorrow, daily = true so tonight's finished
+# games are loaded first). Separate from every NBA workflow.
 on:
   workflow_dispatch:
     inputs:
       date:
         description: "ET date (YYYY-MM-DD); blank = today"
         default: ""
+      daily:
+        description: "load ESPN results first (scripts.ncaab daily --days 2): the night-before run"
+        type: boolean
+        default: false
       dry_run:
         description: "print only, store nothing"
         type: boolean
@@ -36,6 +41,9 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements.txt scipy
+      - name: ESPN results first (night run)
+        if: inputs.daily
+        run: python -m scripts.ncaab daily --days 2 || echo "::warning::ESPN daily failed; predicting on what is loaded"
       - name: Predict
         env:
           DATE: ${{ inputs.date }}

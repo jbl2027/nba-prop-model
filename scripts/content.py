@@ -887,13 +887,26 @@ def cmd_ncaab(day: dt.date, picks_file: str | None, store: str, force: bool) -> 
     images = {"ncaab.png": cards.render(ncaab.card(on_card, label(day)), out_dir(day) / "ncaab.png")}
     first_tip = min(c["tip"] for c in on_card).astimezone(ET)
     post_t = min(dt.time(11, 30), (first_tip - dt.timedelta(minutes=75)).time())
-    when = at_least(post_t)
+    # night-before run (sql/065): X / Threads / IG still go out the next morning; at_least() only applies to today
+    when = at_least(post_t) if day <= today_et() else xposts.clock(dt.datetime.combine(day, post_t))
     posts = [{"name": "ncaab_x", "platform": "x", "body": ncaab.x_text(on_card), "image": "ncaab.png", "post_at": when},
              {"name": "ig_ncaab", "platform": "instagram", "body": ncaab.ig_text(on_card), "image": "ncaab.png", "post_at": when},
              {"name": "ncaab_reddit", "platform": "reddit", "title": f"NCAAB daily thread · {label(day)}",
               "body": ncaab.reddit_text(chosen, intro), "image": "ncaab.png"}]      # same card, downloadable on the Content page
     store_posts(day, "ncaab", posts, images, store)
     push_buffer(day, store)
+    return 0
+
+
+def cmd_ncaab_night(day: dt.date, store: str) -> int:
+    """Night before (2026-11-28, user: openers are softest early): store `day`'s NCAAB shortlist for the night agent;
+    content.yml then runs the agent and `ncaab` builds the posts (Reddit comment for the thread that opens ~9:30 PM ET)."""
+    from nbaprops.content import ncaab
+    if store != "supabase":
+        rows = ncaab.shortlist(day)
+        print(json.dumps(rows, default=str, indent=1)[:4000])
+        return 0
+    print(f"stored {ncaab.store_shortlist(day)} NCAAB candidates for {day}")
     return 0
 
 
@@ -945,7 +958,7 @@ def cmd_cleanup() -> int:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("task", choices=["shortlist", "picks", "results", "cleanup", "buffer", "ncaab"])
+    ap.add_argument("task", choices=["shortlist", "picks", "results", "cleanup", "buffer", "ncaab", "ncaab-night"])
     ap.add_argument("--date", type=dt.date.fromisoformat)
     ap.add_argument("--picks-file")
     ap.add_argument("--store", choices=["local", "supabase"], default="local")
@@ -960,6 +973,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_results(a.date or today_et() - dt.timedelta(days=1), a.store, True if a.weekly else None)
     if a.task == "ncaab":
         return cmd_ncaab(a.date or today_et(), a.picks_file, a.store, a.force)
+    if a.task == "ncaab-night":                  # sql/065: tomorrow's college shortlist for the night agent (content.yml)
+        return cmd_ncaab_night(a.date or today_et() + dt.timedelta(days=1), a.store)
     if a.task == "buffer":
         return cmd_buffer(a.date or today_et(), a.store)
     return cmd_cleanup()

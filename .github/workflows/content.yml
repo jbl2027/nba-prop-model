@@ -16,7 +16,7 @@ on:
       task:
         description: "results (+ cleanup), shortlist, picks, buffer (X Studio cards + X posts -> Buffer drafts), agent-test (login + shortlist read) or agent-dry (full agent run, prints, no submit)"
         type: choice
-        options: [results, shortlist, picks, buffer, ncaab, agent-test, agent-dry]
+        options: [results, shortlist, picks, buffer, ncaab, ncaab-night, agent-test, agent-dry]
         default: picks
       date:
         description: "ET date (YYYY-MM-DD); blank = today (results: yesterday)"
@@ -175,6 +175,60 @@ jobs:
           args=(--store supabase)
           [ -n "$DATE" ] && args+=(--date "$DATE")
           python -m scripts.content ncaab "${args[@]}" || echo "::warning::NCAAB content failed"
+      # ---- night before (sql/065, 2026-11-28, user): tomorrow's college picks, dispatched ~21:30 ET by ops.ncaab_model_tick
+      - name: Night college agent due?
+        id: night
+        if: inputs.task == 'ncaab-night'
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          CONTENT_AGENT_TOKEN: ${{ secrets.CONTENT_AGENT_TOKEN }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          DATE: ${{ inputs.date }}
+        run: |
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import datetime as dt, os
+          from zoneinfo import ZoneInfo
+          from nbaprops import db
+          from scripts.content import AGENT_ON
+          d = os.environ.get("DATE") or (dt.datetime.now(ZoneInfo("America/New_York")).date() + dt.timedelta(days=1)).isoformat()
+          print(f"date={d}")
+          have = all(os.environ.get(k) for k in ("CLAUDE_CODE_OAUTH_TOKEN", "CONTENT_AGENT_TOKEN", "SUPABASE_ANON_KEY"))
+          ready = db.count("content_ncaab_shortlists", post_date=d) > 0
+          built = db.count("content_posts", post_date=d, slot="ncaab") > 0
+          print(f"run={'true' if AGENT_ON and have and ready and not built else 'false'}")
+          PY
+      - name: Night college agent
+        if: steps.night.outputs.run == 'true'
+        continue-on-error: true          # no selection -> the automatic screen's picks
+        timeout-minutes: 25
+        uses: anthropics/claude-code-action@v1
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          CONTENT_AGENT_TOKEN: ${{ secrets.CONTENT_AGENT_TOKEN }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          claude_args: --model claude-sonnet-5-5 --allowedTools "Bash,Read,Glob,Grep,WebSearch,WebFetch" --max-turns 100
+          prompt: |
+            You are PropPredictor's night college basketball agent. Read docs/CONTENT_AGENT.md in this repo: sections 1
+            (credentials, trimming), 4 (writing style, the AI-ism checker) and 6 (college basketball), and do ONLY the
+            section 6 job, for TOMORROW's games: use D=${{ steps.night.outputs.date }} as the date everywhere (not today's
+            date). Read content_agent_ncaab for that date, research the eligible games on the web (tonight's and
+            tomorrow's news: injuries, who played tonight, line moves), choose 1-4 (at least 1 when any play is
+            eligible), write the copy and submit it through content_agent_submit_ncaab. These go up the night before, so
+            the write-ups should read naturally for that ("tomorrow", or the weekday). Credentials are in SUPABASE_URL,
+            SUPABASE_ANON_KEY and CONTENT_AGENT_TOKEN; never print, echo or log their values. Only call those two RPCs. Do
+            not commit, push or edit files in the repo. Never pick a candidate whose screen is not null. Never invent
+            news, quotes or stats. End with a short summary of what you submitted.
+      - name: Night college posts
+        if: always() && inputs.task == 'ncaab-night'
+        env:
+          DATE: ${{ steps.night.outputs.date }}
+        run: |
+          # the agent's picks, else the automatic screen; never fails the run (Reddit comment on the Content page tonight,
+          # X / Threads / Instagram through Buffer tomorrow morning)
+          python -m scripts.content ncaab --store supabase --date "$DATE" || echo "::warning::night NCAAB content failed"
       - name: Buffer check
         if: always()
         run: |
