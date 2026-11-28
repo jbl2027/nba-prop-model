@@ -410,6 +410,13 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   prizepicks-calculator, profit-boost-calculator, alt-3pm-ladder, nba-player-research); free pure-math calculators (odds converter,
   PrizePicks EV, boost EV) work signed out, member tools stay behind the account; slugs listed in sitemap.xml from TOOL_PAGES.
 
+## March Madness Bracket Simulator (2026-11-28, user; frontend branch `bracket-sim`, merged into `billing` as Sharp only)
+- Tools -> Bracket Simulator (`/tools?tool=bracket`, `src/lib/bracket.ts`, `BracketSimulator.tsx`): 64-team bracket, members pick teams per
+  seed line for now (official field to auto-load after Selection Sunday: not built yet), win chance = Phi(ratings margin / 11.03) from
+  v_public_ncaab_ratings (mu = mean of adj_o / adj_d, mu_p = mean tempo), exact round odds, max-expected-points bracket, upset watch; conference
+  tournaments 'coming soon'. SEO page `/march-madness-bracket-simulator`. Marketing = the 2026 backtest only (user): 84th pct vs 69th most
+  popular / 68th higher seed (`scripts/ncaab_bracket_backtest.py`, `reports/ncaab_bracket_backtest.md`; 6-year avg ~74 = about chalk).
+
 ## Paid plans + paywall (`sql/061`, `scripts/stripe_setup.py`, frontend branch `billing`; 2026-11-26, user)
 - Tiers (user): **Free** = today's top 2 NBA edges (= the public /props top 2) + 1 NCAAB value play (top 10 AM paper play), the
   top PrizePicks Optimizer leg, Player Research, full graded record / CLV / archive, matchup pages without "Our call". **Pro**
