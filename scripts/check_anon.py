@@ -44,6 +44,7 @@ BLOCKED_RPC = {"player_info": {"p_player_key": "1628983"}, "player_game_log": {"
                "ncaab_game_page": {"p_game_id": "401827000"}, "alt3pm_ladder_m": {}, "alt3pm_tracked_m": {"p_date": "2026-11-19"},
                "locked_preview": {}, "my_billing": {}, "paywall_tier": {}, "free_edge_keys": {"p_date": "2026-11-25"},
                "free_ncaab_game": {"p_date": "2026-11-25"},
+               "ncaab_tracked": {"p_date": "2026-11-27"},   # sql/067 tracker CBB ATS tab (members)
                "billing_get": {"p_token": "wrong", "p_user_id": "00000000-0000-0000-0000-000000000000"},
                "billing_save": {"p_token": "wrong", "p_user_id": "00000000-0000-0000-0000-000000000000", "p": {}},
                # sql/063 My Bets: members only
