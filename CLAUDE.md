@@ -479,7 +479,8 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   are NOT public. Logos: ESPN CDN a.espncdn.com/i/teamlogos/ncaa/500/<team_id>.png. Public college record = ATS spreads only (sql/066
   `v_public_ncaab_results`, 2026-11-28, user; frontend branch ncaab-record: NBA props | NCAAB spreads dropdown on /edge-results and
   /clv): every model spread flag from 11/21, the night flag when there is one else 10 AM, at the best line when flagged, graded
-  games only, CLV vs Pinnacle close. Still no college record/ROI in POSTS.
+  games only, CLV vs Pinnacle close. Tracker tab "CBB ATS" (`/tracker?model=ncaab`) = sql/067 `ncaab_tracked(date)`
+  (incl. pending; Pro after launch, the billing branch gates it). Still no college record/ROI in POSTS.
 - History (home PC, resumable cache `data/raw/ncaab/lines/<season>.jsonl`): `python -m scripts.ncaab backfill
   --seasons 2019-2027`: sportsdataverse ESPN schedules + team box scores (back to 2003 available) and ESPN pregame lines
   per game (summary pickcenter to 2022, core odds from 2023 with opening numbers; "Live" providers skipped; untimestamped,
