@@ -424,8 +424,10 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
 ## My Bets: members' own bet + CLV tracker (`sql/063`, frontend branch `bet-tracker`; 2026-11-27, user)
 - Tracker dropdown PropPredictor Model | My Bets (`/tracker?view=mine`). One site-wide bet slip (`BetSlip.tsx`): "+ Track" on Edges
   rows / offers, the college board and matchup pages; logging from the tracker uses tonight's games / players / v_edges lines. Every
-  field is editable (line / odds / side / book; `edited` flag). Step 2 (not built): parlays from a multi-leg slip, Boost Calculator,
-  PrizePicks Optimizer entries, profit chart.
+  field is editable (line / odds / side / book; `edited` flag). Step 2 (`sql/064`, branch bets-step2): parlay builder ("Add to parlay",
+  floating Parlay button, legs editable, book's parlay price + boost; EV/CLV = legs' fair P with boost.ts's same-game correlation),
+  Track from the Boost Calculator and PrizePicks Optimizer (kind 'dfs': payout table stored, graded by hits; voids drop a size),
+  profit chart. pg_cron now runs ops.user_bets_tick2().
 - Tables `user_bets` + `user_bet_legs` (RLS: own rows only; writes only via log_bet / update_bet / delete_bet / settle_bet).
   The server prices every leg: NBA fair at ANY line = sql/042's v2 fair (sportsbook consensus moved to the line with the player's
   sim distribution, push removed); NCAAB = no-vig per book -> market margin / total on a normal curve (ncaab_rule_config sd), read
