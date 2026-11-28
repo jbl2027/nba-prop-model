@@ -263,6 +263,7 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   post per pick (`x_potd`, `x_prop_N`: Unicode-bold headline built by code, the agent's bullets or template bullets,
   rotating CTA + hashtags, fit to 280); POTD ~10:15 (was 11:00 until 2026-11-11), then ~45 min apart, all before first tip - 30 min.
   Wording rotates by date (`xposts.choose`; no repeats within a day). No list tweet / thread any more. Comment replies: deferred.
+- X Studio rework (`sql/068`, 2026-11-28, user: "havent seen any change in content for x studio"): content_agent_stats timed out for anon every morning (~25 scans of v_edge_results_props), so the agent only posted top-5 projection lists (0 likes in 9). Stats now cached daily from 08:30 ET (pg_cron `nbaprops-content-stats` -> `ops.content_stats_cache`), plus `nba_daily`, `ncaab_top25`, `ncaab_movers_7d`; new card types `bars` / `line` (`cards.bars_html` / `line_svg`); the doc makes the agent read our own last-7-days engagement first, post 2-3 a day, mix NBA + college, retire projection lists.
 - No daily X question post since 2026-11-11 (user: 0 engagement). X Studio (`sql/034`, `docs/CONTENT_XSTUDIO.md`): claude.ai
   routine ~10:15 AM ET (X connector, no Actions minutes) studies what performs for prop / model tool accounts and writes
   1-4 original posts from our real numbers (`content_agent_stats`), each with a suggested time and a `media` note (what

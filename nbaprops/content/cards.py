@@ -463,6 +463,81 @@ def season_card_spec(season: dict | None) -> dict | None:
             "stats": stats, "note": f"{int(season['picks']):,} props since Nov 8 · losses included"}
 
 
+NEG = "#F2716B"              # losses / negative bars (the site's destructive red)
+
+
+def _num_label(v: float) -> str:
+    return f"{v:+.1f}" if abs(v) < 100 else f"{v:+.0f}"
+
+
+def bars_html(rows: list[dict]) -> str:
+    """Horizontal bar chart (X Studio 'bars' card, sql/068): label, bar scaled to the largest |value|, value text.
+    Negative values grow left from a center line when any row is negative, in red; otherwise bars start at the left."""
+    rows = rows[:12]
+    vals = [float(r.get("value") or 0) for r in rows]
+    top = max((abs(v) for v in vals), default=1) or 1
+    neg = any(v < 0 for v in vals)
+    h = 74 if len(rows) <= 9 else 52
+    out = []
+    for r, v in zip(rows, vals):
+        txt = _e(str(r.get("display") or _num_label(v) if neg else r.get("display") or fmt_num(v))[:12])
+        frac = abs(v) / top
+        color = NEG if v < 0 else "#ADE74E"
+        if neg:
+            half = f'{frac * 50:.1f}%'
+            bar = (f'<div style="position:absolute;top:8px;bottom:8px;{"right:50%" if v < 0 else "left:50%"};width:{half};'
+                   f'background:{color};border-radius:{"6px 0 0 6px" if v < 0 else "0 6px 6px 0"}"></div>'
+                   '<div style="position:absolute;left:50%;top:0;bottom:0;width:2px;background:#3a4652"></div>')
+        else:
+            bar = (f'<div style="position:absolute;top:8px;bottom:8px;left:0;width:{frac * 100:.1f}%;background:{color};'
+                   'border-radius:0 6px 6px 0"></div>')
+        out.append(
+            f'<div style="display:flex;align-items:center;gap:18px;height:{h}px">'
+            f'<div style="width:250px;text-align:right;font-family:\'Barlow Condensed\';font-weight:700;font-size:{h * .56:.0f}px;'
+            f'text-transform:uppercase;white-space:nowrap;overflow:hidden">{_e(str(r.get("label", ""))[:24])}</div>'
+            f'<div style="flex:1;position:relative;height:100%">{bar}</div>'
+            f'<div class="mono" style="width:120px;font-size:{h * .5:.0f}px;color:{color}">{txt}</div></div>')
+    return f'<div class="panel" style="margin-top:34px;padding:26px 28px;display:flex;flex-direction:column;gap:8px">{"".join(out)}</div>'
+
+
+def line_svg(points: list[dict], y_label: str | None = None, w: int = 952, h: int = 720) -> str:
+    """Line chart (X Studio 'line' card, sql/068): running total over time, zero line, area fill, first/last labels."""
+    pts = [(str(p.get("x", ""))[:10], float(p.get("y") or 0)) for p in points[:60]]
+    if len(pts) < 2:
+        return ""
+    ys = [y for _, y in pts]
+    lo, hi = min(min(ys), 0.0), max(max(ys), 0.0)
+    pad = (hi - lo) * 0.12 or 1
+    lo, hi = lo - pad, hi + pad
+    L, R, T, B = 70, 40, 110, 60
+    X = lambda i: L + (w - L - R) * i / (len(pts) - 1)
+    Y = lambda v: T + (h - T - B) * (hi - v) / (hi - lo)
+    line = " ".join(f"{X(i):.1f},{Y(y):.1f}" for i, (_, y) in enumerate(pts))
+    area = f"{X(0):.1f},{Y(0):.1f} {line} {X(len(pts) - 1):.1f},{Y(0):.1f}"
+    step = max(1, round(len(pts) / 6))
+    anchor = lambda i: "start" if i == 0 else "end" if i == len(pts) - 1 else "middle"
+    ticks = "".join(f'<text x="{X(i):.1f}" y="{h - 22}" text-anchor="{anchor(i)}" fill="#9AA4AE" font-size="22" '
+                    f'font-family="JetBrains Mono">{_e(x)}</text>'
+                    for i, (x, _) in enumerate(pts) if i % step == 0 or i == len(pts) - 1)
+    last_x, last_y = X(len(pts) - 1), Y(ys[-1])
+    col = "#ADE74E" if ys[-1] >= 0 else NEG
+    lab = _e((y_label or "")[:24])
+    return f"""
+<div class="panel" style="margin-top:34px;padding:18px 14px">
+<svg width="{w}" height="{h}" viewBox="0 0 {w} {h}">
+  <defs><linearGradient id="ga" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{col}" stop-opacity=".35"/>
+  <stop offset="1" stop-color="{col}" stop-opacity="0"/></linearGradient></defs>
+  <line x1="{L}" x2="{w - R}" y1="{Y(0):.1f}" y2="{Y(0):.1f}" stroke="#3a4652" stroke-width="2" stroke-dasharray="6 6"/>
+  <text x="{L - 12}" y="{Y(0) + 8:.1f}" text-anchor="end" fill="#9AA4AE" font-size="22" font-family="JetBrains Mono">0</text>
+  <polygon points="{area}" fill="url(#ga)"/>
+  <polyline points="{line}" fill="none" stroke="{col}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="{last_x:.1f}" cy="{last_y:.1f}" r="11" fill="{col}" stroke="#090E12" stroke-width="4"/>
+  <text x="{L - 40}" y="62" fill="{col}" font-size="56" font-weight="700"
+        font-family="JetBrains Mono">{_e(_num_label(ys[-1]))}<tspan fill="#9AA4AE" font-size="30">{(" " + lab) if lab else ""}</tspan></text>
+  {ticks}
+</svg></div>"""
+
+
 def studio_card(spec: dict, day_label: str) -> str:
     """X Studio graphic (sql/039): `stats` = up to 4 big numbers, `list` = up to 10 ranked rows (name, team, value)."""
     title = _e(str(spec.get("title", ""))[:70])
@@ -482,6 +557,10 @@ def studio_card(spec: dict, day_label: str) -> str:
             + f'</div><div class="mono" style="font-size:{size + 4}px">{_e(str(r.get("value", ""))[:12])}</div></div>'
             for k, r in enumerate(rows[:10]))
         main = f'<div style="margin-top:30px">{items}</div>'
+    elif spec.get("type") == "bars":
+        main = bars_html(spec.get("rows") or [])
+    elif spec.get("type") == "line":
+        main = line_svg(spec.get("points") or [], spec.get("y_label"))
     else:
         stats = (spec.get("stats") or [])[:4]
         cols = 2 if len(stats) in (2, 4) else max(len(stats), 1)
