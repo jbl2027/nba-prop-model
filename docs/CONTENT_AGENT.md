@@ -248,6 +248,8 @@ posts right after you finish (same job), from your selection; without one it fal
 and move toward our number by tip (reports/ncaab_review_2026_11_27.md: +2.0 pts of CLV at 9 PM vs +0.6 at 10 AM). The
 Reddit comment goes into r/sportsbook's thread for tomorrow, which opens ~9:30-10:20 PM ET. In the morning run,
 `posts_built: true` means the night run already did it: skip this section.
+**Spreads only (2026-11-28, user):** totals have done badly in our posts and the model picks, so every total candidate
+comes with a `screen` ("totals are paused") and the pipeline drops any total you submit. Pick spreads only.
 Teams still playing tonight are screened out automatically (`screen`). Prefer, all else equal (paper-tracked tiers,
 2024-26 history): spreads on the home or neutral-site side under 16 points (55% ATS vs 50% for true road sides), and totals
 only at EV 6%+ (2-4% totals have broken even). Neutral-site spreads have been the strongest spot.

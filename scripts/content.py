@@ -870,6 +870,9 @@ def cmd_ncaab(day: dt.date, picks_file: str | None, store: str, force: bool) -> 
         chosen, intro = [], sel.get("intro")
         for p in sel.get("picks") or []:
             c = by_key.get(p.get("key"))
+            if c is not None and c["market"] == "total" and not ncaab.TOTALS_ON:
+                print(f"ncaab: agent pick {p.get('key')} is a total (paused), skipped")
+                continue
             if c is None:
                 print(f"ncaab: agent pick {p.get('key')} is no longer a value play, skipped")
                 continue

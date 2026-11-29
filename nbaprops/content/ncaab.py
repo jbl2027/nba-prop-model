@@ -7,6 +7,8 @@ Automatic screens (the qualitative checks that can be coded; research 2026-11-21
     11/21 San Diego/UC Irvine total fell 10 points overnight with no story we could find),
   * spreads of 20+ points -> skip (garbage-time minutes decide them; 11/21 Coppin State +31.5),
   * fewer than 5 books, or tip within 90 minutes -> skip.
+  * totals -> skip (2026-11-28, user: totals have done badly in the posts and the model picks; spreads only for now;
+    rollback: TOTALS_ON = True).
 A picks file (scripts/content.py ncaab --picks-file) overrides the choice and the write-ups for hand-researched days.
 No record or ROI in any post: the NCAAB model is paper-tracked only (CLAUDE.md).
 """
@@ -103,7 +105,12 @@ def line_move(c: dict) -> float | None:
     return -d if c["side"] == "home" else d                   # home pick: home spread getting shorter (more negative) = our way
 
 
+TOTALS_ON = False   # posts only: the board, paper log and site still show totals
+
+
 def screen(c: dict) -> str | None:
+    if c["market"] == "total" and not TOTALS_ON:
+        return "totals are paused in posts for now (spreads only)"
     if c.get("playing_tonight"):
         return "a team is still playing tonight (its result isn't in our numbers yet)"
     if c["books"] < MIN_BOOKS:
