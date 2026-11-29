@@ -256,7 +256,7 @@ begin
         msg := msg || format('night logged %s for %s; ', ops.ncaab_paper_log(tm, p_now, 'night'), tm);
       end if;
       if not exists (select 1 from ops.ncaab_model_dispatches where et_date = d and reason = 'content night')
-         and not exists (select 1 from content_posts where post_date = tm and slot = 'ncaab') then
+         and not exists (select 1 from content_posts cp where cp.post_date = tm and cp.slot = 'ncaab') then
         insert into ops.ncaab_model_dispatches values (d, 'content night', p_now,
           ops.ncaab_dispatch('content.yml', jsonb_build_object('task', 'ncaab-night', 'date', tm::text)))
         on conflict do nothing;
