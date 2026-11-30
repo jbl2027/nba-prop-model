@@ -197,6 +197,10 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
 - Accounts (`sql/018`): `profiles` (display_name, referral_source, referral_other; filled by a trigger on auth.users from
   signUp options.data; users read their own row and may update only display_name, admins read all), `v_referral_counts`
   (security_invoker), `v_last_updated` (per date: projections_at, lines_checked_at, edges_refreshed_at). Authenticated only.
+- UTM sign-up tags (`sql/071`, 2026-11-29, user): the site keeps the first tagged visit 30 days (frontend `src/lib/utm.ts`) and sends it
+  with signUp -> profiles.utm_source / utm_medium / utm_campaign / utm_landing; `v_utm_counts` (admins). Tag ONLY links from outside the
+  site (Kit emails: utm_source=kit&utm_medium=email&utm_campaign=<email file>, docs/email/README.md; social bios; r/PropPredictor sidebar),
+  never links between our own pages (canonical tags keep tagged URLs out of search either way).
 - Founding-member waitlist (`sql/045`, 2026-11-18, user; paid plans ~mid-December 2026 (user 2026-11-24: before costs hit in the 3rd week of each month; was ~January), pricing report "PropPredictor Pricing Strategy"):
   `founding_waitlist` (private, RLS, no grants), `join_founding_waitlist(p_email, p_source)` (anon + authenticated; signed in
   = account email) and `on_founding_waitlist()` (authenticated). Landing email form + one-click card on /today. Service role

@@ -15,6 +15,8 @@ Structure, top to bottom (copy the HTML and swap the text):
    26 px and a caption in `#cbd5e1`. Numbers only from v_public_summary / the site, as of the send date.
 5. Bullets: lime-green arrow `&#9656;` (`#65a30d`) + bold lead-in.
 6. Button: lime `#ade74e` cell, dark text `#13200a`, uppercase, links to /today (or the page the email is about).
+   Every link to the site (banner, button, text links) carries `?utm_source=kit&utm_medium=email&utm_campaign=<file name
+   without .html>` (sql/071, 2026-11-29; `&` if the URL already has a `?`). Image URLs (logo, banner) stay untagged.
 7. Sign-off "Jake / PropPredictor", then a small footer: "Please bet responsibly. 21+. ... 1-800-GAMBLER."
    Kit adds the unsubscribe link and mailing address itself.
 
