@@ -4,6 +4,9 @@
   stays unsubscribed: tagging never changes state). Anyone not in Kit yet is added as active (they asked to hear about
   launch) and tagged. Re-runnable: run it again right before the launch email to catch late sign-ups.
 - Prints counts only: never prints an email address (PII). Keys from .env (never printed).
+- Confirm drive (user 2026-12-01, Kit draft 27399280): everyone tagged 'founding_confirm_2026_12' (the 48 unconfirmed
+  accounts on 12/1) who confirmed their email by Sunday 12/6 23:59 ET was promised founding-member status, so they are
+  tagged founding_waitlist too.
 Run `python -m scripts.kit_sync` first (before every email)."""
 from __future__ import annotations
 
@@ -11,13 +14,15 @@ import argparse
 import os
 import time
 
+import pandas as pd
 import requests
 from dotenv import load_dotenv
 
 from nbaprops import db
-from scripts.kit_sync import KIT, TYPO, kit_emails, tag_id, tagged
+from scripts.kit_sync import KIT, TYPO, auth_users, kit_emails, tag_id, tagged
 
 TAG = "founding_waitlist"
+CONFIRM_TAG, CONFIRM_BY = "founding_confirm_2026_12", "2026-12-07T05:00:00Z"   # Sunday 12/6 midnight ET
 
 
 def main() -> None:
@@ -31,6 +36,12 @@ def main() -> None:
     dom = [e.split("@")[-1] for e in emails]
     bad = {e for e, d in zip(emails, dom) if d in TYPO or "." not in d}
     emails = [e for e in emails if e not in bad]
+    cohort = tagged(K, tag_id(K, CONFIRM_TAG, True)) if tag_id(K, CONFIRM_TAG, True) else set()
+    u = auth_users()
+    ok = u[u.email_confirmed_at.notna() & (pd.to_datetime(u.email_confirmed_at, utc=True) < pd.Timestamp(CONFIRM_BY))]
+    drive = sorted({e.strip().lower() for e in ok.email.dropna()} & cohort - set(emails))
+    print(f"confirm drive: {len(cohort)} in cohort, {len(drive)} confirmed in time and not on the waitlist already")
+    emails += drive
     have = kit_emails(K)
     tid = tag_id(K, TAG, a.dry_run)
     already = tagged(K, tid)

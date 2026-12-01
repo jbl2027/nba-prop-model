@@ -204,7 +204,7 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
 - Founding-member waitlist (`sql/045`, 2026-11-18, user; paid plans ~mid-December 2026 (user 2026-11-24: before costs hit in the 3rd week of each month; was ~January), pricing report "PropPredictor Pricing Strategy"):
   `founding_waitlist` (private, RLS, no grants), `join_founding_waitlist(p_email, p_source)` (anon + authenticated; signed in
   = account email) and `on_founding_waitlist()` (authenticated). Landing email form + one-click card on /today. Service role
-  reads the list for the launch email; never print the emails.
+  reads the list for the launch email; never print the emails. Confirm drive (2026-12-01, user): the 51 unconfirmed accounts (Kit tag `founding_confirm_2026_12`, draft 27399280) were promised founding-member status if they confirm by Sun 12/6 ET; `scripts.kit_waitlist` adds those who did to founding_waitlist.
 - Player profile (`sql/020`): functions `player_info(p_player_key)` and `player_game_log(p_player_key, p_since)` (box score +
   our last pre-tip projection + the game's middle sportsbook line per market), security definer, authenticated only (checked
   by `scripts.check_anon`). Per-player calls, so no view scans every player.
