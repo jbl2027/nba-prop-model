@@ -315,7 +315,7 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   1.5+ pts against us since PropLine's first line, 20+ spreads, < 5 books, tip < 90 min); the morning agent (doc section 6) researches
   them on the web and submits 0-4 picks + copy (`content_agent_submit_ncaab`); content.yml step "College basketball posts" builds a
   logo card (ESPN CDN logos) for X / Threads / Instagram (Buffer) and the r/sportsbook NCAAB daily-thread comment (Content page,
-  College Basketball section) from that selection, else the automatic picks. No college record/ROI in posts (paper only).
+  College Basketball section) from that selection, else the automatic picks. No college record/ROI in posts (paper only), except: every college Reddit comment opens with blank "Reddit ATS picks:" / "Model ATS picks:" lines the user fills in by hand (`ncaab.RECORD_HEADER`, user 2026-11-30).
   Hand-researched day: `python -m scripts.content ncaab --store supabase --picks-file F`.
   **Night before since 2026-11-28 (user; sql/065, reports/ncaab_review_2026_11_27.md: 9 PM lines +2.0 pts CLV vs +0.6 at 10 AM)**:
   ops.ncaab_model_tick dispatches ncaab_model.yml ~21:00 ET for TOMORROW (daily = true: ESPN results first), then ~21:30 the

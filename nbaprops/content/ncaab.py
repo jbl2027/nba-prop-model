@@ -317,11 +317,16 @@ def ig_text(picks: list[dict]) -> str:
     return f"College hoops value from our model today.\n\n{body}\n\nFull college board for members: link in bio.\n\n{IG_TAGS}"
 
 
+# Top of every college Reddit comment (user 2026-11-30): two record lines the user fills in by hand before posting.
+# Left blank on purpose: the code never writes a college record into a post.
+RECORD_HEADER = "Reddit ATS picks:\n\nModel ATS picks:"
+
+
 def reddit_text(picks: list[dict], intro: str | None = None) -> str:
     intro = intro or ("College plays from our model today. It builds team ratings from this season's results, adjusts for venue and "
                       "rest, and compares its number with the market. We only post the ones that still look right after checking "
                       "the news and how the line has moved.")
-    parts = [intro]
+    parts = [RECORD_HEADER, intro]
     for c in picks:
         parts.append(f"{_line(c)}\n{matchup(c)}, {tip_et(c['tip_utc'])}\n\n{c.get('reddit') or c.get('note') or auto_note(c)}")
     return "\n\n".join(parts)
