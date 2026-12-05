@@ -88,6 +88,8 @@ def main() -> None:
     md = summary_md(r)
     if args.store == "supabase" and r["status"] not in ("before_window", "no_games"):
         md += f"\n{lines.refresh_dashboard(dt.date.fromisoformat(r['et_date']))}\n"
+        from nbaprops import alerts              # intraday edge alerts to ntfy (sql/072); never fails the run
+        md += f"\n{alerts.run(dt.date.fromisoformat(r['et_date']))}\n"
     if args.store == "supabase":                 # NCAAM daily data job (sql/028), once per ET day; never fails the run
         try:
             from scripts import ncaab
