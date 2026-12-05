@@ -386,6 +386,14 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   `scripts/install_reminders.ps1` (Windows tasks) + nightly retrain_due / audit_due alerts.
 - Shadow vs champion: `python -m scripts.shadow_report` (spec 8.4 rules, MAE until live CRPS).
 
+## Intraday edge alerts (ntfy; `nbaprops/alerts.py`, `sql/072`, 2026-12-05, user)
+- Phase 0 backtest `reports/intraday_alerts_phase0.md` (replay of the live v2 rule at every stored pull 11/8-12/4). Phase 1 (10-min
+  Supabase polling) on hold: alerts run at the end of every existing lines run (scripts/lines.py, after the store refresh).
+- Frozen rule: sportsbook prop+side that is a v2 flag now but not a 10 AM record flag, first appearance, tip 30+ min away, EV >= 8%
+  (or EV 5-8% still flagged at the next lines run). PrizePicks: 5-pick Flex by the site optimizer rule with a new (non-morning) leg,
+  4+ legs different from the morning slip and earlier alerts (user), max 3/day. Everything logged in `edge_alerts` for grading.
+  NTFY_TOPIC (.env + GitHub secret) unset = off. Personal alerts only; not on the site or in posts.
+
 ## Alt 3PM paper tracking (`sql/036`, from 2026-11-11, user)
 - Backtest `scripts/alt3pm_backtest.py` -> `reports/alt3pm_backtest.md` (10/30-11/10: EV >= 5% best-book plays +15.4% ROI).
   Live paper tracking, no Actions minutes: pg_cron `nbaprops-alt3pm` -> `ops.alt3pm_tick()` logs once 10:30-13:00 ET (after
