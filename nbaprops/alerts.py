@@ -149,6 +149,27 @@ def pp_message(slip: list[dict], ev: float, kf: float, n_new: int) -> tuple[str,
     return title, body
 
 
+def morning_sb_message(flags: list[dict]) -> tuple[str, str]:
+    """The 10 AM record's sportsbook picks, best offer per prop (one notification)."""
+    if not flags:
+        return "10 AM board: no sportsbook picks today", "Nothing cleared the bar this morning. Intraday alerts still run."
+    flags = sorted(flags, key=lambda r: (str(r["tip_utc"]), -float(r["ev"] or 0)))
+    lines = [f"{'★ ' if r.get('best_play') else ''}{r['player_name']} {'Over' if r['model_side'] == 'over' else 'Under'} "
+             f"{float(r['flag_line']):g} {STAT.get(r['market'], r['market'])} · {BOOKS.get(r['book'], r['book'])} "
+             f"{fmt_price(r['flag_price'])} · EV +{100 * float(r['ev'] or 0):.1f}%" for r in flags]
+    n_best = sum(bool(r.get("best_play")) for r in flags)
+    return (f"10 AM board: {len(flags)} sportsbook pick{'s' if len(flags) != 1 else ''}",
+            "\n".join(lines) + (f"\n★ = best play ({n_best})" if n_best else ""))
+
+
+def morning_pp_message(slip: list[dict], ev: float, kf: float) -> tuple[str, str]:
+    lines = [f"{l['player_name']} {'Over' if l['side'] == 'over' else 'Under'} {float(l['line']):g} "
+             f"{STAT.get(l['market'], l['market'])} ({100 * l['p']:.0f}%)" for l in slip]
+    stake = f"Kelly {100 * kf:.1f}% of bankroll; a quarter of that ({100 * kf / 4:.1f}%) is safer." if kf > 0 else "No Kelly stake."
+    return (f"Morning PrizePicks 5-pick Flex · EV +{100 * ev:.0f}%",
+            "\n".join(lines) + f"\nPays 10x / 2x / 0.4x. {stake}\nFirst tip {tip_et(min(l['tip_utc'] for l in slip))}")
+
+
 # ------------------------------------------------------------------ the run
 def _rows(df) -> list[dict]:
     return [{k: (None if isinstance(v, float) and v != v else v) for k, v in r.items()} for r in df.to_dict("records")] if len(df) else []
@@ -191,8 +212,17 @@ def _run(topic: str, et_date, now, send: bool) -> str:
     out_rows, sent = [], []
 
     # ---- sportsbooks
-    MF = db.select("store_edge_flags", "game_id,player_key,market,model_side", {"game_date": f"eq.{day}", "version": "eq.morning"})
+    MF = db.select("store_edge_flags", "game_id,tip_utc,player_key,player_name,market,model_side,book,flag_line,flag_price,ev,best_play",
+                   {"game_date": f"eq.{day}", "version": "eq.morning"})
     morning = set(map(tuple, MF[["game_id", "player_key", "market", "model_side"]].values)) if len(MF) else set()
+    # ---- morning summary (user 2026-12-05): the 10 AM record's sportsbook picks, once a day (no picks: one note at noon)
+    if ("sb", "morning-summary") not in have and (len(MF) or now.astimezone(ET).hour >= 12):
+        sbf = MF[MF.book != "prizepicks"] if len(MF) else MF
+        best = _rows(sbf.sort_values("ev", ascending=False).drop_duplicates(["game_id", "player_key", "market", "model_side"])) if len(sbf) else []
+        row = {"alert_date": str(day), "kind": "sb", "key": "morning-summary", "status": "sent", "first_seen_at": now.isoformat(),
+               "sent_at": now.isoformat(), "ev": float(len(best))}
+        out_rows.append(row)
+        sent.append(("morning_sb", best, row))
     F = E[E.flagged.astype(bool) & (E.book != "prizepicks") & E.rule_ev.notna()].copy()
     F["price"] = [r.over_price if r.model_side == "over" else r.under_price for r in F.itertuples()]
     F = F.sort_values("rule_ev", ascending=False).drop_duplicates(["game_id", "player_key", "market", "model_side"])
@@ -208,15 +238,17 @@ def _run(topic: str, et_date, now, send: bool) -> str:
                 "line": r["line"], "price": r["price"], "ev": r["rule_ev"], "tip_utc": r["tip_utc"], "best_play": bool(r.get("best_play"))}
         if old is None:
             st = sb_decide(float(r["rule_ev"]), r["mins"])
-            out_rows.append({**base, "status": "sent" if st == "send" else st, "first_seen_at": now.isoformat(),
-                             "sent_at": now.isoformat() if st == "send" else None})
+            row = {**base, "status": "sent" if st == "send" else st, "first_seen_at": now.isoformat(),
+                   "sent_at": now.isoformat() if st == "send" else None}
+            out_rows.append(row)
             if st == "send":
-                sent.append(("sb", r))
+                sent.append(("sb", r, row))
         elif old["status"] == "pending":
             confirm_run = prev_run is not None and ts(old["first_seen_at"]) >= prev_run - pd.Timedelta(seconds=1)   # seen at the previous run
             if confirm_run and float(r["rule_ev"]) >= SB_EV_CONFIRM and r["mins"] >= MIN_TO_TIP:
-                out_rows.append({**base, "status": "sent", "first_seen_at": old["first_seen_at"], "sent_at": now.isoformat()})
-                sent.append(("sb", r))
+                row = {**base, "status": "sent", "first_seen_at": old["first_seen_at"], "sent_at": now.isoformat()}
+                out_rows.append(row)
+                sent.append(("sb", r, row))
             else:
                 out_rows.append({**old, "status": "expired"})
     for (kind, key), old in have.items():         # pending but no longer flagged this run -> expired
@@ -240,8 +272,14 @@ def _run(topic: str, et_date, now, send: bool) -> str:
             out_rows.append({"alert_date": str(day), "kind": "pp_base", "key": "none", "status": "baseline", "first_seen_at": now.isoformat()})
         mslip = auto_slip([l for l in base_legs if l.get("team")])
         if mslip:
-            out_rows.append({"alert_date": str(day), "kind": "pp_slip", "key": "morning", "status": "baseline",
-                             "first_seen_at": now.isoformat(), "legs": sorted(leg_id(l) for l in mslip)})
+            mdist = flex5_dist([l["p"] for l in mslip]); mev = sum(p * m for p, m in mdist) - 1
+            row = {"alert_date": str(day), "kind": "pp_slip", "key": "morning", "status": "baseline", "ev": mev,
+                   "first_seen_at": now.isoformat(), "legs": sorted(leg_id(l) for l in mslip),
+                   "payload": {"legs": [{k: l.get(k) for k in ("game_id", "player_key", "player_name", "market", "side", "line", "p")} for l in mslip],
+                               "kelly": kelly(mdist), "notified": mev > 0}}
+            out_rows.append(row)
+            if mev > 0:                           # the morning optimizer slip, sent with the morning summary (user 2026-12-05)
+                sent.append(("pp_morning", (mslip, mev, kelly(mdist)), row))
     base_ids = {r["key"] if "key" in r else leg_id(r) for r in base_legs}
     earlier = [frozenset(json.loads(r["legs"]) if isinstance(r["legs"], str) else r["legs"]) for r in log_rows + out_rows
                if r["kind"] == "pp_slip" and r.get("legs")]
@@ -257,27 +295,35 @@ def _run(topic: str, et_date, now, send: bool) -> str:
             if ev > 0:
                 for l in slip:
                     l["is_new"] = leg_id(l) in new_ids
-                out_rows.append({"alert_date": str(day), "kind": "pp_slip", "key": now.strftime("%H%M%S"), "status": "sent",
-                                 "first_seen_at": now.isoformat(), "sent_at": now.isoformat(), "ev": ev, "legs": sorted(ids),
-                                 "payload": {"legs": [{k: l[k] for k in ("game_id", "player_key", "player_name", "market", "side", "line", "p", "is_new")} for l in slip],
-                                             "kelly": kelly(dist)}})
-                sent.append(("pp", (slip, ev, kelly(dist), sum(l["is_new"] for l in slip))))
+                row = {"alert_date": str(day), "kind": "pp_slip", "key": now.strftime("%H%M%S"), "status": "sent",
+                       "first_seen_at": now.isoformat(), "sent_at": now.isoformat(), "ev": ev, "legs": sorted(ids),
+                       "payload": {"legs": [{k: l[k] for k in ("game_id", "player_key", "player_name", "market", "side", "line", "p", "is_new")} for l in slip],
+                                   "kelly": kelly(dist)}}
+                out_rows.append(row)
+                sent.append(("pp", (slip, ev, kelly(dist), sum(l["is_new"] for l in slip)), row))
 
-    # ---- send, then log (a failed send is logged as 'error' so it is never resent as new)
+    # ---- send, then log. A failed alert is logged as 'error' (never resent as new); a failed morning summary is not
+    # logged, so the next run retries it.
     n_ok = 0
-    for kind, obj in sent:
-        title, body = sb_message(obj) if kind == "sb" else pp_message(*obj)
+    order = {"morning_sb": 0, "pp_morning": 1, "sb": 2, "pp": 3}
+    for kind, obj, row in sorted(sent, key=lambda s: order[s[0]]):
+        title, body = {"sb": lambda: sb_message(obj), "pp": lambda: pp_message(*obj),
+                       "morning_sb": lambda: morning_sb_message(obj), "pp_morning": lambda: morning_pp_message(*obj)}[kind]()
+        sb_like = kind in ("sb", "morning_sb")
         try:
             if send:
-                ntfy(topic, title, body, tags="moneybag" if kind == "sb" else "dart",
-                     click=f"{SITE}/edges" if kind == "sb" else f"{SITE}/tools?tool=prizepicks")
+                ntfy(topic, title, body, tags={"sb": "moneybag", "pp": "dart", "morning_sb": "sunrise", "pp_morning": "dart"}[kind],
+                     click=f"{SITE}/edges" if sb_like else f"{SITE}/tools?tool=prizepicks",
+                     priority=3 if kind.endswith("morning") or kind == "morning_sb" else 4)
             n_ok += 1
         except Exception as e:                   # noqa: BLE001
             log.warning("ntfy failed: %s", e)
-            key = "|".join((obj["game_id"], obj["player_key"], obj["market"], obj["model_side"])) if kind == "sb" else None
-            for r in out_rows:
-                if r.get("status") == "sent" and ((kind == "sb" and r["key"] == key) or (kind == "pp" and r["kind"] == "pp_slip")):
-                    r["status"] = "error"
+            if kind == "morning_sb":
+                out_rows.remove(row)
+            elif kind == "pp_morning":
+                row["payload"]["notified"] = False
+            else:
+                row["status"] = "error"
     if out_rows:
         cols = ["alert_date", "kind", "key", "game_id", "player_key", "player_name", "market", "side", "book", "line", "price",
                 "ev", "tip_utc", "best_play", "status", "first_seen_at", "sent_at", "legs", "payload"]
@@ -286,7 +332,9 @@ def _run(topic: str, et_date, now, send: bool) -> str:
             df[c] = df[c].apply(lambda v: None if v is None or (isinstance(v, float) and v != v) else json.dumps(v) if not isinstance(v, str) else v)
         db.upsert("edge_alerts", df, "alert_date,kind,key")
     db.upsert("edge_alert_runs", pd.DataFrame([{"run_at": now.isoformat(), "alert_date": str(day), "sent": n_ok}]), "run_at")
-    return f"Alerts: {n_ok} sent ({sum(k == 'sb' for k, _ in sent)} sportsbook, {sum(k == 'pp' for k, _ in sent)} PrizePicks slip)."
+    n = lambda k: sum(s[0] == k for s in sent)
+    return (f"Alerts: {n_ok} sent ({n('sb')} sportsbook, {n('pp')} PrizePicks slip"
+            + (", morning summary" if n("morning_sb") else "") + (", morning PrizePicks slip" if n("pp_morning") else "") + ").")
 
 
 def _morning_pp_legs(day: dt.date, game_ids) -> list[dict]:

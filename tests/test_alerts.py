@@ -41,3 +41,14 @@ def test_flex_and_kelly():
 def test_pp_p_and_american():
     assert abs(A.pp_p({"model_side": "under", "model_p_over": 0.4, "model_p_under": 0.55, "model_p_push": 0.05}) - 0.55 / 0.95) < 1e-9
     assert A.american(0.6) == "-150" and A.american(0.4) == "+150"
+
+
+def test_morning_summary_message():
+    t, b = A.morning_sb_message([
+        {"player_name": "A", "model_side": "over", "flag_line": 6.5, "market": "ast", "book": "fanduel", "flag_price": -110,
+         "ev": 0.05, "best_play": True, "tip_utc": "2026-12-06T00:00:00Z"},
+        {"player_name": "B", "model_side": "under", "flag_line": 20.5, "market": "pts", "book": "draftkings", "flag_price": 105,
+         "ev": 0.04, "best_play": False, "tip_utc": "2026-12-06T00:00:00Z"}])
+    assert t == "10 AM board: 2 sportsbook picks"
+    assert b.splitlines()[0].startswith("★ A Over 6.5 AST · FanDuel -110 · EV +5.0%") and "B Under 20.5 PTS · DraftKings +105" in b
+    assert A.morning_sb_message([])[0] == "10 AM board: no sportsbook picks today"

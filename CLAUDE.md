@@ -392,6 +392,8 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
 - Frozen rule: sportsbook prop+side that is a v2 flag now but not a 10 AM record flag, first appearance, tip 30+ min away, EV >= 8%
   (or EV 5-8% still flagged at the next lines run). PrizePicks: 5-pick Flex by the site optimizer rule with a new (non-morning) leg,
   4+ legs different from the morning slip and earlier alerts (user), max 3/day. Everything logged in `edge_alerts` for grading.
+  Plus a morning summary once a day (user 2026-12-05): the 10 AM record's sportsbook picks (best offer per prop; edge_alerts
+  kind 'sb' key 'morning-summary', skip it when grading) and the morning optimizer 5-pick Flex if its EV > 0.
   NTFY_TOPIC (.env + GitHub secret) unset = off. Personal alerts only; not on the site or in posts.
 
 ## Alt 3PM paper tracking (`sql/036`, from 2026-11-11, user)
