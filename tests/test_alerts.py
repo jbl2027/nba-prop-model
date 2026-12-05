@@ -52,3 +52,15 @@ def test_morning_summary_message():
     assert t == "10 AM board: 2 sportsbook picks"
     assert b.splitlines()[0].startswith("★ A Over 6.5 AST · FanDuel -110 · EV +5.0%") and "B Under 20.5 PTS · DraftKings +105" in b
     assert A.morning_sb_message([])[0] == "10 AM board: no sportsbook picks today"
+
+
+def test_stale_offer_is_not_live():
+    from nbaprops.lines import live_key
+    feed = {"game_id": "401909453", "book": "fanduel", "market": "pr", "player_key": "1631321", "line": 12.5}
+    live = {live_key(feed)}
+    fd_pra = {"game_id": "401909453", "book": "fanduel", "market": "pra", "player_key": "1631321", "line": 12.5}
+    assert not A.is_live(fd_pra, live, {"401909453"})        # FanDuel PRA not in this pull: stale stored row
+    assert A.is_live({**fd_pra, "market": "pr"}, live, {"401909453"})
+    assert not A.is_live({**fd_pra, "market": "pr", "line": 10.5}, live, {"401909453"})   # moved line
+    assert not A.is_live({**fd_pra, "market": "pr"}, live, set())                          # game not pulled
+    assert A.is_live(fd_pra, None, None)                                                   # no feed context

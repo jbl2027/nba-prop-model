@@ -424,6 +424,7 @@ def run(store, now_utc: dt.datetime | None = None, et_date: dt.date | None = Non
     with ThreadPoolExecutor(max_workers=4) as pool:
         results = list(pool.map(fetch, todo))
     inserts, unmapped, snaps, unchanged, alt_inserts = [], set(), [], 0, []
+    live, fetched_games = set(), set()        # offers in THIS run's feed (alerts: a stored row can be hours stale)
     names: dict = {}
     for g, fetched, status, js in results:
         mtt = (g["tip_utc"] - pd.Timestamp(fetched)).total_seconds() / 60
@@ -435,6 +436,9 @@ def run(store, now_utc: dt.datetime | None = None, et_date: dt.date | None = Non
             names.update({(t, ""): "" for t in (g["home"], g["away"])})
             rows, um = parse()
         keep = classify(rows, last[last["game_id"] == g["game_id"]] if len(last) else last, closing)
+        if status == 200:
+            fetched_games.add(str(g["game_id"]))
+            live.update(live_key(r) for r in rows if not r.get("suspended"))
         if alts_on and status == 200:
             # change-only even in the closing window (ladders are ~4x the main lines); rows there carry is_closing
             alt = parse_alt_odds(js or {}, g, fetched, closing, xw, names)
@@ -484,7 +488,12 @@ def run(store, now_utc: dt.datetime | None = None, et_date: dt.date | None = Non
     store.upsert("prop_api_usage", pd.DataFrame([usage]))
     store.upsert("prop_runs", pd.DataFrame([summary]))
     return {**out, **summary, "usage_today": usage["requests"], "propline_used": usage.get("propline_used"),
-            "rows": inserts}
+            "rows": inserts, "live": live, "fetched_games": fetched_games}
+
+
+def live_key(r) -> tuple:
+    """(game, book, market, player, line) of an offer, to check it was in the latest feed."""
+    return (str(r["game_id"]), r["book"], r["market"], r.get("player_key"), round(float(r["line"]), 1))
 
 
 def refresh_dashboard(et_date: dt.date) -> str:

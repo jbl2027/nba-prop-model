@@ -175,18 +175,29 @@ def _rows(df) -> list[dict]:
     return [{k: (None if isinstance(v, float) and v != v else v) for k, v in r.items()} for r in df.to_dict("records")] if len(df) else []
 
 
-def run(et_date: dt.date | None = None, now: dt.datetime | None = None, send: bool = True) -> str:
+def run(et_date: dt.date | None = None, now: dt.datetime | None = None, send: bool = True,
+        live: set | None = None, fetched: set | None = None) -> str:
+    """live / fetched = offers and games in this lines run's feed (lines.live_key). Given, an offer is used only if
+    it was in the feed just now: the store keeps a book's last row after the book drops the prop (2026-12-05: a
+    FanDuel PRA 12.5 alert two hours after FanDuel moved off it)."""
     topic = os.environ.get("NTFY_TOPIC")
     if not topic:
         return "Alerts: off (no NTFY_TOPIC)."
     try:
-        return _run(topic, et_date, now, send)
+        return _run(topic, et_date, now, send, live, fetched)
     except Exception as e:                       # noqa: BLE001 - alerts never fail the lines run
         log.warning("alerts failed: %s", e)
         return f"Alerts failed ({type(e).__name__}: {str(e)[:160]})."
 
 
-def _run(topic: str, et_date, now, send: bool) -> str:
+def is_live(r, live: set | None, fetched: set | None) -> bool:
+    if live is None:                              # dry runs / no feed context: no check
+        return True
+    from nbaprops.lines import live_key
+    return str(r["game_id"]) in (fetched or set()) and live_key(r) in live
+
+
+def _run(topic: str, et_date, now, send: bool, live=None, fetched=None) -> str:
     import pandas as pd
     from nbaprops import db
     now = now or dt.datetime.now(dt.timezone.utc)
@@ -204,6 +215,11 @@ def _run(topic: str, et_date, now, send: bool) -> str:
     tip = pd.to_datetime(E.tip_utc, utc=True, format="ISO8601")
     E = E.assign(mins=(tip - now).dt.total_seconds() / 60)
     E = E[E.mins > 0]
+    n_stale = 0
+    if live is not None:
+        ok = [is_live(r, live, fetched) for r in _rows(E)]
+        n_stale = int(len(ok) - sum(ok))
+        E = E[ok]
     log_rows = _rows(db.select("edge_alerts", "*", {"alert_date": f"eq.{day}"}))
     have = {(r["kind"], r["key"]): r for r in log_rows}
     runs = db.select("edge_alert_runs", "run_at", {"alert_date": f"eq.{day}"})
@@ -252,7 +268,7 @@ def _run(topic: str, et_date, now, send: bool) -> str:
             else:
                 out_rows.append({**old, "status": "expired"})
     for (kind, key), old in have.items():         # pending but no longer flagged this run -> expired
-        if kind == "sb" and old["status"] == "pending" and key not in cur:
+        if kind == "sb" and old["status"] == "pending" and key not in cur                 and (live is None or str(old.get("game_id")) in (fetched or set())):   # game not pulled this run: wait
             out_rows.append({**old, "status": "expired"})
 
     # ---- PrizePicks 5-pick Flex
@@ -334,7 +350,8 @@ def _run(topic: str, et_date, now, send: bool) -> str:
     db.upsert("edge_alert_runs", pd.DataFrame([{"run_at": now.isoformat(), "alert_date": str(day), "sent": n_ok}]), "run_at")
     n = lambda k: sum(s[0] == k for s in sent)
     return (f"Alerts: {n_ok} sent ({n('sb')} sportsbook, {n('pp')} PrizePicks slip"
-            + (", morning summary" if n("morning_sb") else "") + (", morning PrizePicks slip" if n("pp_morning") else "") + ").")
+            + (", morning summary" if n("morning_sb") else "") + (", morning PrizePicks slip" if n("pp_morning") else "") + ")"
+            + (f"; {n_stale} offers skipped (not in this pull's feed)." if n_stale else "."))
 
 
 def _morning_pp_legs(day: dt.date, game_ids) -> list[dict]:
