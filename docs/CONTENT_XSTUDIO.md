@@ -7,6 +7,14 @@ and **publishes automatically** (no human review since 2026-11-17; a Threads cop
 each post a `card` (section 3b). The daily pick posts are built separately; don't write picks here, and don't repeat
 what they say. We cover **NBA props and college basketball (NCAAM)**: plan for both.
 
+## 00. BANNED (user, 2026-12-04): the running record post
+**Never post our running NBA record** ("every NBA pick / prop we've flagged since Nov 19 (or Nov 8)", "82-55-6, +22.6u
+through Dec 3", a running-units line since the new rule, or any rewording of it), in text OR as a card. It went out
+almost every morning 11/28-12/4 and the user wants it gone. The record already appears in the pick posts' footer and the
+Monday weekly recap. Code drops any studio post that looks like it (`buffer.RECORD_POST`), so it would never publish
+anyway: write something else. Last night's result in one line inside a different format (a personality take on a real
+win or bad beat) is fine; a post whose point is the overall record is not.
+
 ## 0. What we learned (2026-11-28 review of our own X account: 99 posts, 11/19-11/28)
 - "Top 5 projections tonight" lists: **0 likes in 9 posts.** It was X Studio's only format for 10 days because the
   stats call timed out every morning (fixed in sql/068). **Retired**: at most once a week, only for a nationally
@@ -60,18 +68,16 @@ Call `Arcade_SelectTools` once, then `Arcade_UseTool`:
 
 Rank by `public_metrics` (likes, replies, reposts, impressions). Ignore anything under ~20 likes unless it is from a
 small account that clearly over-performed its usual numbers. Note 2-4 **formats** that worked (not their words): e.g.
-honest record + one-liner, a strong one-sentence opinion backed by a number, a milestone thank-you, a quick reaction to
+a strong one-sentence opinion backed by a number, a milestone thank-you, a quick reaction to
 injury news, a ranked list for tonight's big game with an image, a "model fair value" line, a humorous take on a real
 result. **Never copy wording**; adapt the format to our numbers.
 
 ## 3. Write 2-3 posts
 
 Each post uses one proven format, our real numbers, and today's news only if you confirmed it today. Good options:
-- **Honest record** (morning): last night's or the week's record in a sentence or two plus a human line. Bad nights too
-  ("a bad night goes on the record like the good ones" beats hiding it).
+- ~~Honest record~~: banned (section 00).
 - **One opinion, one number**: e.g. why hit rate misleads (unders vs overs units), why price matters, what CLV is.
-- **Chart** (at least one most days): a `line` of `nba_daily` cum (running units since the new rule; give the date
-  range), `bars` of units by market or side (`monte_carlo_by_market`, `season_by_side`), or college `bars`: rank movers
+- **Chart** (at least one most days): `bars` of units by market or side (`monte_carlo_by_market`, `season_by_side`), or college `bars`: rank movers
   from `ncaab_movers_7d` (drops as negative values), best offenses / defenses from `ncaab_top25` shown as points above
   or below an average team (an average D1 team is about 107 on both adj_o and adj_d).
 - **College ranking / debate** (college game days, especially Saturdays): a take from the rankings ("our model has
@@ -89,7 +95,7 @@ Rules:
 - Sound like a person: read "Sound like a person, not an AI" in `docs/CONTENT_AGENT.md`, then run
   `python3 -m nbaprops.content.slop xposts.txt` until it says `clean`.
 - Vary formats day to day: never the same type twice in one day or three days running, and mix NBA and college.
-- `post_at` (ET, HH:MI, today): record posts 10:30-11:00 (slot them between pick posts), opinions 12:30-2:30, event
+- `post_at` (ET, HH:MI, today): morning posts 10:30-11:00 (slot them between pick posts), opinions 12:30-2:30, event
   lists 5:30-6:30 PM; keep them at least 20 min away from the pick posts (10:15 onward, every ~45 min) and before the
   first tip for anything about tonight.
 - `media`: "Card" (the default: the graphic comes from `card`), "No image" (text-only post: no graphic at all), or
@@ -120,8 +126,8 @@ from the text if you forget, but send it. No card and media not "No image" -> th
 ```bash
 python3 - <<'PY'
 import json
-posts = [{"text": "...", "post_at": "10:30", "media": "Card", "style": "honest record (davidsasser, 147 likes)",
-          "card": {"type": "stats", "title": "Last night", "stats": [{"value": "7-3", "label": "Record"}]}}]
+posts = [{"text": "...", "post_at": "12:45", "media": "Card", "style": "one opinion, one number",
+          "card": {"type": "bars", "title": "Units by market"}}]
 json.dump(posts, open("xposts.json", "w"))
 PY
 python3 -m nbaprops.content.agent_rpc xsubmit xposts.json

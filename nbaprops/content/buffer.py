@@ -105,6 +105,19 @@ LIST = ("query($o: OrganizationId!, $c: [ChannelId!], $s: DateTime){ posts(first
         "filter:{channelIds:$c, createdAt:{start:$s}}}){ edges { node { " + POST_FIELDS + " } } } }")
 
 
+# User 2026-12-04: no more "every NBA pick since Nov 19" running-record posts from X Studio (docs/CONTENT_XSTUDIO.md 00).
+RECORD_POST = re.compile(
+    r"\b(every|all)\b[^.\n]{0,40}\b(picks?|props?|edges?|plays?|flags?)\b[^.\n]{0,60}\bsince\b"
+    r"|\bsince (nov(ember)?\.? ?19|the new (edge )?rule)\b[^.\n]{0,80}\b\d{2,3}-\d{2,3}\b"
+    r"|\b\d{2,3}-\d{2,3}(-\d+)?\b[^.\n]{0,80}\bsince (nov(ember)?\.? ?19|the new (edge )?rule)\b",
+    re.I)
+
+
+def blocked(row: dict) -> bool:
+    """X Studio posts (and their Threads copies) whose point is the running record never go to Buffer."""
+    return row.get("slot") == "studio" and bool(RECORD_POST.search(row.get("body") or ""))
+
+
 def category(slot: str) -> str:
     return {"picks": "picks", "studio": "studio", "ncaab": "picks", "launch": "studio"}.get(slot, "results")      # results / sheet / weekly / cashed
 
@@ -303,6 +316,14 @@ def push(day: dt.date) -> dict:
         r = {k: (None if v != v else v) if isinstance(v, float) else v for k, v in r.items()}   # NaN -> None
         if r.get("posted_at") or r.get("buffer_status") in ("deleted", "sent", "sending"):
             continue                             # posted by hand, removed in Buffer, or already out
+        if blocked(r):
+            print(f"buffer: {r['platform']} {r['slot']}/{r['name']} dropped: running-record post (banned 2026-12-04)")
+            if r.get("buffer_id") and r.get("buffer_status") in OPEN:
+                discard(r["buffer_id"], r.get("buffer_status"))
+            if r.get("buffer_status") != "blocked":
+                _save(r, {"buffer_status": "blocked", "buffer_error": "running-record post (user ban 2026-12-04)",
+                          "image_url": r.get("image_url")})
+            continue
         try:
             if r.get("buffer_id") and r.get("buffer_body") == r["body"]:
                 continue
