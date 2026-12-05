@@ -172,7 +172,9 @@ def _run(topic: str, et_date, now, send: bool) -> str:
     day = et_date or now.astimezone(ET).date()
     if not db.exists("edge_alerts"):
         return "Alerts: table edge_alerts missing (run sql/072)."
-    E = db.select("store_edges", "*", {"game_date": f"eq.{day}"})
+    cols = ("game_id,tip_utc,matchup,team,player_key,player_name,market,book,line,over_price,under_price,suspended,model_side,"
+            "model_p_over,model_p_under,model_p_push,flagged,best_play,rule_ev,edge_rule,projection_version")
+    E = db.select("store_edges", cols, {"game_date": f"eq.{day}", "or": "(flagged.is.true,book.eq.prizepicks)"})   # ~10% of rows
     if E.empty:
         return "Alerts: no edges today."
     E = E[E.projection_version.isin(["morning", "pre-tip"]) & (E.edge_rule == "v2")]     # only after the morning run
