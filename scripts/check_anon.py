@@ -18,7 +18,7 @@ import time
 import requests
 
 VIEWS = ["v_public_summary", "v_public_edge_results", "v_clv_daily", "v_clv_by_market", "v_clv_by_book",
-         "v_public_daily_props", "v_public_prop_days",    # sql/027: the daily public props pages
+         "v_public_prop_days",    # sql/027: the daily public props pages (v_public_daily_props blocked since sql/062)
          "v_public_ncaab_ratings",   # sql/049 (see below)
          "v_public_props",   # sql/061: the public props pages (top 2 today once the paywall is live)
          "v_public_ncaab_results"]   # sql/066: NCAAB spread record + CLV (graded games only)
@@ -35,7 +35,7 @@ BLOCKED = ["v_projections_latest", "v_projection_versions", "v_results", "v_dail
            "ncaab_predictions", "ncaab_paper_bets", "v_ncaab_paper", "ncaab_team_ratings", "ncaab_rule_config",
            "ncaab_lines", "ncaab_events", "ncaab_venues", "v_public_ncaab_games", "v_ncaab_board",
            "v_edge_rule_params",   # sql/053 member tools
-           "v_edge_results_m", "v_ncaab_board_m", "subscriptions", "billing_settings", "paywall_testers",   # sql/061
+           "v_edge_results_m", "v_ncaab_board_m", "v_public_daily_props", "subscriptions", "billing_settings", "paywall_testers",   # sql/061
            "user_bets", "user_bet_legs"]   # sql/063
 BLOCKED_RPC = {"player_info": {"p_player_key": "1628983"}, "player_game_log": {"p_player_key": "1628983"},   # sql/020
                "alt3pm_ladder": {}, "alt3pm_tracked": {"p_date": "2026-11-19"}, "alt3pm_record": {},                           # sql/053
