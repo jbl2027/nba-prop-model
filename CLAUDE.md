@@ -396,6 +396,21 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   kind 'sb' key 'morning-summary', skip it when grading) and the morning optimizer 5-pick Flex if its EV > 0.
   NTFY_TOPIC (.env + GitHub secret) unset = off. Personal alerts only; not on the site or in posts.
 
+## Fast odds pulls + Parlay Pieces (`sql/073`, 2026-12-08, user; Phase 1 of the intraday alerts plan)
+- pg_cron `nbaprops-fast-lines` (every minute) -> `ops.fast_tick()`: from 10:00 ET until each tip, PropLine event odds per open game
+  via pg_net (no Actions minutes), spaced by budget (10 min when it fits; wider on big slates). Shared PropLine cap 700 -> 950 / UTC day
+  (lines.py DAILY_CAP, ops.ncaab_tick); the poller spends only what's left after a reserve for the hourly runs, pre-tip runs and college.
+- Parsed in SQL into `fast_lines` / `fast_alt_lines` = CURRENT state per game (each pull replaces the game's rows); wiped with
+  `parlay_pieces_store` from 05:00 ET once the slate is over. prop_lines / prop_alt_lines / the hourly job unchanged (037 trim too).
+- Alerts on every fast pull (`ops.fast_alerts`, sportsbooks only, same frozen rule as alerts.py; edge_alerts payload src 'fast'; pending
+  confirmed at the game's next fast pull via ops.fast_alert_pending). Needs Vault secret `ntfy_topic`. PrizePicks slips + morning summary
+  stay in the hourly Python job.
+- Parlay Pieces (Sharp tool, `/tools?tool=pieces`, frontend `ParlayPieces.tsx`; replaced the Alt 3PM Ladder and the tracker's Alt 3PM tab,
+  user): every sportsbook alt rung (all 8 stats; not PrizePicks / Fliff / Pinnacle) at the Fair Odds Calculator's probability (v2 edge
+  tier), +EV rows in `parlay_pieces_store` (recomputed after each fast pull, hourly pull or projection run). `parlay_pieces()` = Sharp
+  all, else top 2 (-1000..+300). Paper log `parlay_pieces_plays` (~10:30 ET, EV >= 5%, -1000..+300, 2+ books, one per player+stat+side,
+  closing price next morning; `v_parlay_pieces_plays`, service role). Not on the site. alt3pm_ladder (053) stays for the Boost Calculator.
+
 ## Alt 3PM paper tracking (`sql/036`, from 2026-11-11, user)
 - Backtest `scripts/alt3pm_backtest.py` -> `reports/alt3pm_backtest.md` (10/30-11/10: EV >= 5% best-book plays +15.4% ROI).
   Live paper tracking, no Actions minutes: pg_cron `nbaprops-alt3pm` -> `ops.alt3pm_tick()` logs once 10:30-13:00 ET (after

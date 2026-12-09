@@ -43,7 +43,7 @@ MARKETS = {"player_points": "pts", "player_rebounds": "reb", "player_assists": "
 # (REFERENCE_ONLY; sql/059) until its prices have been reviewed.
 BOOKS = ["draftkings", "fanduel", "betmgm", "pinnacle", "fanatics", "betrivers", "hardrock", "prizepicks", "fliff"]   # +BetRivers, Hard Rock 2026-11-08
 REFERENCE_ONLY = ("fliff",)
-DAILY_CAP = 700
+DAILY_CAP = 950          # shared with sql/073 fast poller + college (was 700 until 2026-12-08)
 CLOSING_MIN = 30.0           # snapshots in a game's final 30 min store every line (is_closing)
 WINDOW_START = dt.time(7, 0)   # early projections from ~3-6 AM ET (scripts/daily.py); sql/011 matches
 EVENTS_EVERY = dt.timedelta(hours=2)

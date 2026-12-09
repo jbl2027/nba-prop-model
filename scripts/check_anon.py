@@ -36,7 +36,8 @@ BLOCKED = ["v_projections_latest", "v_projection_versions", "v_results", "v_dail
            "ncaab_lines", "ncaab_events", "ncaab_venues", "v_public_ncaab_games", "v_ncaab_board",
            "v_edge_rule_params",   # sql/053 member tools
            "v_edge_results_m", "v_ncaab_board_m", "v_public_daily_props", "subscriptions", "billing_settings", "paywall_testers",   # sql/061
-           "user_bets", "user_bet_legs"]   # sql/063
+           "user_bets", "user_bet_legs",   # sql/063
+           "fast_lines", "fast_alt_lines", "parlay_pieces_store", "parlay_pieces_plays", "v_parlay_pieces_plays"]   # sql/073
 BLOCKED_RPC = {"player_info": {"p_player_key": "1628983"}, "player_game_log": {"p_player_key": "1628983"},   # sql/020
                "alt3pm_ladder": {}, "alt3pm_tracked": {"p_date": "2026-11-19"}, "alt3pm_record": {},                           # sql/053
                "ncaab_game_detail": {"p_game_id": "401827000"},   # sql/060
@@ -45,6 +46,7 @@ BLOCKED_RPC = {"player_info": {"p_player_key": "1628983"}, "player_game_log": {"
                "locked_preview": {}, "my_billing": {}, "paywall_tier": {}, "free_edge_keys": {"p_date": "2026-11-25"},
                "free_ncaab_game": {"p_date": "2026-11-25"},
                "ncaab_tracked": {"p_date": "2026-11-27"},   # sql/067 tracker CBB ATS tab (members)
+               "parlay_pieces": {},   # sql/073 Parlay Pieces (members; Sharp sees all)
                "billing_get": {"p_token": "wrong", "p_user_id": "00000000-0000-0000-0000-000000000000"},
                "billing_save": {"p_token": "wrong", "p_user_id": "00000000-0000-0000-0000-000000000000", "p": {}},
                # sql/063 My Bets: members only
