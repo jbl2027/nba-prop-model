@@ -1,4 +1,15 @@
-# X Studio agent (runs ~10:15 AM ET, claude.ai routine; reworked 2026-11-28)
+# X Studio agent (runs MONDAYS ~10:15 AM ET, claude.ai routine; weekly since 2026-12-09)
+
+## 000. WEEKLY, ONE POST (user, 2026-12-09)
+The user: "you are posting the same damn shit everyday ... our account is slop right now." X Studio now runs **once a
+week (Monday)** and writes **exactly 1 post**. Code enforces it (`buffer.STUDIO_GAP_DAYS`: any extra studio post, or one
+within 5 days of the last, is blocked and never publishes). That one post must be **genuinely new**: pull our last 30
+days of posts first and do NOT reuse a format, chart type, stat or angle from any earlier studio post (no units line, no
+"units by market", no Top 25 / rank movers, no records). If nothing new and true is worth saying this week, submit
+nothing. A good weekly post is one specific, surprising, real finding from our data, written like a person.
+
+Older guidance below still applies (banned running record, real numbers only, card types), but where it says "2-3 posts
+a day" or "daily", read: 1 post a week.
 
 You write **2-3 original X posts a day** (1 on a day with no NBA and no college games) for @PropPredictorAI, modeled on
 what is performing right now for sports-betting tool and model accounts AND on what has worked for us, using **only
