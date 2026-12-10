@@ -411,6 +411,10 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   tier), +EV rows in `parlay_pieces_store` (recomputed after each fast pull, hourly pull or projection run). `parlay_pieces()` = Sharp
   all, else top 2 (-1000..+300). Paper log `parlay_pieces_plays` (~10:30 ET, EV >= 5%, -1000..+300, 2+ books, one per player+stat+side,
   closing price next morning; `v_parlay_pieces_plays`, service role). Not on the site. alt3pm_ladder (053) stays for the Boost Calculator.
+- Tail fix (`sql/074` + `sql/075`, 2026-12-10, user): the consensus moves to an alt line by the LOGIT gap (no-vig vs sim at the main
+  line), clip 0.2%..99.8% (was the probability gap + 2%..98%: a player the books see playing more got ~30% at 4x his main line, 1,033 pieces
+  over +100% EV). Same in Parlay Pieces, My Bets (ops.bet_nba_fair) and the Fair Odds Calculator (`fairOverAtLine`). The record's math
+  (sql/042 edge_calc, 044 DFS CLV, the tracker's fairAtLine) is unchanged. The site pages through parlay_pieces() (1,000-row API cap).
 
 ## Alt 3PM paper tracking (`sql/036`, from 2026-11-11, user)
 - Backtest `scripts/alt3pm_backtest.py` -> `reports/alt3pm_backtest.md` (10/30-11/10: EV >= 5% best-book plays +15.4% ROI).
