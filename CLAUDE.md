@@ -444,6 +444,14 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   prizepicks-calculator, profit-boost-calculator, alt-3pm-ladder, nba-player-research); free pure-math calculators (odds converter,
   PrizePicks EV, boost EV) work signed out, member tools stay behind the account; slugs listed in sitemap.xml from TOOL_PAGES.
 
+## CBB tools (`sql/076`, frontend branch `cbb-tools`, 2026-12-10, user)
+- Tools nav = double dropdown Tools -> NBA | CBB -> that sport's tools; /tools page has an NBA | CBB toggle. CBB: Rankings & Scouting Reports
+  (`?tool=rankings`, `v_ncaab_rankings_m` = power rankings + conference + 7-day move, members), team profiles `/ncaab/team/<espn id>`
+  (`ncaab_team_profile(p_team_id)`: ratings + ranks, trend, four factors with D-I percentiles, record / conf / ATS / splits / vs top 50-100,
+  full schedule, conference table; scouting text built client side from the percentiles; no model lines or records of ours), the March Madness
+  simulator (Sharp) and conference tourney sim placeholders (`?tool=conf&conf=big10|big12|sec|acc|bigeast`). Power Rankings left the NCAAB board
+  (public /college-basketball keeps its top 10). Conference names: ESPN conference_id map in the frontend's college.functions.ts.
+
 ## March Madness Bracket Simulator (2026-11-28, user; frontend branch `bracket-sim`, merged into `billing` as Sharp only)
 - Tools -> Bracket Simulator (`/tools?tool=bracket`, `src/lib/bracket.ts`, `BracketSimulator.tsx`): 64-team bracket, members pick teams per
   seed line for now (official field to auto-load after Selection Sunday: not built yet), win chance = Phi(ratings margin / 11.03) from
