@@ -595,6 +595,8 @@ def x_pick_posts(day: dt.date, potd: dict | None, props: list[dict], prop_imgs: 
 
 
 RECORD_FROM = dt.date(2026, 11, 8)       # Monte Carlo (M8) live: the posted record starts here (user 2026-11-11)
+# Slates whose props Reddit post was never posted: left out of the posted record (picks stay recorded and graded).
+NOT_POSTED = {dt.date(2026, 12, 11)}      # user 2026-12-11: "didnt have time to post ... void it from the record"
 
 
 def props_record_line(day: dt.date) -> str | None:
@@ -604,6 +606,8 @@ def props_record_line(day: dt.date) -> str | None:
         return None
     rows = db.select("content_picks", "*", {"kind": "eq.prop", "result": "not.is.null",
                                             "and": f"(pick_date.gte.{RECORD_FROM},pick_date.lt.{day})"})
+    if not rows.empty:
+        rows = rows[~rows["pick_date"].astype(str).str[:10].isin({str(d) for d in NOT_POSTED})]
     if rows.empty:
         return None
     last_date = rows["pick_date"].max()
