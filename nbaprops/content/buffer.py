@@ -294,8 +294,8 @@ def mirror_threads(day: dt.date) -> int:
     return len(new)
 
 
-STUDIO_GAP_DAYS = 5        # user 2026-12-09: X Studio posts were the same thing daily ("slop"): weekly (Monday routine);
-                           # a studio post needs the previous one 5+ days earlier, 1 per day
+STUDIO_GAP_DAYS = 1        # user 2026-12-12: back to DAILY, 1 post a day (was 5 = weekly from 2026-12-09, "slop");
+                           # a studio post needs the previous one STUDIO_GAP_DAYS+ days earlier, max 1 per day
 
 
 def studio_allowed(day: dt.date, rows: list[dict]) -> str | None:
@@ -340,7 +340,7 @@ def push(day: dt.date) -> dict:
             if r.get("buffer_id") and r.get("buffer_status") in OPEN:
                 discard(r["buffer_id"], r.get("buffer_status"))
             if r.get("buffer_status") != "blocked":
-                _save(r, {"buffer_status": "blocked", "buffer_error": "X Studio: max 1 post a week (user 2026-12-09)",
+                _save(r, {"buffer_status": "blocked", "buffer_error": "X Studio: max 1 post a day (user 2026-12-12)",
                           "image_url": r.get("image_url")})
             continue
         if blocked(r):
