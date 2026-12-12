@@ -464,6 +464,11 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   top PrizePicks Optimizer leg, Player Research, full graded record / CLV / archive, matchup pages without "Our call". **Pro**
   $19.99/mo, $199/yr = every edge (NBA + NCAAB), tracker, Fair Odds Calculator. **Sharp** $39.99/mo, $399/yr = Pro + full
   PrizePicks Optimizer, Alt 3PM Ladder, Boost Calculator. 7-day trial (card required, one per card fingerprint / account).
+- **Free-account hook (2026-12-12, user: sign-ups fell to ~2/day after launch)**: the Fair Odds Calculator is FREE for every signed-in
+  member (`sql/078` `player_lines_today(p_player_key)`: one player's sportsbook main lines today, no model columns; v_edges stays gated),
+  with Player Research and Rankings & Scouting Reports. Site: "Free" chips in the Tools menu, `FreeHook` section on the landing page /
+  tools hub / sign-up form, "Create free account" is the landing hero's main button again (plans second). Boost Calculator alt legs =
+  every alt line, all 8 stats, both sides (Parlay Pieces rows via parlay_pieces(), -400..-120, EV >= 0 at the book; was alt 3PM only).
 - Stripe (TEST mode until launch): `scripts/stripe_setup.py` (idempotent; `--live`; `--webhook URL` writes STRIPE_WEBHOOK_SECRET
   to .env). Products pp_pro / pp_sharp, prices by lookup_key, codes FOUNDING50 (waitlist, 50% forever), MEMBER25 (members, 25%
   x 3 months), an owner test code; all expire 2026-12-31. Billing portal config metadata app=proppredictor.

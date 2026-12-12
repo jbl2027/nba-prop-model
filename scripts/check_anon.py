@@ -43,6 +43,7 @@ BLOCKED_RPC = {"player_info": {"p_player_key": "1628983"}, "player_game_log": {"
                "alt3pm_ladder": {}, "alt3pm_tracked": {"p_date": "2026-11-19"}, "alt3pm_record": {},                           # sql/053
                "ncaab_game_detail": {"p_game_id": "401827000"},   # sql/060
                "ncaab_team_profile": {"p_team_id": "356"},   # sql/076
+               "player_lines_today": {"p_player_key": "1628983"},   # sql/078
                # sql/061 paywall: members only; the billing RPCs need BILLING_TOKEN (a wrong one must fail)
                "ncaab_game_page": {"p_game_id": "401827000"}, "alt3pm_ladder_m": {}, "alt3pm_tracked_m": {"p_date": "2026-11-19"},
                "locked_preview": {}, "my_billing": {}, "paywall_tier": {}, "free_edge_keys": {"p_date": "2026-11-25"},
