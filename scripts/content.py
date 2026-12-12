@@ -890,7 +890,9 @@ def cmd_ncaab(day: dt.date, picks_file: str | None, store: str, force: bool) -> 
     if not chosen:
         print(f"no NCAAB plays pass the automatic screen for {day}")
         return 0
-    on_card = ([c for c in chosen if c.get("card")] or chosen)[:2]       # agent / picks file mark card: true
+    # card: true picks first, then the rest, up to 2 (user 2026-12-11: the card showed 1 of the 2 picks when the agent
+    # marked only one; was "only card: true picks")
+    on_card = sorted(chosen, key=lambda c: not c.get("card"))[:2]
     images = {"ncaab.png": cards.render(ncaab.card(on_card, label(day)), out_dir(day) / "ncaab.png")}
     first_tip = min(c["tip"] for c in on_card).astimezone(ET)
     post_t = min(dt.time(11, 30), (first_tip - dt.timedelta(minutes=75)).time())
