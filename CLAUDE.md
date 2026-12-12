@@ -416,6 +416,13 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   over +100% EV). Same in Parlay Pieces, My Bets (ops.bet_nba_fair) and the Fair Odds Calculator (`fairOverAtLine`). The record's math
   (sql/042 edge_calc, 044 DFS CLV, the tracker's fairAtLine) is unchanged. The site pages through parlay_pieces() (1,000-row API cap).
 
+## POTD paper run (`sql/079`, from 2026-12-12, user; POTD back on Reddit after the new year)
+- One pick a day per strategy, price -200 or better, logged once (`potd_paper`, pg_cron `nbaprops-potd-paper` -> `ops.potd_paper_tick`),
+  graded by `v_potd_paper` (service role). `night5` = night-before college spread (`model_night`) with EV >= 5% (~21:30 ET, written the
+  night before; the POTD thread opens ~7 PM), else 10 AM: top-EV NBA record edge at a sportsbook -200..-110, else top 10 AM college
+  spread; `night3u20` = night step EV >= 3% and spread < 20; `morning` = no night step. Rows before 12/13 = backfill. College 10 AM EVs
+  run hot (spreads +3.6% EV vs +0.2% ROI) so NBA is never ranked against college by EV. Pick the strategy ~early January (user).
+
 ## Alt 3PM paper tracking (`sql/036`, from 2026-11-11, user)
 - Backtest `scripts/alt3pm_backtest.py` -> `reports/alt3pm_backtest.md` (10/30-11/10: EV >= 5% best-book plays +15.4% ROI).
   Live paper tracking, no Actions minutes: pg_cron `nbaprops-alt3pm` -> `ops.alt3pm_tick()` logs once 10:30-13:00 ET (after
