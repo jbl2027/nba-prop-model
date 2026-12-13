@@ -39,17 +39,19 @@ function syncStripe() {
   const last = sheet.getLastRow();
   const ids = new Set(last > 1 ? sheet.getRange(2, 6, last - 1, 1).getValues().map(r => String(r[0])) : []);
 
+  const since = Math.floor(new Date(START).getTime() / 1000);
+
   const rows = [];
   let after = null;
   for (let page = 0; page < 200; page++) {            // 100 per page; stops when Stripe says no more
-    let url = 'https://api.stripe.com/v1/balance_transactions?limit=100&created%5Bgte%5D=' +
-              Math.floor(new Date(START).getTime() / 1000);
+    let url = 'https://api.stripe.com/v1/balance_transactions?limit=100&created%5Bgte%5D=' + since;
     if (after) url += '&starting_after=' + encodeURIComponent(after);
     const res = UrlFetchApp.fetch(url, {headers: {Authorization: 'Bearer ' + key}, muteHttpExceptions: true});
     if (res.getResponseCode() !== 200) throw new Error('Stripe ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 300));
     const body = JSON.parse(res.getContentText());
     let allKnown = body.data.length > 0;
     body.data.forEach(t => {
+      if (t.created < since) return;
       toRows(t).forEach(r => { if (!ids.has(r[5])) { rows.push(r); ids.add(r[5]); allKnown = false; } });
     });
     if (!body.has_more || allKnown) break;              // newest first: a page we already have = done
