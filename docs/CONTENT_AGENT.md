@@ -253,6 +253,9 @@ comes with a `screen` ("totals are paused") and the pipeline drops any total you
 Teams still playing tonight are screened out automatically (`screen`). Prefer, all else equal (paper-tracked tiers,
 2024-26 history): spreads on the home or neutral-site side under 16 points (55% ATS vs 50% for true road sides), and totals
 only at EV 6%+ (2-4% totals have broken even). Neutral-site spreads have been the strongest spot.
+**20+ point spreads (2026-12-12, user):** eligible at EV 5%+ (they beat the close by more than any other size), but pick
+at most ONE per day; the pipeline drops any second one you submit. Its write-up should say why the dog can hang around
+(depth, pace, the favorite's habit of resting starters), not just the number.
 
 Read the candidates (same `$U` `$K` `$T` `$D` as section 1):
 ```bash
@@ -264,7 +267,7 @@ Each candidate: `key` (`game_id:market`), `label` (e.g. "Michigan -3.5", "Over 1
 "vs" on a neutral floor), `tip_et`, `market` (spread | total), `side`, `team`, `line`, `book`, `price` (the best
 current price), `ev`, `model_line` (our spread for the picked team, negative = favored, or our total), `edge_pts`,
 `move_since_open` (points the market has moved TOWARD our side since its first line; negative = against us),
-`books`, `screen` (null = eligible; otherwise the automatic reason it's out: a 20+ point spread, a line that moved 1.5+
+`books`, `screen` (null = eligible; otherwise the automatic reason it's out: a 20+ point spread under 5% EV, a line that moved 1.5+
 points against us, too few books or too close to tip), `auto_note`.
 
 Every candidate also has `matchup_data` (2026-11-25, user: "make sure the agent sees and uses all these numbers"): the

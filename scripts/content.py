@@ -845,7 +845,7 @@ def _ncaab_auto(cands: list[dict]) -> list[dict]:
         print(f"ncaab {c['label']:28s} EV {100 * (c['ev'] or 0):5.1f}%  move {c['move']}  {'SKIP: ' + why if why else 'ok'}")
         if not why:
             out.append({**c, "note": ncaab.auto_note(c)})
-    return out
+    return ncaab.keep_one_big(out)
 
 
 def cmd_ncaab(day: dt.date, picks_file: str | None, store: str, force: bool) -> int:
@@ -887,6 +887,7 @@ def cmd_ncaab(day: dt.date, picks_file: str | None, store: str, force: bool) -> 
             chosen, intro = _ncaab_auto(cands)[:2], None
     else:
         chosen, intro = _ncaab_auto(cands)[:4], None
+    chosen = ncaab.keep_one_big(chosen)
     if not chosen:
         print(f"no NCAAB plays pass the automatic screen for {day}")
         return 0

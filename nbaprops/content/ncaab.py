@@ -5,7 +5,9 @@ Picks come from the members' NCAAB board (v_ncaab_board, sql/050: same rule as t
 Automatic screens (the qualitative checks that can be coded; research 2026-11-21):
   * the market moved AGAINST our side by >= 1.5 points since PropLine's first stored line -> skip (news we can't see;
     11/21 San Diego/UC Irvine total fell 10 points overnight with no story we could find),
-  * spreads of 20+ points -> skip (garbage-time minutes decide them; 11/21 Coppin State +31.5),
+  * spreads of 20+ points -> only at EV >= 5%, and at most ONE per post (2026-12-12, user: "whatever the math says".
+    Paper spreads 11/19-12/12: 20+ = 59-55, -1.8% ROI but +1.2 pts CLV (76% beat), vs +0.4-0.8 for smaller spreads;
+    final margins are no noisier (sd ~10 either way); 20+ at EV >= 5% = 28-24, +5.4u; under 5% = -12%. Was: always skip.)
   * fewer than 5 books, or tip within 90 minutes -> skip.
   * totals -> skip (2026-11-28, user: totals have done badly in the posts and the model picks; spreads only for now;
     rollback: TOTALS_ON = True).
@@ -26,7 +28,8 @@ from .cards import BOOK, _e, _logo_uri, fmt_price, page, tip_et
 
 LOGO_URL = "https://a.espncdn.com/i/teamlogos/ncaa/500/{}.png"
 MOVE_AGAINST = 1.5
-MAX_SPREAD = 20
+MAX_SPREAD = 20          # a "big" spread: allowed only at BIG_SPREAD_EV, at most one per post (keep_one_big)
+BIG_SPREAD_EV = 0.05
 MIN_BOOKS = 5
 BOOK.setdefault("thescorebet", "theScore Bet"); BOOK.setdefault("betonlineag", "BetOnline"); BOOK.setdefault("bovada", "Bovada")
 BOOK.setdefault("kalshi", "Kalshi"); BOOK.setdefault("polymarket", "Polymarket")
@@ -117,11 +120,28 @@ def screen(c: dict) -> str | None:
         return f"only {c['books']} books"
     if c["minutes_to_tip"] < 90:
         return "tips within 90 minutes"
-    if c["market"] == "spread" and abs(c["line"]) >= MAX_SPREAD:
-        return f"{abs(c['line']):g}-point spread (garbage time decides those)"
+    if is_big(c) and (c["ev"] or 0) < BIG_SPREAD_EV:
+        return f"{abs(c['line']):g}-point spread under {BIG_SPREAD_EV:.0%} EV (20+ spreads need {BIG_SPREAD_EV:.0%}+, max one per post)"
     if c["move"] is not None and c["move"] <= -MOVE_AGAINST:
         return f"market moved {-c['move']:.1f} pts against us since the open"
     return None
+
+
+def is_big(c: dict) -> bool:
+    return c["market"] == "spread" and c.get("line") is not None and abs(c["line"]) >= MAX_SPREAD
+
+
+def keep_one_big(picks: list[dict]) -> list[dict]:
+    """At most one 20+ point spread per post: the first one in the list's order (callers pass best first)."""
+    out, big = [], False
+    for c in picks:
+        if is_big(c):
+            if big:
+                print(f"ncaab: {c['label']} dropped (one 20+ point spread per post)")
+                continue
+            big = True
+        out.append(c)
+    return out
 
 
 def auto_note(c: dict) -> str:
