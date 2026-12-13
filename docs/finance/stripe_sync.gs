@@ -13,9 +13,12 @@
  * Paid from / to, Stripe ID): a charge -> Subscription revenue (gross) + Payment processing fees;
  * refunds and lost disputes -> Refunds and chargebacks; payouts -> Stripe payout (Stripe -> Bank).
  * Rows are matched on Stripe ID, so re-running never duplicates anything.
+ * Nothing before START (below) is imported.
  */
 const TAB = 'Stripe';
 const TZ = 'America/New_York';
+// Only Stripe activity from this moment on is imported (user 2026-12-13: older activity on the account is not this business).
+const START = '2026-12-13T00:00:00-05:00';
 
 function setup() {
   ScriptApp.getProjectTriggers()
@@ -39,7 +42,8 @@ function syncStripe() {
   const rows = [];
   let after = null;
   for (let page = 0; page < 200; page++) {            // 100 per page; stops when Stripe says no more
-    let url = 'https://api.stripe.com/v1/balance_transactions?limit=100';
+    let url = 'https://api.stripe.com/v1/balance_transactions?limit=100&created%5Bgte%5D=' +
+              Math.floor(new Date(START).getTime() / 1000);
     if (after) url += '&starting_after=' + encodeURIComponent(after);
     const res = UrlFetchApp.fetch(url, {headers: {Authorization: 'Bearer ' + key}, muteHttpExceptions: true});
     if (res.getResponseCode() !== 200) throw new Error('Stripe ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 300));
