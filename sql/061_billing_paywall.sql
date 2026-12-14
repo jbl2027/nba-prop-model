@@ -97,7 +97,7 @@ begin
     return 'sharp';
   end if;
   select s.tier into t from subscriptions s
-  where s.user_id = uid and s.status in ('trialing', 'active', 'past_due')
+  where s.user_id = uid and s.status in ('trialing', 'active')   -- past_due = free until paid (sql/080)
     and coalesce(s.current_period_end, now()) > now() - interval '3 days';
   return coalesce(t, 'free');
 end;
