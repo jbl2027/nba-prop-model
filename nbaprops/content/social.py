@@ -12,6 +12,8 @@ single images are falling; Stories reach followers daily without crowding the fe
     (Instagram's cap since Dec 2025).
   * feed, Mondays: `ig_weekly` carousel (weekly card + season card).
   * Stories: the morning cheat sheet (`ig_story`) and the cashed recaps (`ig_story_cashed_N`, max 2).
+  * Since 2026-12-14 (user): the picks are Stories (`ig_story_pick_N`), and the feed gets 3 daily data Reels
+    (reels_daily.py: `ig_reel_reveal` ~9:15, `ig_reel_sim` ~11:30, `ig_reel_quiz` ~2 PM). `ig_picks` is retired.
 Slides live in content_posts.card = {"slides": [private paths], "urls": [public copies]}; image_path = the first.
 """
 from __future__ import annotations
@@ -110,4 +112,4 @@ def weekly_caption(ig_text: str) -> str:
 
 def story_text(kind: str) -> str:
     """Stories show only the image; Buffer keeps this as the note."""
-    return {"sheet": "Tonight's model cheat sheet", "cashed": "Cashed last night"}.get(kind, "PropPredictor")
+    return {"sheet": "Tonight's model cheat sheet", "cashed": "Cashed last night", "pick": "Tonight's pick"}.get(kind, "PropPredictor")

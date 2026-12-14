@@ -30,7 +30,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 from nbaprops import db
-from nbaprops.content import buffer, captions, cards, parlay as altp, reel, social, xposts
+from nbaprops.content import buffer, captions, cards, parlay as altp, reel, reels_daily, social, xposts
 from nbaprops.content.picks import (MARKET_LABEL, build_candidates, pool, default_selection, grade, key_absences, pick_key,
                                     units)
 
@@ -518,22 +518,28 @@ def season_slide(images: dict, day: dt.date) -> str | None:
 
 def ig_pick_posts(day: dt.date, props: list[dict], prop_imgs: list[str], ap: dict | None, images: dict,
                   when: dict[str, str], store: str = "local") -> list[dict]:
-    """Instagram: ONE post per slate (social.py): cover list, each pick card, the parlay card, the season card. A Reel
-    (reel.py, 2026-11-18) with the carousel slides kept as the fallback."""
-    if not props:
-        return []
-    img = "ig-cover.png"
-    images[img] = cards.render(cards.studio_card(social.cover_spec(props, reel=True), label(day)), out_dir(day) / img)
-    names = [img] + list(prop_imgs) + (["parlay.png"] if ap else [])
-    last = season_slide(images, day)
-    names = names[:9] + ([last] if last else [])
-    post = {"name": "ig_picks", "platform": "instagram", "image": img, "slides": names,
-            "post_at": when.get("x_prop_1") or when.get("parlay")}
-    vid = reel_video(day, names, images, store)
-    if vid:
-        post.update(video=vid, thumb="ig-reel-0.png")
-    post["body"] = social.picks_caption(props, ap, label(day), season_row(), reel=bool(vid))
-    return [post]
+    """Instagram for the slate (2026-12-14, user): the picks are STORIES (each pick card + the parlay card, 9:16, at
+    their X times), and the feed gets the daily data Reels (reels_daily: "We simulated it 10,000 times" ~11:30 and
+    "Over or under?" ~2 PM). The old picks slideshow Reel is retired (reel_video stays for reference)."""
+    out = []
+    names = list(prop_imgs) + (["parlay.png"] if ap else [])
+    for k, n in enumerate(names):
+        if n not in images:
+            continue
+        t = when.get(f"x_prop_{k + 1}") if n != "parlay.png" else when.get("parlay")
+        st = story_image(images, f"story-pick-{k + 1}.png", images[n].read_bytes(), day)
+        if st:
+            out.append({"name": f"ig_story_pick_{k + 1}", "platform": "instagram", "body": social.story_text("pick"),
+                        "image": st, "post_at": t or when.get("parlay")})
+    out += reel_posts(reels_daily.picks_reels(day, out_dir(day), at_least), images)
+    return out
+
+
+def reel_posts(posts: list[dict], images: dict) -> list[dict]:
+    """reels_daily rows -> store_posts rows (the cover frame uploads with the images)."""
+    for p in posts:
+        images[p["image"]] = p.pop("_cover")
+    return posts
 
 
 def reel_video(day: dt.date, names: list[str], images: dict, store: str) -> str | None:
@@ -794,6 +800,7 @@ def cmd_results(day: dt.date, store: str, weekly: bool | None = None) -> int:
             posts.append({"name": "ig_weekly", "platform": "instagram", "body": social.weekly_caption(cw["instagram"]),
                           "image": img, "slides": [img] + ([last] if last else []), "post_at": t})
     posts += recap_posts(allp, day, images)
+    posts += reel_posts(reels_daily.reveal_reel(day, today_et(), out_dir(today_et()), at_least(dt.time(9, 15))), images)
     if not posts:
         print(f"no results posts for {day} (no winners to recap, not a Monday)")
     else:

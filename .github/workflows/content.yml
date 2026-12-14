@@ -50,8 +50,19 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements.txt
-      - name: ffmpeg for the Instagram Reel (nbaprops/content/reel.py)
+      - name: ffmpeg for the Instagram Reels (nbaprops/content/reel.py, reels_daily.py)
         run: command -v ffmpeg || pip install "imageio-ffmpeg>=0.5"
+      # Daily data Reels (2026-12-14): Remotion templates in video/ (rendered by nbaprops/content/reels_daily.py)
+      - uses: actions/setup-node@v4
+        if: contains(fromJSON('["results", "picks", "shortlist"]'), inputs.task)
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: video/package-lock.json
+      - name: Reel renderer (video/)
+        if: contains(fromJSON('["results", "picks", "shortlist"]'), inputs.task)
+        working-directory: video
+        run: npm ci --no-audit --no-fund && (npx remotion browser ensure || true)
       - name: Run
         if: inputs.task != 'agent-test' && inputs.task != 'agent-dry'
         env:

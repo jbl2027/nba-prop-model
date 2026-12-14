@@ -115,7 +115,7 @@ export const SimReel: React.FC<SimProps> = (p) => {
           const col = lineIn > 0.5 ? (good ? LIME : DIM) : "#64748b";
           return <div key={d.x} style={{ position: "absolute", bottom: 48, left: i * (bw + gap), width: bw, height: h, background: col, borderRadius: "4px 4px 0 0" }} />;
         })}
-        {p.pmf.map((d, i) => (n <= 20 || d.x % 2 === 0) && <div key={"l" + d.x} style={{ position: "absolute", bottom: 0, left: i * (bw + gap), width: bw, textAlign: "center",
+        {p.pmf.map((d, i) => (n <= 16 || d.x % (n <= 30 ? 2 : 5) === 0) && <div key={"l" + d.x} style={{ position: "absolute", bottom: 0, left: i * (bw + gap), width: bw, textAlign: "center",
           fontFamily: BODY, fontSize: 26, color: MUTED }}>{d.x}</div>)}
         <div style={{ position: "absolute", left: xLine - 2, bottom: 40, width: 4, height: (chartH - 50) * lineIn, background: INK }} />
         <div style={{ position: "absolute", left: xLine - 150, top: -44, width: 300, textAlign: "center", opacity: lineIn,

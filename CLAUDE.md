@@ -311,6 +311,14 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   accounts), one per day rotating by date from Storage `content/music/` (local: data/music/); none = silent track.
   `buffer.CHANNELS` maps platform -> channel; same AUTO_FROM. Buffer IG type is `post` (several images = carousel;
   `carousel` is refused). The Content page still shows Reddit + X only. A Facebook group channel is connected but locked.
+- **Instagram daily data Reels (2026-12-14, user: "actually entertaining" reels, 3+ a day; picks -> Stories)**: `nbaprops/content/reels_daily.py`
+  renders Remotion templates (`video/src/DailyReels.tsx`, `video/render_daily.mjs`; content.yml sets up Node + `npm ci` in video/) ->
+  `ig_reel_reveal` (results run, ~9:15: yesterday's posted props flip hit/miss, 3+ graded), `ig_reel_sim` (~11:30: a record edge's
+  simulated outcomes vs the book line; the curve is TILTED so "N of 10,000" = the published model %, the raw sim is overconfident)
+  and `ig_reel_quiz` (~2 PM: last 10 games vs the line, countdown, model side), biggest names first (projected points), tip 90+ min after
+  the post. Safe area x 90-930, y 260-1360 (`render_daily.mjs --stills` draws Instagram's UI zones). Music: the user's 11 tracks in Storage
+  `content/music/` (a different one per reel by date; the Christmas track Dec 1-26 only; Kevin MacLeod = CC BY credit line in the caption).
+  The picks are Stories `ig_story_pick_N` (+ parlay); the old `ig_picks` slideshow Reel is retired. Any reel failure skips only that reel.
 - **College basketball posts (2026-11-21, user; `nbaprops/content/ncaab.py`, sql/055 slot `ncaab`, sql/056 agent RPCs)**: the
   shortlist task stores the day's NCAAB value plays (v_ncaab_board) in `content_ncaab_shortlists` with automatic screens (line moved
   1.5+ pts against us since PropLine's first line, 20+ spreads, < 5 books, tip < 90 min); the morning agent (doc section 6) researches
