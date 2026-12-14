@@ -8,7 +8,7 @@
 
 Reads STRIPE_SECRET_KEY from .env (never printed). Re-running is safe: products and coupons use fixed ids,
 prices are found by lookup_key, promotion codes by code. Existing objects are reported, not changed.
-The 7-day trial is set on the Checkout session, not on the prices.
+The 7-day trial is set on the Checkout session, not on the prices; its $1 fee is the one-time price trial_fee (2026-12-13).
 
 Plans (pricing doc "PropPredictor Pricing Strategy"): Pro $19.99/mo, $199/yr; Sharp $39.99/mo, $399/yr.
 Codes (Stripe can't delete a promotion code; it expires on its own or can be switched off; anyone who already
@@ -36,12 +36,17 @@ PRODUCTS = {
                "description": "Every edge, the full board and all member tools."},
     "pp_sharp": {"name": "PropPredictor Sharp",
                  "description": "Everything in Pro plus the sharp tools."},
+    # $1 paid trial (2026-12-13, user: the first 3 free-trial renewals all declined on empty cards). Charged at checkout,
+    # so an empty card fails before the trial starts. One-time price on the subscription's first invoice.
+    "pp_trial": {"name": "PropPredictor 7-day trial",
+                 "description": "7 days of the full plan. The plan price starts after the trial."},
 }
 PRICES = [  # lookup_key, product, cents, interval
     ("pro_monthly", "pp_pro", 1999, "month"),
     ("pro_yearly", "pp_pro", 19900, "year"),
     ("sharp_monthly", "pp_sharp", 3999, "month"),
     ("sharp_yearly", "pp_sharp", 39900, "year"),
+    ("trial_fee", "pp_trial", 100, None),        # one-time
 ]
 # Codes stop working at the end of 2026 (launch ~12/10-15 + about two weeks). expires_at can't be edited later:
 # switch a code off sooner with active=false, or create a new one.
@@ -119,10 +124,10 @@ def main() -> None:
         if lk in have:
             print(f"  price {lk}: exists ({have[lk]['id']})")
             continue
-        pr = st.req("POST", "prices", {"product": pid, "currency": "usd", "unit_amount": cents,
-                                       "recurring[interval]": interval, "lookup_key": lk,
-                                       "nickname": lk.replace("_", " ")})
-        print(f"  price {lk}: created ${cents / 100:.2f}/{interval} ({pr['id']})")
+        pr = st.req("POST", "prices", {"product": pid, "currency": "usd", "unit_amount": cents, "lookup_key": lk,
+                                       "nickname": lk.replace("_", " "),
+                                       **({"recurring[interval]": interval} if interval else {})})
+        print(f"  price {lk}: created ${cents / 100:.2f}/{interval or 'once'} ({pr['id']})")
 
     for cid, c in COUPONS.items():
         if st.req("GET", f"coupons/{cid}", ok404=True):

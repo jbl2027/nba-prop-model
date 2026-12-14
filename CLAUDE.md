@@ -470,7 +470,7 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
 - Tiers (user): **Free** = today's top 2 NBA edges (= the public /props top 2) + 1 NCAAB value play (top 10 AM paper play), the
   top PrizePicks Optimizer leg, Player Research, full graded record / CLV / archive, matchup pages without "Our call". **Pro**
   $19.99/mo, $199/yr = every edge (NBA + NCAAB), tracker, Fair Odds Calculator. **Sharp** $39.99/mo, $399/yr = Pro + full
-  PrizePicks Optimizer, Alt 3PM Ladder, Boost Calculator. 7-day trial (card required, one per card fingerprint / account).
+  PrizePicks Optimizer, Alt 3PM Ladder, Boost Calculator. 7-day trial (card required, one per card fingerprint / account; $1 at sign-up since 2026-12-13).
 - **Free-account hook (2026-12-12, user: sign-ups fell to ~2/day after launch)**: the Fair Odds Calculator is FREE for every signed-in
   member (`sql/078` `player_lines_today(p_player_key)`: one player's sportsbook main lines today, no model columns; v_edges stays gated),
   with Player Research and Rankings & Scouting Reports. Site: "Free" chips in the Tools menu, `FreeHook` section on the landing page /
@@ -480,7 +480,8 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   to .env). Products pp_pro / pp_sharp, prices by lookup_key, codes FOUNDING50 (waitlist, 50% forever), MEMBER25 (members, 25%
   x 3 months), an owner test code; all expire 2026-12-31. Billing portal config metadata app=proppredictor.
 - Failed renewals (`sql/080`, 2026-12-13, user): past_due = FREE tier until paid (was full access while Stripe retried; the first 3 trial
-  renewals all declined). User's test: if most of the trials ending 12/14-12/20 decline too, rethink the free trial (e.g. a $1 trial).
+  renewals all declined). **$1 paid trial from 2026-12-13 (user)**: checkout adds the one-time price `trial_fee` (product pp_trial,
+  stripe_setup) to the first invoice, charged at sign-up so empty cards fail up front; trials started before that stay as they were.
 - ONE switch: `billing_settings.paywall_on` (false). Off = nothing changes for anyone except `paywall_testers` (the admins),
   who get the paid site to test. `paywall_tier()` = free | pro | sharp for signed-in member requests only (SQL editor, cron,
   service role, token RPCs = sharp). Enforced in the DB: v_edges / prop_edges_grouped redefined in place (re-run 061 after 014),
