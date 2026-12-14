@@ -468,6 +468,7 @@ def cmd_picks(day: dt.date, picks_file: str | None, store: str, force: bool) -> 
         except Exception as e:                   # noqa: BLE001 - never blocks the picks
             print(f"studio cards failed: {e}")
     push_buffer(day, store)
+    sub_bot(store, "after_picks", day)
     return 0
 
 
@@ -806,7 +807,19 @@ def cmd_results(day: dt.date, store: str, weekly: bool | None = None) -> int:
     else:
         store_posts(today_et(), "results", posts, images, store)
     push_buffer(today_et(), store)               # cheat sheet + cashed + weekly -> Buffer drafts
+    sub_bot(store, "morning", today_et())
     return 0
+
+
+def sub_bot(store: str, step: str, day: dt.date) -> None:
+    """r/PropPredictor bot posts (nbaprops/content/subreddit.py, sql/082); never blocks the run they ride on."""
+    if store != "supabase":
+        return
+    try:
+        from nbaprops.content import subreddit
+        getattr(subreddit, step)(day)
+    except Exception as e:                       # noqa: BLE001 - e.g. sql/082 not run yet
+        print(f"r/PropPredictor posts ({step}) failed: {e}")
 
 
 def studio_cards(day: dt.date) -> int:
@@ -912,6 +925,12 @@ def cmd_ncaab(day: dt.date, picks_file: str | None, store: str, force: bool) -> 
               "body": ncaab.reddit_text(chosen, intro), "image": "ncaab.png"}]      # same card, downloadable on the Content page
     store_posts(day, "ncaab", posts, images, store)
     push_buffer(day, store)
+    if store == "supabase":                      # the college part of tomorrow's / today's r/PropPredictor Daily Highlights
+        try:
+            from nbaprops.content import subreddit
+            subreddit.stash_cbb(day, chosen, (out_dir(day) / "ncaab.png").read_bytes())
+        except Exception as e:                   # noqa: BLE001 - e.g. sql/082 not run yet
+            print(f"r/PropPredictor college part failed: {e}")
     return 0
 
 

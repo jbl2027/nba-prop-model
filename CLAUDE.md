@@ -333,6 +333,20 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   skipped. The morning predict re-runs after a night run. New paper rule `luck` (3P luck fade, from 12/1, 10 AM line) and
   `v_ncaab_paper_tiers` (core = home/neutral spread < 16, total6 = totals EV >= 6%, ml_open).
 - Local: `python -m scripts.content shortlist|picks|results|buffer [--date D] [--picks-file F] [--weekly]` -> `data/content/<date>/`.
+- **r/PropPredictor bot (2026-12-14, user; `docs/SUBREDDIT_BOT.md`, `sql/082`, `nbaprops/content/subreddit.py`, Devvit app `reddit-bot/`)**:
+  - **How it posts:** Reddit's own API keys are closed, so a Devvit app installed on r/PropPredictor posts as u/proppredictorbot. Every 15 minutes it reads `sub_bot_queue` (SUBREDDIT_BOT_TOKEN, a Devvit secret; only its SHA-256 is in 082), uploads the graphics and submits rich-text posts.
+  - **What Python builds:** content.yml's results / picks / ncaab runs build `sub_posts` (`scripts.content.sub_bot`, never blocks a run):
+    - daily Daily Highlights (NBA props + alt parlay + college plays, stickied)
+    - Mon college power rankings
+    - Tue/Thu/Sat alt-line outliers (Parlay Pieces)
+    - Wed/Fri minutes watch
+    - Sat best college games
+    - Sun discussion
+  - **Content rules (user):**
+    - NO records (no W-L / units / ROI of our picks; `subreddit.clean`)
+    - write-ups + graphics
+    - the r/sportsbook posts (content_posts, Content page) are unchanged; the user posts those by hand
+  - **Preview:** `python -m scripts.subreddit preview --kind K`.
 
 ## Frontend (separate repo; hosted on Cloudflare Workers since 2026-11-09, Lovable being retired)
 - `jbl2027/hardwood-projection-keeper`, cloned at `C:\Users\lasal\Projects\hardwood-projection-keeper` (readable via
