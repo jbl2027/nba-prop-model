@@ -539,6 +539,13 @@ def line_svg(points: list[dict], y_label: str | None = None, w: int = 952, h: in
 
 
 def studio_card(spec: dict, day_label: str) -> str:
+    """X Studio graphic: the 2026-12-14 redesign (studio_cards.py, user: "kinda ugly and blocky"). The old layout below
+    stays as studio_card_v1 for reference."""
+    from .studio_cards import card
+    return card(spec, day_label)
+
+
+def studio_card_v1(spec: dict, day_label: str) -> str:
     """X Studio graphic (sql/039): `stats` = up to 4 big numbers, `list` = up to 10 ranked rows (name, team, value)."""
     title = _e(str(spec.get("title", ""))[:70])
     note = spec.get("note")

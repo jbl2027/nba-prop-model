@@ -8,6 +8,7 @@ Standard library only (the routine's sandbox has no project dependencies install
     python3 -m nbaprops.content.agent_rpc talk talk.json          # trending-post replies (sql/038), max 3 a day
     python3 -m nbaprops.content.agent_rpc stats [out.json]        # our records (X Studio, sql/034)
     python3 -m nbaprops.content.agent_rpc xsubmit posts.json      # [{"text", "post_at", "media", "style"}, ...] (max 4)
+    python3 -m nbaprops.content.agent_rpc history [out.json]      # our X Studio posts, last 60 days (sql/081)
 """
 from __future__ import annotations
 
@@ -21,7 +22,8 @@ from zoneinfo import ZoneInfo
 
 RPC = {"board": ("content_agent_board", None), "check": ("content_agent_check", "p_props"),
        "submit": ("content_agent_submit_replies", "p_replies"), "stats": ("content_agent_stats", None),
-       "xsubmit": ("content_agent_submit_xposts", "p_posts"), "talk": ("content_agent_submit_talk", "p_replies")}
+       "xsubmit": ("content_agent_submit_xposts", "p_posts"), "talk": ("content_agent_submit_talk", "p_replies"),
+       "history": ("content_agent_studio_history", None)}
 
 
 def env(name: str) -> str:
@@ -52,12 +54,12 @@ def main(argv: list[str]) -> None:
     if not argv or argv[0] not in RPC:
         sys.exit(__doc__)
     task = argv[0]
-    if task in ("board", "stats"):
+    if task in ("board", "stats", "history"):
         out = call(task)
         if len(argv) > 1:
             with open(argv[1], "w", encoding="utf-8") as f:
                 json.dump(out, f)
-            print(f"{len(out or [])} {'players' if task == 'board' else 'keys'} -> {argv[1]}")
+            print(f"{len(out or [])} {'players' if task == 'board' else 'posts' if task == 'history' else 'keys'} -> {argv[1]}")
         else:
             print(json.dumps(out, indent=1))
         return

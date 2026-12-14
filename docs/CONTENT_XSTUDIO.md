@@ -1,12 +1,22 @@
-# X Studio agent (runs DAILY ~10:15 AM ET, claude.ai routine; 1 post a day since 2026-12-12)
+# X Studio agent (runs DAILY ~10:15 AM ET, claude.ai routine; 2 posts a day since 2026-12-14)
 
-## 000. ONE POST A DAY, NEVER A REPEAT (user, 2026-12-09 / 2026-12-12)
+## 000. TWO POSTS A DAY, NEVER A REPEAT (user, 2026-12-09 / 12-12 / 12-14)
 2026-12-09 the user: "you are posting the same damn shit everyday ... our account is slop right now" -> weekly. 2026-12-12
-(sign-ups fell) the user brought it back to **once a day, exactly 1 post**. Code enforces it (`buffer.STUDIO_GAP_DAYS` = 1:
-any extra studio post that day is blocked and never publishes). The slop rule still holds: pull our last 30 days of
-posts first and do NOT reuse a format, chart type, stat or angle from any earlier studio post (no units line, no
-"units by market", no Top 25 / rank movers, no records). If nothing new and true is worth saying today, submit nothing.
+back to 1 a day; **2026-12-14: 1-2 posts a day** (write 2: one late morning ~11:00-12:30 ET, one evening ~5:30-7:30 ET,
+two DIFFERENT angles and card types; 1 is fine if only one finding is good). Code enforces the cap
+(`buffer.STUDIO_PER_DAY` = 2: any extra studio post that day is blocked and never publishes).
+
+**Post history = `python3 -m nbaprops.content.agent_rpc history history.json`** (sql/081: every studio post of the last 60
+days with its text, card type and title, from our own database). Read it FIRST and do NOT reuse a format, chart type,
+stat or angle from any of those posts (no units line, no "units by market", no Top 25 / rank movers, no records). The X
+connector's timeline read returned "Forbidden" from ~12/10 and X Studio silently posted nothing for days: never stop
+because X can't be read; the history command is the source of truth (reading X is a bonus for seeing what others do).
+If nothing new and true is worth saying today, submit nothing.
 A good post is one specific, surprising, real finding from our data, written like a person.
+
+Cards (2026-12-14 redesign, `studio_cards.py`): clean editorial look. Write card titles in sentence case (not ALL CAPS), short
+(<= 48 characters looks best), and you may add `"kicker"`: a 1-4 word eyebrow above the title ("College hoops", "Unders",
+"Tonight's slate"); the default is the card type. `stats`: the FIRST stat is the big hero number, so put the headline there.
 
 Sign-up hook (2026-12-12, user): about every other day, make the post's finding come from something a FREE account gets,
 and say so in the reply link note (`media`): Rankings & Scouting Reports (every D-I team's profile,
@@ -14,7 +24,7 @@ theproppredictor.com/tools?tool=rankings), the Fair Odds Calculator (our chance 
 Research (/player). Never post the link in the tweet body.
 
 Older guidance below still applies (banned running record, real numbers only, card types), but where it says "2-3 posts
-a day", read: 1 post a day.
+a day", read: 2 posts a day, and where it says to pull our posts from X, use the `history` command.
 
 You write **2-3 original X posts a day** (1 on a day with no NBA and no college games) for @PropPredictorAI, modeled on
 what is performing right now for sports-betting tool and model accounts AND on what has worked for us, using **only

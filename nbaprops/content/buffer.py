@@ -294,23 +294,15 @@ def mirror_threads(day: dt.date) -> int:
     return len(new)
 
 
-STUDIO_GAP_DAYS = 1        # user 2026-12-12: back to DAILY, 1 post a day (was 5 = weekly from 2026-12-09, "slop");
-                           # a studio post needs the previous one STUDIO_GAP_DAYS+ days earlier, max 1 per day
+STUDIO_PER_DAY = 2         # user 2026-12-14: 1-2 X Studio posts a day (was 1 a day from 2026-12-12, weekly 12/9-12/11)
 
 
-def studio_allowed(day: dt.date, rows: list[dict]) -> str | None:
-    """The one X Studio post (by name) that may publish on `day`: none if a studio post went out / is queued in the last
-    STUDIO_GAP_DAYS - 1 days, else the day's first studio post. Threads copies follow their X post."""
-    since = (day - dt.timedelta(days=STUDIO_GAP_DAYS - 1)).isoformat()
-    prev = db.select("content_posts", "post_date,buffer_status",
-                     {"slot": "eq.studio", "platform": "eq.x", "post_date": f"gte.{since}"})
-    prev = prev.to_dict("records") if len(prev) else []
-    if any(str(r["post_date"]) < day.isoformat() and r.get("buffer_status") in ("sent", "sending", "scheduled", "draft")
-           for r in prev):
-        return None
+def studio_allowed(day: dt.date, rows: list[dict]) -> set[str]:
+    """The X Studio posts (by name) that may publish on `day`: the day's first STUDIO_PER_DAY (ones already in Buffer
+    first, then by sort). Threads copies follow their X post."""
     mine = sorted((r for r in rows if r.get("slot") == "studio" and (r.get("platform") or "x") == "x"),
                   key=lambda r: (r.get("buffer_status") not in ("sent", "sending", "scheduled", "draft"), r.get("sort") or 0))
-    return mine[0]["name"] if mine else None
+    return {r["name"] for r in mine[:STUDIO_PER_DAY]}
 
 
 def push(day: dt.date) -> dict:
@@ -331,16 +323,16 @@ def push(day: dt.date) -> dict:
                           {"platform": "eq.x", "post_date": f"eq.{prev}", "slot": "eq.picks"})
     originals = originals.to_dict("records") if len(originals) else []
     out = {"created": 0, "edited": 0, "failed": 0}
-    studio_ok = studio_allowed(day, rows) if any(r.get("slot") == "studio" for r in rows) else None
+    studio_ok = studio_allowed(day, rows) if any(r.get("slot") == "studio" for r in rows) else set()
     for r in rows:
         r = {k: (None if v != v else v) if isinstance(v, float) else v for k, v in r.items()}   # NaN -> None
         if r.get("posted_at") or r.get("buffer_status") in ("deleted", "sent", "sending"):
             continue                             # posted by hand, removed in Buffer, or already out
-        if r.get("slot") == "studio" and r.get("name") != studio_ok:
+        if r.get("slot") == "studio" and r.get("name") not in studio_ok:
             if r.get("buffer_id") and r.get("buffer_status") in OPEN:
                 discard(r["buffer_id"], r.get("buffer_status"))
             if r.get("buffer_status") != "blocked":
-                _save(r, {"buffer_status": "blocked", "buffer_error": "X Studio: max 1 post a day (user 2026-12-12)",
+                _save(r, {"buffer_status": "blocked", "buffer_error": f"X Studio: max {STUDIO_PER_DAY} posts a day (user 2026-12-14)",
                           "image_url": r.get("image_url")})
             continue
         if blocked(r):
