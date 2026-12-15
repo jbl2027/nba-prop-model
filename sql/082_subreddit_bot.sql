@@ -42,7 +42,7 @@ stable
 set search_path = public, extensions, pg_catalog
 as $$
   select p_token is not null
-     and encode(extensions.digest(p_token, 'sha256'), 'hex') = '2430a06eed0f9016ad4392c38fc741121f6b5d7ace629e7baaa269d984e28a05';
+     and encode(extensions.digest(p_token, 'sha256'), 'hex') = '195597545267d8805dc3af070572910c9d42767cf7007e526bf75e043b40fbff';
 $$;
 revoke all on function public.sub_bot_ok(text) from public, anon, authenticated;
 
