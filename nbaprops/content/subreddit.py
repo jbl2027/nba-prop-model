@@ -65,16 +65,42 @@ def soon(day: dt.date, t: dt.time, minutes: int = 5) -> dt.datetime:
     return max(et_at(day, t), dt.datetime.now(ET) + dt.timedelta(minutes=minutes))
 
 
-def clean(text: str | None) -> str:
-    """Drop sentences that carry a pick record / units / ROI, and anything with a hype word."""
+# the college write-ups (the agent's r/sportsbook text) argue both sides; the sub posts keep only the case for the play
+# (user 2026-12-14). A "case against" stretch runs from its opening sentence until the price / line-shopping sentence.
+AGAINST = re.compile(r"(?i)\b(case against|against it\b|argument against|the risk\b|the worry|the concern|downside|"
+                     r"on the other hand|would make it a pass|what could go wrong|the knock on)")
+PRICE_LINE = re.compile(r"(?i)([+-]\d+(?:\.\d+)?\s+at\s+[+-]\d{3}|\b(draftkings|fanduel|betmgm|caesars|fanatics|bovada|"
+                        r"betonline|betrivers|hard rock|espn bet|pinnacle|mybookie|lowvig)\b|\bbest price\b)")
+# first person singular -> we (user 2026-12-14: the sub speaks as "we")
+WE = [(r"\bI am\b", "we are"), (r"\bI was\b", "we were"), (r"\bI'm\b", "we're"), (r"\bI'd\b", "we'd"),
+      (r"\bI've\b", "we've"), (r"\bI'll\b", "we'll"), (r"\bI\b", "we"), (r"\bmyself\b", "ourselves"), (r"\bmy\b", "our"),
+      (r"\bMy\b", "Our"), (r"\bme\b", "us")]
+
+
+def we_voice(s: str) -> str:
+    for pat, rep in WE:
+        s = re.sub(pat, rep, s)
+    return re.sub(r"(^|[.!?]\s+)we\b", lambda m: m.group(1) + "We", s)
+
+
+def clean(text: str | None, drop_against: bool = False) -> str:
+    """Drop sentences that carry a pick record / units / ROI, and anything with a hype word; write as "we".
+    drop_against: also leave out the case against the play (college write-ups)."""
     if not text:
         return ""
-    out = []
+    out, skipping = [], False
     for s in re.split(r"(?<=[.!?])\s+", str(text).replace("—", ", ").strip()):
         low = s.lower()
         if NO_RECORD.search(s) or any(re.search(rf"\b{re.escape(b)}\b", low) for b in captions.BANNED):
             continue
-        out.append(s)
+        if drop_against:
+            if AGAINST.search(s):
+                skipping = True
+                continue
+            if skipping and not PRICE_LINE.search(s):
+                continue
+            skipping = False
+        out.append(we_voice(s))
     return " ".join(out).strip()
 
 
@@ -181,7 +207,7 @@ def stash_cbb(day: dt.date, picks: list[dict], card_png: bytes | None) -> None:
     if url:
         blocks.append({"t": "img", "url": url})
     for c in picks:
-        why = clean(c.get("reddit") or c.get("note") or ncaab.auto_note(c))
+        why = clean(c.get("reddit") or c.get("note") or ncaab.auto_note(c), drop_against=True)
         blocks.append({"t": "p", "text": f"**{ncaab._line(c)}**\n{ncaab.matchup(c)}, {cards.tip_et(c['tip_utc'])}"
                                          + (f"\n{why}" if why else "")})
     queue(day, "cbb_part", f"college part {day}", blocks, et_at(day, dt.time(12)), status="part")
