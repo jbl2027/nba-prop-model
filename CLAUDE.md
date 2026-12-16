@@ -432,7 +432,9 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   user): every sportsbook alt rung (all 8 stats; not PrizePicks / Fliff / Pinnacle) at the Fair Odds Calculator's probability (v2 edge
   tier), +EV rows in `parlay_pieces_store` (recomputed after each fast pull, hourly pull or projection run). `parlay_pieces()` = Sharp
   all, else top 2 (-1000..+300). Paper log `parlay_pieces_plays` (~10:30 ET, EV >= 5%, -1000..+300, 2+ books, one per player+stat+side,
-  closing price next morning; `v_parlay_pieces_plays`, service role). Not on the site. alt3pm_ladder (053) stays for the Boost Calculator.
+  closing price next morning; `v_parlay_pieces_plays`, service role). Not on the site. Rule 2 (`sql/083`, 2026-12-16,
+  user): `one_per_player` flag = the top-EV play per player per game among 3+ books (a player's stat overs move together;
+  12/10-15 base -1.7% ROI, rule 2 +5.0% on 146, no EV threshold helped, CLV beat rises with EV). Review ~early January. alt3pm_ladder (053) stays for the Boost Calculator.
 - Tail fix (`sql/074` + `sql/075`, 2026-12-10, user): the consensus moves to an alt line by the LOGIT gap (no-vig vs sim at the main
   line), clip 0.2%..99.8% (was the probability gap + 2%..98%: a player the books see playing more got ~30% at 4x his main line, 1,033 pieces
   over +100% EV). Same in Parlay Pieces, My Bets (ops.bet_nba_fair) and the Fair Odds Calculator (`fairOverAtLine`). The record's math
