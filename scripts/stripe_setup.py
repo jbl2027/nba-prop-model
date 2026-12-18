@@ -56,13 +56,20 @@ COUPONS = {
     "pp_members_25": {"name": "Members 25% off (3 months)", "percent_off": 25, "duration": "repeating",
                       "duration_in_months": 3},
     "pp_owner_test": {"name": "Owner test (first month free)", "percent_off": 100, "duration": "once"},
+    # Holiday code (user 2026-12-18): 1 month from sign-up covers the first full charge after the 7-day trial
+    # (a month of a monthly plan, or the whole first year of a yearly plan); not the $1 trial fee (Pro / Sharp only).
+    "pp_holiday_20": {"name": "Holiday 20% off (first charge)", "percent_off": 20, "duration": "repeating",
+                      "duration_in_months": 1},
 }
+HOLIDAY_EXPIRES_AT = int(datetime(2027, 1, 1, 23, 59, tzinfo=ZoneInfo("America/New_York")).timestamp())
 PROMOS = [  # coupon, code, extra params
     ("pp_waitlist_50", "FOUNDING50", {"expires_at": EXPIRES_AT,
                                        "restrictions[first_time_transaction]": "true"}),
     ("pp_members_25", "MEMBER25", {"expires_at": EXPIRES_AT,
                                     "restrictions[first_time_transaction]": "true"}),
     ("pp_owner_test", None, {"max_redemptions": 1, "expires_at": EXPIRES_AT}),  # code = random, printed once
+    ("pp_holiday_20", "HOLIDAY20", {"expires_at": HOLIDAY_EXPIRES_AT,
+                                     "restrictions[first_time_transaction]": "true"}),
 ]
 WEBHOOK_EVENTS = ["checkout.session.completed", "customer.subscription.created", "customer.subscription.updated",
                   "customer.subscription.deleted", "customer.subscription.trial_will_end", "invoice.payment_failed"]
