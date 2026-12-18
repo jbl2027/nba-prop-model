@@ -7,15 +7,19 @@ import { context, createServer, getServerPort, media, reddit, settings } from '@
 import type { MenuItemRequest, UiResponse } from '@devvit/web/shared';
 import { imageUrls, toRichText, type Block } from './richtext';
 
-const API = 'https://banxpoucbkhedslkzyca.supabase.co/rest/v1/rpc';
+// Reddit refused the HTTP allowlist for our supabase.co host (2026-12-18), so every call goes through our own site:
+// theproppredictor.com/api/sub-bot (frontend src/routes/api.sub-bot.$.ts) relays the two queue RPCs and the card images.
+const SITE = 'https://theproppredictor.com/api/sub-bot';
+const API = `${SITE}/rpc`;
+const STORAGE = /^https:\/\/[a-z0-9]+\.supabase\.co\/storage\/v1\/object\/public\/content-x\//;
+const viaSite = (url: string) => url.replace(STORAGE, `${SITE}/img/`);
 
 type QueuedPost = { id: number; kind: string; title: string; flair: string | null; blocks: Block[]; sticky: boolean };
 
 async function rpc<T>(fn: string, body: object): Promise<T> {
-  const key = (await settings.get<string>('anonKey')) ?? '';
   const res = await fetch(`${API}/${fn}`, {
     method: 'POST',
-    headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
   if (!res.ok) throw new Error(`${fn}: HTTP ${res.status} ${(await res.text()).slice(0, 300)}`);
@@ -32,7 +36,7 @@ async function publish(p: QueuedPost): Promise<{ id: string; url: string }> {
   const uploaded = new Map<string, string>();
   for (const url of imageUrls(p.blocks)) {
     try {
-      const asset = await media.upload({ url, type: 'image' });
+      const asset = await media.upload({ url: viaSite(url), type: 'image' });
       uploaded.set(url, asset.mediaUrl);
     } catch (e) {
       console.log(`image upload failed (left out): ${url} ${String(e)}`);
