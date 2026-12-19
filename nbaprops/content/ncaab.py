@@ -227,14 +227,30 @@ def brief(detail: dict | None) -> dict | None:
             "venue": (detail.get("game") or {}).get("venue"), "conference_game": (detail.get("game") or {}).get("conference_game")}
 
 
+BRIEF_WAITS = (5, 15, 30)   # seconds before each retry
+
+
 def game_briefs(game_ids) -> dict[str, dict | None]:
-    out = {}
+    """matchup_data per game. ncaab_game_detail rescans the season's box scores, and at ~9:30 PM ET (live games, odds
+    pulls) it hit the API statement timeout for 2-12 games a night from 2026-12-15: those picks reached the agent with
+    no ratings / style numbers and the write-ups went thin (user 2026-12-19). So: retry with waits, log the reason."""
+    import time
+    out, stop = {}, time.monotonic() + 8 * 60          # retries stop after 8 minutes in all (the agent waits on this)
     for gid in sorted(set(game_ids)):
-        try:
-            out[gid] = brief(db.rpc("ncaab_game_detail", p_game_id=gid))
-        except Exception as e:                       # the brief is extra context; never block the shortlist
-            print(f"ncaab brief {gid}: {e}")
-            out[gid] = None
+        out[gid] = None
+        for k, wait in enumerate((0, *BRIEF_WAITS)):
+            if k and time.monotonic() + wait > stop:
+                break
+            time.sleep(wait)
+            try:
+                out[gid] = brief(db.rpc("ncaab_game_detail", p_game_id=gid))
+                break
+            except Exception as e:                   # the brief is extra context; never block the shortlist
+                body = getattr(getattr(e, "response", None), "text", "") or ""
+                print(f"ncaab brief {gid} (try {k + 1}): {e} {body[:200]}")
+    missing = [g for g, v in out.items() if v is None]
+    if missing:
+        print(f"::warning::ncaab briefs missing for {len(missing)} of {len(out)} games: {', '.join(missing)}")
     return out
 
 

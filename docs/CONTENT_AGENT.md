@@ -296,6 +296,12 @@ Use these numbers in the write-ups (1-3 per pick, the ones that carry the argume
 in adjusted defense and forces turnovers on 22% of possessions, top 5% in D1"; "Bellarmine is bottom 5% on the
 defensive glass and NKU crashes it"). Our own ranks / percentiles are fine to cite; never our college record, ROI or
 win rate. Don't paste a list of numbers: pick the two or three that make the case and the one against it.
+**Required (2026-12-19, user: "what happened to incorporating all the data to make a good case?"):** every `reddit`
+write-up cites at least two numbers from that game's `matchup_data` (a rank, a D1 percentile, a home / road split, last
+5 or past meetings) on top of our line vs the market. "I couldn't find news, so it's the number alone" is NOT a write-up:
+when the web has nothing, the case comes from matchup_data. For a 20+ point dog, use tempo, the favorite's last-5 covers
+as a big favorite, and the dog's turnover / rebounding numbers. If a candidate's `matchup_data` is null, prefer another
+eligible play; pick it only if nothing else is eligible, and then say the case rests on our number.
 
 Research every eligible candidate (start with the highest `ev`, look at least 6 deep when there are that many), on the
 web, the same way as NBA: today's injury and availability news (a missing starter or a star returning can explain most
