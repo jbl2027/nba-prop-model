@@ -195,6 +195,7 @@ jobs:
           CONTENT_AGENT_TOKEN: ${{ secrets.CONTENT_AGENT_TOKEN }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           DATE: ${{ inputs.date }}
+          FORCE: ${{ inputs.force }}
         run: |
           python - <<'PY' >> "$GITHUB_OUTPUT"
           import datetime as dt, os
@@ -206,7 +207,8 @@ jobs:
           have = all(os.environ.get(k) for k in ("CLAUDE_CODE_OAUTH_TOKEN", "CONTENT_AGENT_TOKEN", "SUPABASE_ANON_KEY"))
           ready = db.count("content_ncaab_shortlists", post_date=d) > 0
           built = db.count("content_posts", post_date=d, slot="ncaab") > 0
-          print(f"run={'true' if AGENT_ON and have and ready and not built else 'false'}")
+          force = os.environ.get("FORCE") == "true"     # re-run a built date (user 2026-12-20: redo 12/20 with matchup data)
+          print(f"run={'true' if AGENT_ON and have and ready and (force or not built) else 'false'}")
           PY
       - name: Night college agent
         if: steps.night.outputs.run == 'true'
@@ -231,15 +233,20 @@ jobs:
             the write-ups should read naturally for that ("tomorrow", or the weekday). Credentials are in SUPABASE_URL,
             SUPABASE_ANON_KEY and CONTENT_AGENT_TOKEN; never print, echo or log their values. Only call those two RPCs. Do
             not commit, push or edit files in the repo. Never pick a candidate whose screen is not null. Never invent
-            news, quotes or stats. End with a short summary of what you submitted.
+            news, quotes or stats. Every Reddit write-up must make a real case from the candidate's matchup_data
+            (section 6 "Required"): at least 2 of our numbers (ranks, D1 percentiles, home/road splits, last 5 with
+            ATS, past meetings, rest/travel) tied to WHY the line is wrong, on top of our line vs the market. "No news
+            found" is never the argument. End with a short summary of what you submitted.
       - name: Night college posts
         if: always() && inputs.task == 'ncaab-night'
         env:
           DATE: ${{ steps.night.outputs.date }}
+          FORCE: ${{ inputs.force }}
         run: |
           # the agent's picks, else the automatic screen; never fails the run (Reddit comment on the Content page tonight,
           # X / Threads / Instagram through Buffer tomorrow morning)
-          python -m scripts.content ncaab --store supabase --date "$DATE" || echo "::warning::night NCAAB content failed"
+          f=(); [ "$FORCE" = "true" ] && f=(--force)
+          python -m scripts.content ncaab --store supabase --date "$DATE" "${f[@]}" || echo "::warning::night NCAAB content failed"
       - name: Buffer check
         if: always()
         run: |
