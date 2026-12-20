@@ -195,7 +195,6 @@ jobs:
           CONTENT_AGENT_TOKEN: ${{ secrets.CONTENT_AGENT_TOKEN }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           DATE: ${{ inputs.date }}
-          FORCE: ${{ inputs.force }}
         run: |
           python - <<'PY' >> "$GITHUB_OUTPUT"
           import datetime as dt, os
@@ -207,8 +206,9 @@ jobs:
           have = all(os.environ.get(k) for k in ("CLAUDE_CODE_OAUTH_TOKEN", "CONTENT_AGENT_TOKEN", "SUPABASE_ANON_KEY"))
           ready = db.count("content_ncaab_shortlists", post_date=d) > 0
           built = db.count("content_posts", post_date=d, slot="ncaab") > 0
-          force = os.environ.get("FORCE") == "true"     # re-run a built date (user 2026-12-20: redo 12/20 with matchup data)
-          print(f"run={'true' if AGENT_ON and have and ready and (force or not built) else 'false'}")
+          # no forced re-run: content_agent_submit_ncaab refuses once the date's posts exist; redo a day with
+          # `python -m scripts.content ncaab --picks-file F --date D --store supabase` (Buffer posts are edited in place)
+          print(f"run={'true' if AGENT_ON and have and ready and not built else 'false'}")
           PY
       - name: Night college agent
         if: steps.night.outputs.run == 'true'

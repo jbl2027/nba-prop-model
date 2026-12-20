@@ -326,6 +326,9 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   logo card (ESPN CDN logos) for X / Threads / Instagram (Buffer) and the r/sportsbook NCAAB daily-thread comment (Content page,
   College Basketball section) from that selection, else the automatic picks. No college record/ROI in posts (paper only), except: every college Reddit comment opens with blank "Reddit ATS picks:" / "Model ATS picks:" lines the user fills in by hand (`ncaab.RECORD_HEADER`, user 2026-11-30).
   Hand-researched day: `python -m scripts.content ncaab --store supabase --picks-file F`.
+  matchup_data (ncaab_game_detail) timed out for EVERY scheduled game ~12/15-12/19 (planner stats missing the newest
+  ncaab_team_ratings as_of; finished games were fast): `sql/084` analyzes the college tables (autoanalyze every daily load
+  + pg_cron `nbaprops-ncaab-analyze` 02:10 / 14:10 UTC). The night agent prompt requires a case from matchup_data (user 2026-12-20).
   **Night before since 2026-11-28 (user; sql/065, reports/ncaab_review_2026_11_27.md: 9 PM lines +2.0 pts CLV vs +0.6 at 10 AM)**:
   ops.ncaab_model_tick dispatches ncaab_model.yml ~21:00 ET for TOMORROW (daily = true: ESPN results first), then ~21:30 the
   paper rules `*_night` and content.yml task `ncaab-night` (shortlist -> night agent, NCAAB only -> posts; Reddit comment for
