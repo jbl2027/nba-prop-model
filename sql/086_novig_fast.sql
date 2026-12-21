@@ -7,7 +7,7 @@
 --     model_over / push_p / n_books / priced_at) + player gates (p_play, confidence, injury_status). Fair prices only
 --     change when the sportsbook lines (hourly prop_lines) or projections change, so hourly is enough for them.
 --   * pg_cron every minute -> ops.novig_tick(): every `scan_minutes` (5) from 10:00 ET until the last tip it pulls
---     Novig's PUBLIC catalog for the PROTECTED markets (2 requests, pg_net, no key), refreshes prices on known markets,
+--     Novig's PUBLIC catalog for today's props (4 requests, pg_net, no key), refreshes prices on known markets,
 --     stores price changes in novig_quotes, then runs the bot (public.novig_bot_decide).
 --   * The bot lives here ONCE (hourly run and 5-minute scans call the same function). shadow = fill simulated at the top
 --     of the real book (best level only: conservative); paper / production = status 'pending', sent by the Python run.
@@ -28,10 +28,18 @@ alter table public.novig_markets
   add column if not exists quoted_at      timestamptz;         -- last time prices were refreshed (hourly or 5-min scan)
 
 alter table public.novig_bot_config
-  add column if not exists max_bets_per_day  int not null default 8,    -- filled bets per ET day
-  add column if not exists max_bets_per_game int not null default 2,    -- different players per game
+  add column if not exists max_bets_per_day  int not null default 40,   -- filled bets per ET day
+  add column if not exists max_bets_per_game int not null default 4,    -- different players per game
   add column if not exists max_fair_age_min  int not null default 90,   -- fair price must be this fresh
   add column if not exists scan_minutes      int not null default 5;
+
+-- Volume (user 2026-12-21: "isnt volume the name of the game"): regular markets too (they settle like a sportsbook prop:
+-- void if he never plays, live if he plays a second; protected = also FMV if he sits the 2nd half). On 12/21 about 5
+-- protected vs 70-100 regular sides cleared 4.5% EV per run. Caps sized for the shadow test; reset before real money.
+update public.novig_bot_config
+   set protected_only = false, max_bets_per_day = 40, max_bets_per_game = 4, max_orders_per_run = 15,
+       daily_risk_pct = 0.20, max_open_pct = 0.30, max_game_pct = 0.04, updated_at = now()
+ where id = 1;
 
 -- ---------------------------------------------------------------- 5-minute scan requests
 create table if not exists ops.novig_fetches (
@@ -292,9 +300,14 @@ begin
      and coalesce((select max(f.requested_utc) from ops.novig_fetches f), '-infinity'::timestamptz)
          <= p_now - make_interval(mins => coalesce(c.scan_minutes, 5)) + interval '30 seconds' then
     end_ms := (extract(epoch from ((d + 1)::timestamp + time '06:00') at time zone 'America/New_York') * 1000)::bigint;
-    foreach part in array array['singles', 'combos'] loop
-      types := case part when 'singles' then 'POINTS_PROTECTED,REBOUNDS_PROTECTED,ASSISTS_PROTECTED,THREE_POINTERS_MADE_PROTECTED'
-                         else 'POINTS_REBOUNDS_ASSISTS_PROTECTED,POINTS_REBOUNDS_PROTECTED,POINTS_ASSISTS_PROTECTED,REBOUNDS_ASSISTS_PROTECTED' end;
+    -- 4 requests of ~2,500 markets (Novig pages at 5,000); protected parts only when the bot is protected-only
+    foreach part in array case when c.protected_only then array['singles_p', 'combos_p']
+                               else array['singles_p', 'combos_p', 'singles', 'combos'] end loop
+      types := case part
+                 when 'singles_p' then 'POINTS_PROTECTED,REBOUNDS_PROTECTED,ASSISTS_PROTECTED,THREE_POINTERS_MADE_PROTECTED'
+                 when 'combos_p'  then 'POINTS_REBOUNDS_ASSISTS_PROTECTED,POINTS_REBOUNDS_PROTECTED,POINTS_ASSISTS_PROTECTED,REBOUNDS_ASSISTS_PROTECTED'
+                 when 'singles'   then 'POINTS,REBOUNDS,ASSISTS,THREE_POINTERS_MADE'
+                 else 'POINTS_REBOUNDS_ASSISTS,POINTS_REBOUNDS,POINTS_ASSISTS,REBOUNDS_ASSISTS' end;
       rid := net.http_get(
         url := 'https://api.novig.com/v3/public/catalog/markets',
         params := jsonb_build_object('league', 'NBA', 'eventStatus', 'OPEN_PREGAME', 'marketType', types,

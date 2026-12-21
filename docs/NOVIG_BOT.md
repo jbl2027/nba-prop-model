@@ -17,8 +17,10 @@ prop_lines, the consensus, flags, the public record, posts or the site.
 - 1 contract pays **1 cent**. Every order BUYS an outcome; the ask for OVER = 1 - best UNDER bid.
 - Taker fee per contract = c x P x (1 - P), c from `market.fee.preGame.coefficient` (0.03 pre-game on NBA props; 0.06
   live). Makers pay nothing. As a share of stake: 3% x (1 - P) = 1.5% at even money. Every GOLIVE voids resting orders.
-- `*_PROTECTED` markets = participation protection (void if the player doesn't play). The bot trades only those
-  (`protected_only`); plain markets settle at "FMV" on a DNP, which our P(play) math does not model.
+- `*_PROTECTED` markets = participation protection: if the player logs no 3rd-quarter / 4th-quarter / OT minutes (any
+  reason, incl. a mid-game injury) it resolves at its pregame fair price. Regular markets settle like a sportsbook prop
+  (void if he never plays; action once he plays). Since sql/086 the bot trades both (`protected_only` = false): ~5
+  protected vs 70-100 regular sides cleared 4.5% EV per run on 12/21. The `protected` column splits the results.
 - Paper exchange (api.paper.novig.com) = play money, its own market ids and a SIMULATED book, so paper fills say nothing
   about real liquidity. Hence the **shadow** mode below.
 - Production needs KYC + a location check (no AZ / MI / NV, no VPN). No bot terms found in the API docs: check the ToS
@@ -36,7 +38,7 @@ prop_lines, the consensus, flags, the public record, posts or the site.
    `model_p`; market-only = `fair`). The fair price + player gates are stored ON the market row (`fair_over`,
    `model_over`, `priced_at`, `p_play` ...). Sides with EV >= 0 after the fee -> `novig_evals`.
 2. **Every 5 minutes, 10:00 ET until the last tip** (pg_cron `nbaprops-novig-fast` -> `ops.novig_tick`, pg_net, no
-   Actions minutes): Novig's public catalog for the PROTECTED markets (2 requests), prices refreshed on known markets,
+   Actions minutes): Novig's public catalog for today's props (4 requests; protected only if `protected_only`), prices refreshed on known markets,
    price changes -> `novig_quotes`, then the bot. Fair prices only change when sportsbook lines / projections change
    (hourly), so they are reused until 90 min old (`max_fair_age_min`).
 3. **Bot = `public.novig_bot_decide` (one implementation, called by both)**, `novig_bot_config` (one row):
@@ -59,19 +61,19 @@ prop_lines, the consensus, flags, the public record, posts or the site.
 |---|---|
 | Kill switch | `enabled` (true = shadow runs; false = collect + price only) |
 | One bet per player per day | any market, side or strike (`player_done`); an unfilled attempt is not a bet |
-| Bets per day | `max_bets_per_day` 8 |
-| Players per game | `max_bets_per_game` 2 |
+| Bets per day | `max_bets_per_day` 40 |
+| Players per game | `max_bets_per_game` 4 |
 | Sizing | quarter Kelly (`kelly_frac` 0.25) at the fee-inclusive price, capped at 1% of bankroll per bet |
 | Bankroll | `bankroll` ($1,000) + every graded P&L of that env |
-| Daily risk | total cost of today's orders <= 5% of bankroll |
-| Per game | <= 2% of bankroll |
-| Open risk | ungraded orders <= 15% of bankroll |
+| Daily risk | total cost of today's orders <= 20% of bankroll (shadow sizing; reset before real money) |
+| Per game | <= 4% of bankroll |
+| Open risk | ungraded orders <= 30% of bankroll |
 | Edge | EV >= 4.5% after the taker fee with the v2 probability, and EV >= 0 with the market-only fair |
 | Stale / news | skip if market fair - (ask + fee) > 8 pp; fair price older than 90 min is not used |
 | Market quality | 3+ sportsbooks on the prop; ask 0.30-0.75 (about +233 to -300) |
 | Player | P(play) >= 0.9, not low confidence, not on the injury report (any status but Available) |
 | Timing | pre-game only, 15+ min before tip; IOC orders only (nothing rests into GOLIVE) |
-| Per run | max 6 orders |
+| Per run | max 15 orders |
 | Price | limit = highest grid price still clearing the EV bar; never a market order |
 | Secrets | keys only in GitHub secrets / .env; trading key can't withdraw (Novig scope rule) |
 

@@ -454,9 +454,9 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   quarter Kelly capped 1%/bet, 5%/day, 2%/game, 15% open, EV >= 4.5% after fee (v2 p) and >= 0 (market fair), skip if fair beats
   the ask by > 8 pp, 3+ books, ask 0.30-0.75, P(play) >= 0.9 / not low confidence / not on the report, protected markets only,
   15+ min before tip. Graded by `novig_bot_grade()`; `v_novig_bot`. Review ~early January.
-- `sql/086` (user 2026-12-21): pg_cron `nbaprops-novig-fast` scans the PROTECTED markets every 5 min (10:00 ET to the last tip,
+- `sql/086` (user 2026-12-21): pg_cron `nbaprops-novig-fast` scans today's props every 5 min (10:00 ET to the last tip,
   pg_net) against the fair stored by the hourly run (<= 90 min old); the bot is ONE SQL function `novig_bot_decide` (shadow fill =
-  top of book; paper/production = 'pending', sent by the Python run). One bet per PLAYER per day, max 8 bets/day, 2 players/game.
+  top of book; paper/production = 'pending', sent by the Python run). One bet per PLAYER per day, max 40 bets/day, 4 players/game, 20% daily risk (shadow sizing; user: volume), regular + protected markets.
   Nightly `ops.novig_cleanup` (09:40 UTC) trims evals/quotes/markets. User is in CT (Novig ordered out of CT, Sept 2026): real
   money only from an allowed state (NY / TX trips), never a VPN.
 
