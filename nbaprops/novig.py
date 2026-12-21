@@ -23,7 +23,6 @@ import logging
 import math
 import os
 import time
-import uuid
 from urllib.parse import quote, unquote, urlencode
 from zoneinfo import ZoneInfo
 
@@ -223,7 +222,7 @@ def parse_market(m: dict) -> dict | None:
             "volume": m.get("volume"), "open_interest": m.get("openInterest")}
 
 
-QUOTE_COLS = ("over_bid", "over_bid_qty", "under_bid", "under_bid_qty", "status")
+QUOTE_COLS = ("over_bid", "under_bid", "status")     # a history row on a price / status change (sizes ride along)
 
 
 def sides(r: dict) -> list[dict]:
@@ -297,20 +296,28 @@ def _run(now: dt.datetime, day: dt.date) -> tuple[str, dict]:
     M["starts"] = pd.to_datetime(M.starts_utc, utc=True, format="ISO8601")
 
     B = _board(day)
-    M["player_key"], M["game_id"] = None, None
+    for c in ("player_key", "game_id", "tip_utc", "p_play", "confidence", "injury_status"):
+        M[c] = None
     if len(B):
         M["nm"] = M.player_name.map(norm_name)
-        J = M.reset_index().merge(B[["nm", "player_key", "game_id", "tip"]], on="nm", how="left", suffixes=("_x", ""))
-        J = J[J.tip.isna() | ((J.starts - J.tip).abs() <= pd.Timedelta(hours=3))].drop_duplicates("index").set_index("index")
-        M.loc[J.index, "player_key"] = J.player_key
-        M.loc[J.index, "game_id"] = J.game_id
+        J = M[["nm", "starts"]].reset_index().merge(
+            B[["nm", "player_key", "game_id", "tip", "tip_utc", "p_play", "confidence", "injury_status"]], on="nm", how="inner")
+        J = J[(J.starts - J.tip).abs() <= pd.Timedelta(hours=3)].drop_duplicates("index").set_index("index")
+        for c in ("player_key", "game_id", "tip_utc", "p_play", "confidence", "injury_status"):
+            M.loc[J.index, c] = J[c]
         M = M.drop(columns=["nm"])
     unmatched = sorted(set(M.loc[M.player_key.isna(), "player_name"]))[:40]
+    mins = (M.starts - now).dt.total_seconds() / 60
 
-    # ---- change-only quote history (closing window: every row)
+    # ---- price first (v2 fair at each strike), so the market rows carry it for the 5-minute scans (sql/086)
+    E = M[M.player_key.notna() & (mins > 0)].copy()
+    E["mins"] = mins[E.index]
+    priced = _price(E)
+    fair = {r["market_id"]: r for r in priced}
+
+    # ---- change-only price history (closing window: every row)
     old = db.select("novig_markets", "market_id," + ",".join(QUOTE_COLS), {"et_date": f"eq.{day}"})
     oldm = {r["market_id"]: r for r in old.to_dict("records")} if len(old) else {}
-    mins = (M.starts - now).dt.total_seconds() / 60
     def changed(r) -> bool:
         o = oldm.get(r["market_id"])
         if o is None:
@@ -326,15 +333,22 @@ def _run(now: dt.datetime, day: dt.date) -> tuple[str, dict]:
     Q = [dict({k: r[k] for k in ("market_id", "over_bid", "over_bid_qty", "under_bid", "under_bid_qty", "over_last",
                                  "volume", "open_interest", "status")}, fetched_at=now.isoformat(), is_closing=bool(cl))
          for r, cl in zip(recs, closing) if cl or changed(r)]
-    up = M.drop(columns=["starts"]).assign(last_seen=now.isoformat())
-    db.upsert("novig_markets", up, "market_id")
+    up = M.drop(columns=["starts"]).assign(last_seen=now.isoformat(), quoted_at=now.isoformat())
+    hit = up.market_id.isin(fair.keys())
+    if hit.any():                                 # priced rows: fair columns refreshed
+        P = up[hit].copy()
+        P["fair_over"] = P.market_id.map(lambda k: fair[k].get("fair"))
+        P["model_over"] = P.market_id.map(lambda k: fair[k].get("model_p"))
+        P["push_p"] = P.market_id.map(lambda k: fair[k].get("push"))
+        P["n_books"] = P.market_id.map(lambda k: fair[k].get("n_books"))
+        P["priced_at"] = now.isoformat()
+        db.upsert("novig_markets", P, "market_id")
+    if (~hit).any():                              # the rest: prices only (an earlier fair price stays until it ages out)
+        db.upsert("novig_markets", up[~hit], "market_id")
     if Q:
         db.insert_ignore("novig_quotes", pd.DataFrame(Q), "id")
 
-    # ---- evaluate: v2 fair at each strike, after the taker fee
-    E = M[M.player_key.notna() & (mins > 0)].copy()
-    E["mins"] = mins[E.index]
-    priced = _price(E)
+    # ---- evaluate after the taker fee -> novig_evals
     ev_rows = []
     for r in priced:
         for sd in sides(r):
@@ -346,22 +360,20 @@ def _run(now: dt.datetime, day: dt.date) -> tuple[str, dict]:
             fee = fee_per(sd["ask"], r.get("fee_pre"))
             ev = None if pm is None else ev_at(pm, sd["ask"], r.get("fee_pre"))
             evf = ev_at(pf, sd["ask"], r.get("fee_pre"))
-            sd.update(r=r, pm=pm, pf=pf, fee=fee, ev=ev, ev_fair=evf)
-            if max(ev or -1, evf) >= 0:
+            if max(ev if ev is not None else -1, evf) >= 0:
                 ev_rows.append({"run_at": now.isoformat(), "et_date": str(day), "market_id": r["market_id"], "game_id": r["game_id"],
                                 "player_key": r["player_key"], "market": r["market"], "strike": r["strike"], "protected": r["protected"],
                                 "side": sd["side"], "ask": sd["ask"], "ask_qty": sd["ask_qty"], "fee": fee, "fair": pf, "model_p": pm,
                                 "push": r.get("push"), "n_books": r.get("n_books"), "ev": ev, "ev_fair": evf, "mins_to_tip": r["mins"]})
-            r.setdefault("_sides", []).append(sd)
     if ev_rows:
         db.insert_ignore("novig_evals", pd.DataFrame(ev_rows), "id")
 
-    bot = bot_step(now, day, priced, B, s)
+    bot = bot_step(now)
     graded = grade(now)
     info = {"n_markets": len(M), "n_matched": int(M.player_key.notna().sum()), "n_quotes": len(Q), "n_evals": len(ev_rows),
             "unmatched": unmatched, "bot": bot}
-    n_pos = sum(1 for x in ev_rows if (x["ev"] or -1) >= 0.045)
-    msg = (f"Novig: {len(M)} prop markets ({info['n_matched']} matched to our board), {len(Q)} quote changes, "
+    n_pos = sum(1 for x in ev_rows if (x["ev"] if x["ev"] is not None else -1) >= 0.045)
+    msg = (f"Novig: {len(M)} prop markets ({info['n_matched']} matched to our board), {len(Q)} price changes, "
            f"{len(priced)} priced, {n_pos} sides >= 4.5% EV after fee. Bot ({bot.get('env')}): {bot.get('summary')}"
            + (f"; graded {graded}" if graded else ""))
     return msg, info
@@ -401,132 +413,55 @@ def _price(E) -> list[dict]:
 
 
 # ------------------------------------------------------------------------------------------------ bot
-def bot_step(now, day, priced: list[dict], B, session) -> dict:
-    import pandas as pd
+def bot_step(now) -> dict:
+    """The rules live in SQL (public.novig_bot_decide, sql/086: one implementation for the hourly run and the 5-minute
+    scans). Shadow fills are simulated there; here only 'pending' paper / production orders are sent."""
     from nbaprops import db
-    cfg = db.select("novig_bot_config", "*", {"id": "eq.1"})
-    if cfg.empty:
-        return {"env": "-", "summary": "no config row"}
-    c = cfg.iloc[0].to_dict()
-    env = c["env"]
-    if not c["enabled"]:
-        return {"env": env, "summary": "disabled (novig_bot_config.enabled = false)"}
-    if env == "production" and os.environ.get("NOVIG_ALLOW_PRODUCTION") != "yes":
-        return {"env": env, "summary": "production blocked: NOVIG_ALLOW_PRODUCTION is not 'yes'"}
-    client = None
+    try:
+        res = db.rpc("novig_bot_decide", p_now=now.isoformat()) or {}
+    except Exception as e:                                    # noqa: BLE001
+        return {"env": "-", "summary": f"decide failed ({type(e).__name__}: {str(e)[:100]})"}
+    env = res.get("env")
     if env in ("paper", "production"):
-        client = Client(env)
-        if not client.ready:
-            return {"env": env, "summary": "no NOVIG_KEY_ID / NOVIG_PRIVATE_KEY: nothing sent"}
+        res["sent"] = execute_pending(env, now)
+    return res
 
-    O = db.select("novig_bot_orders", "*", {"env": f"eq.{env}"})
-    pnl = float(O.pnl.fillna(0).sum()) if len(O) else 0.0
-    bank = float(c["bankroll"]) + pnl
-    risk = lambda df: float((df.cost + df.fee).sum()) if len(df) else 0.0
-    today = O[O.et_date.astype(str) == str(day)] if len(O) else O
-    open_ = O[O.result == "open"] if len(O) else O
-    day_risk, open_risk = risk(today), risk(open_)
-    game_risk = today.assign(r=today.cost + today.fee).groupby("game_id").r.sum().to_dict() if len(today) else {}
-    held = set(zip(today.game_id, today.player_key)) if len(today) else set()
-    gates = B.set_index(["game_id", "player_key"])[["p_play", "confidence", "injury_status"]].to_dict("index") if len(B) else {}
 
-    skips: dict[str, int] = {}
-    def skip(why):
-        skips[why] = skips.get(why, 0) + 1
-    cands = []
-    for r in priced:
-        for sd in r.get("_sides", []):
-            g = gates.get((r["game_id"], r["player_key"]), {})
-            ask = sd["ask"]
-            if c["protected_only"] and not r["protected"]:
-                skip("not protected"); continue
-            if r["mins"] < c["min_mins_to_tip"]:
-                skip("too close to tip"); continue
-            if not (c["min_price"] <= ask <= c["max_price"]):
-                skip("price band"); continue
-            if sd["pm"] is None or (r.get("n_books") or 0) < c["min_books"]:
-                skip("few books / no model"); continue
-            inj = g.get("injury_status")
-            on_report = isinstance(inj, str) and inj.strip() not in ("", "Available")
-            if (g.get("p_play") or 0) < c["min_pplay"] or g.get("confidence") == "low" or on_report:
-                skip("player gate"); continue
-            if sd["ev"] < c["min_ev"]:
-                skip("ev"); continue
-            if sd["ev_fair"] < c["min_ev_fair"]:
-                skip("market fair says no"); continue
-            if sd["pf"] - (ask + sd["fee"]) > c["max_gap"]:
-                skip("too good vs consensus (stale/news)"); continue
-            cands.append((sd["ev"], r, sd))
-    cands.sort(key=lambda x: -x[0])
-
-    placed, out_rows, seen = [], [], set()
-    for ev, r, sd in cands:
-        k = (r["game_id"], r["player_key"])
-        if k in held or k in seen:
-            skip("one per player"); continue
-        if len(placed) >= c["max_orders_per_run"]:
-            skip("max orders per run"); continue
-        coef = r.get("fee_pre")
-        f_star = kelly(sd["pm"], sd["ask"], coef)
-        stake = bank * min(c["kelly_frac"] * f_star, c["max_stake_pct"])
-        room = min(bank * c["daily_risk_pct"] - day_risk, bank * c["max_open_pct"] - open_risk,
-                   bank * c["max_game_pct"] - game_risk.get(r["game_id"], 0.0))
-        stake = min(stake, room)
-        if stake < c["min_order_dollars"]:
-            skip("risk caps / stake too small"); continue
-        limit = max_price_for(sd["pm"], coef, c["min_ev"], sd["ask"], c["max_price"])
-        if limit is None:
-            skip("no limit price"); continue
-        qty = int(stake / ((limit + fee_per(limit, coef)) * CONTRACT))
-        if qty < 1:
-            skip("qty < 1"); continue
-        dec = {"ask": sd["ask"], "ask_qty": sd["ask_qty"], "fee_coef": coef, "fair": sd["pf"], "model_p": sd["pm"],
-               "push": r.get("push"), "n_books": r.get("n_books"), "ev": sd["ev"], "ev_fair": sd["ev_fair"], "kelly": f_star,
-               "stake": stake, "bankroll": bank, "mins_to_tip": r["mins"], "limit_ev": ev_at(sd["pm"], limit, coef)}
-        row = {"env": env, "created_at": now.isoformat(), "et_date": str(day), "game_id": r["game_id"],
-               "tip_utc": r.get("starts_utc"), "player_key": r["player_key"], "player_name": r["player_name"], "market": r["market"],
-               "side": sd["side"], "strike": r["strike"], "market_id": r["market_id"], "outcome_id": sd["outcome_id"],
-               "protected": r["protected"], "decision": dec, "limit_price": limit, "qty_req": qty, "client_id": str(uuid.uuid4())}
+def execute_pending(env: str, now) -> str:
+    """Send 'pending' orders of this env as IOC limit orders; stops on the first location refusal (451)."""
+    from nbaprops import db
+    if env == "production" and os.environ.get("NOVIG_ALLOW_PRODUCTION") != "yes":
+        return "production blocked: NOVIG_ALLOW_PRODUCTION is not 'yes'"
+    client = Client(env)
+    if not client.ready:
+        return "no NOVIG_KEY_ID / NOVIG_PRIVATE_KEY: pending orders left unsent"
+    P = db.select("novig_bot_orders", "*", {"env": f"eq.{env}", "status": "eq.pending"})
+    n = 0
+    for r in P.to_dict("records") if len(P) else []:
+        tip = dt.datetime.fromisoformat(str(r["tip_utc"]).replace("Z", "+00:00")) if r.get("tip_utc") else None
+        if tip and (tip - now).total_seconds() < 15 * 60:          # too late: never send into the game
+            db.update("novig_bot_orders", {"id": f"eq.{r['id']}"}, {"status": "unfilled", "raw": {"error": "expired before send"}})
+            continue
         try:
-            row.update(_execute(env, client, r, sd, limit, qty, coef, row["client_id"], session))
+            out = _send(env, client, r)
         except Exception as e:                                # noqa: BLE001
-            row.update(status="error", raw={"error": f"{type(e).__name__}: {str(e)[:300]}"})
-        spent = row.get("cost", 0) + row.get("fee", 0)
-        day_risk += spent; open_risk += spent
-        game_risk[r["game_id"]] = game_risk.get(r["game_id"], 0.0) + spent
-        seen.add(k)
-        if row.get("filled_qty", 0) > 0 or row["status"] in ("placed", "error"):
-            held.add(k)
-        out_rows.append(row)
-        placed.append(row)
-        if (row.get("raw") or {}).get("code") == 451:     # location / geolocation refused (e.g. home in CT): stop this run
-            skip("location blocked (451): stopped")
-            break
-    if out_rows:
-        db.insert_ignore("novig_bot_orders", pd.DataFrame(out_rows), "client_id")
-    n_fill = sum(1 for x in out_rows if x.get("filled_qty", 0) > 0)
-    cost = sum(x.get("cost", 0) + x.get("fee", 0) for x in out_rows)
-    return {"env": env, "bankroll": round(bank, 2), "candidates": len(cands), "orders": len(out_rows), "filled": n_fill,
-            "cost": round(cost, 2), "skips": skips,
-            "summary": f"{len(cands)} candidates, {len(out_rows)} orders, {n_fill} filled (${cost:.2f}), bankroll ${bank:,.2f}"}
+            out = {"status": "error", "raw": {"error": f"{type(e).__name__}: {str(e)[:300]}"}}
+        db.update("novig_bot_orders", {"id": f"eq.{r['id']}"}, out)
+        n += 1
+        if (out.get("raw") or {}).get("code") == 451:
+            return f"sent {n}; location refused (451): stopped"
+    return f"sent {n}"
 
 
-def _execute(env, client, r, sd, limit, qty, coef, client_id, session) -> dict:
-    """shadow: walk the real book's depth. paper/production: IOC order, then read its fills."""
-    if env == "shadow":
-        book = public_book(HOSTS["production"], r["market_id"], session)
-        opp = r["under_outcome"] if sd["side"] == "over" else r["over_outcome"]
-        got, avg = walk_book((book.get("orders") or {}).get(opp, []), limit, qty)
-        fee = fee_per(avg, coef) * got * CONTRACT if got else 0.0
-        return {"status": "sim" if got else "unfilled", "filled_qty": got, "cost": round(avg * got * CONTRACT, 5),
-                "fee": round(fee, 5), "raw": {"book_seq": book.get("seq"), "avg_price": avg}}
-    outcome = sd["outcome_id"]
+def _send(env, client, r) -> dict:
+    """IOC at the stored limit, then read the fills."""
+    outcome = r["outcome_id"]
     if env == "paper":                                    # paper has its own ids: find the same market by description
-        outcome = _paper_outcome(client, r, sd["side"])
+        outcome = _paper_outcome(client, r, r["side"])
         if outcome is None:
             return {"status": "rejected", "raw": {"error": "market not on paper"}}
-    code, d = client.req("POST", "/v3/orders", body={"outcomeId": outcome, "price": f"{limit:.3f}", "qty": qty,
-                                                    "tif": "IOC", "clientId": client_id})
+    code, d = client.req("POST", "/v3/orders", body={"outcomeId": outcome, "price": f"{float(r['limit_price']):.3f}",
+                                                    "qty": int(r["qty_req"]), "tif": "IOC", "clientId": r["client_id"]})
     if code != 201:
         return {"status": "rejected", "raw": {"code": code, "body": d}}
     oid = d.get("orderId")
@@ -540,7 +475,7 @@ def _execute(env, client, r, sd, limit, qty, coef, client_id, session) -> dict:
     got = sum(int(x.get("qty", 0)) for x in fills)
     cost = sum(float(x.get("cost", 0)) for x in fills)
     fee = sum(float(x.get("fee") or 0) for x in fills)
-    return {"order_id": oid, "status": "filled" if got >= qty else "partial" if got else "unfilled",
+    return {"order_id": oid, "status": "filled" if got >= int(r["qty_req"]) else "partial" if got else "unfilled",
             "filled_qty": got, "cost": cost, "fee": fee, "raw": {"order": d, "fills": fills, "outcome": outcome}}
 
 
