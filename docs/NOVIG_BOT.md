@@ -22,7 +22,11 @@ prop_lines, the consensus, flags, the public record, posts or the site.
 - Paper exchange (api.paper.novig.com) = play money, its own market ids and a SIMULATED book, so paper fills say nothing
   about real liquidity. Hence the **shadow** mode below.
 - Production needs KYC + a location check (no AZ / MI / NV, no VPN). No bot terms found in the API docs: check the ToS
-  before production.
+  before production. An order is refused (451) unless the ACCOUNT's device passed a geolocation check in an allowed state
+  within the last 3 days; the bot stops for the run on the first 451.
+- The user lives in Connecticut: CT ordered Novig (and 8 others) to stop sports contracts to CT residents (Sept 2026). Real
+  money only while the user is in an allowed state (they travel to NY and TX; both listed as available in Dec 2026, re-check
+  Novig's state page before going live). Never a VPN.
 
 ## Pipeline per run
 1. **Collect**: today's NBA player props, 8 markets x plain/protected (~9,500 markets incl. every alt strike) ->

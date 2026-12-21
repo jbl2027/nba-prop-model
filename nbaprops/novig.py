@@ -499,6 +499,9 @@ def bot_step(now, day, priced: list[dict], B, session) -> dict:
             held.add(k)
         out_rows.append(row)
         placed.append(row)
+        if (row.get("raw") or {}).get("code") == 451:     # location / geolocation refused (e.g. home in CT): stop this run
+            skip("location blocked (451): stopped")
+            break
     if out_rows:
         db.insert_ignore("novig_bot_orders", pd.DataFrame(out_rows), "client_id")
     n_fill = sum(1 for x in out_rows if x.get("filled_qty", 0) > 0)
