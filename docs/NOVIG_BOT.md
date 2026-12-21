@@ -1,0 +1,72 @@
+# Novig exchange: collection + guarded bot (2026-12-21, user)
+
+User: "if we start collecting novig odds thru the day can we create a bot that places bets ... calculate the fee to make
+sure its still profitable and make any rules and guardrails for the bot."
+
+Code: `nbaprops/novig.py`, `scripts/novig.py`, `sql/085_novig.sql`, tests `tests/test_novig.py` (incl. Novig's published
+signing vectors). Runs at the end of every lines.yml run (hourly 7 AM-11 PM ET, :27/:47 10 AM-2 PM, 8-13 min before
+each tip); never fails the lines run.
+
+## Why it is separate from everything else
+Novig was collected through PropLine on 10/29-30 and dropped (jumpy exchange prices, lopsided leftover orders). This time
+it is read straight from Novig's **public catalog** (no key, no PropLine quota) into its own tables. Nothing Novig enters
+prop_lines, the consensus, flags, the public record, posts or the site.
+
+## Novig facts the code relies on (docs.novig.com, read 2026-12-21)
+- Price = probability on a 279-step grid (0.001-0.050 by 0.001, 0.055-0.945 by 0.005, 0.950-0.999 by 0.001).
+- 1 contract pays **1 cent**. Every order BUYS an outcome; the ask for OVER = 1 - best UNDER bid.
+- Taker fee per contract = c x P x (1 - P), c from `market.fee.preGame.coefficient` (0.03 pre-game on NBA props; 0.06
+  live). Makers pay nothing. As a share of stake: 3% x (1 - P) = 1.5% at even money. Every GOLIVE voids resting orders.
+- `*_PROTECTED` markets = participation protection (void if the player doesn't play). The bot trades only those
+  (`protected_only`); plain markets settle at "FMV" on a DNP, which our P(play) math does not model.
+- Paper exchange (api.paper.novig.com) = play money, its own market ids and a SIMULATED book, so paper fills say nothing
+  about real liquidity. Hence the **shadow** mode below.
+- Production needs KYC + a location check (no AZ / MI / NV, no VPN). No bot terms found in the API docs: check the ToS
+  before production.
+
+## Pipeline per run
+1. **Collect**: today's NBA player props, 8 markets x plain/protected (~9,500 markets incl. every alt strike) ->
+   `novig_markets` (current state) + `novig_quotes` (change-only; every row in the final 30 min = `is_closing`).
+   Players matched by normalized name to today's board (store_edges), start within 3 h of our tip.
+2. **Price**: sides buyable at 0.20-0.85 (protected first, time-boxed 90 s) -> `public.novig_fair` ->
+   `ops.bet_nba_fair` (the My Bets fair at any line: sportsbook consensus moved to Novig's strike with the player's
+   simulation, + the v2 model shift = `model_p`; market-only = `fair`). EV = p / (ask + fee) - 1. Sides with EV >= 0 ->
+   `novig_evals` (the Phase 1 dataset: how often our numbers clear the fee, at what size, and vs the close).
+3. **Bot** (`novig_bot_config`, one row):
+   - `env = 'shadow'` (default): picks bets under the guardrails on the REAL book and simulates an IOC fill by walking
+     the real depth (`/v3/public/catalog/markets/{id}/book`). Nothing is sent. This is the profitability test.
+   - `env = 'paper'`: same picks, also sent as IOC orders to Novig's paper exchange (needs `NOVIG_KEY_ID` /
+     `NOVIG_PRIVATE_KEY` GitHub secrets). Plumbing test only.
+   - `env = 'production'`: real money. **Only on the user's go**, after shadow beats the close; also needs the
+     `NOVIG_ALLOW_PRODUCTION=yes` env var in lines.yml AND production keys (two locks besides the config row).
+4. **Grade**: `public.novig_bot_grade()` from player_games (DNP = void), then the closing Novig price and the closing
+   sportsbook fair at the strike -> `clv`. Results: `v_novig_bot` / `python -m scripts.novig report`.
+
+## Guardrails (defaults in sql/085; change with an UPDATE on novig_bot_config)
+| Rule | Default |
+|---|---|
+| Kill switch | `enabled` (true = shadow runs; false = collect + price only) |
+| Sizing | quarter Kelly (`kelly_frac` 0.25) at the fee-inclusive price, capped at 1% of bankroll per bet |
+| Bankroll | `bankroll` ($1,000) + every graded P&L of that env |
+| Daily risk | total cost of today's orders <= 5% of bankroll |
+| Per game | <= 2% of bankroll |
+| Open risk | ungraded orders <= 15% of bankroll |
+| Edge | EV >= 4.5% after the taker fee with the v2 probability, and EV >= 0 with the market-only fair |
+| Stale / news | skip if market fair - (ask + fee) > 8 pp (Novig "too good" = something we don't know) |
+| Market quality | 3+ sportsbooks on the prop; ask 0.30-0.75 (about +233 to -300) |
+| Player | P(play) >= 0.9, not low confidence, not on the injury report (any status but Available) |
+| Timing | pre-game only, 15+ min before tip; IOC orders only (nothing rests into GOLIVE) |
+| Concentration | one bet per player per game per day (his stats move together), max 6 orders per run |
+| Price | limit = highest grid price still clearing the EV bar; never a market order |
+| Secrets | keys only in GitHub secrets / .env; trading key can't withdraw (Novig scope rule) |
+
+## Setup for paper (optional, plumbing test)
+1. Sign up at paper.novig.com -> "Fill in KYC Data, Accept all Terms, and Start with $10,000".
+2. Profile -> Settings -> Novig API -> Create Key: save the `.pem` as `data/novig/paper-mgmt.pem` (gitignored), note the key ID.
+3. `python -m scripts.novig setup --mgmt-key-id <ID> --mgmt-pem data/novig/paper-mgmt.pem --fund 1000 --set-secrets`
+   (opens a bot subaccount with its own trading key and sets the GitHub secrets; nothing printed).
+4. `UPDATE novig_bot_config SET env = 'paper';` (back to shadow any time).
+
+## Review (~2 weeks of shadow, ~early January)
+Fill rate and size at our EV bar, realized ROI after fees, CLV vs the sportsbook close, protected vs plain liquidity,
+and whether maker (post-only) orders would beat taker after adverse selection. Production only on the user's go.

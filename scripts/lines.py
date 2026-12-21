@@ -90,6 +90,8 @@ def main() -> None:
         md += f"\n{lines.refresh_dashboard(dt.date.fromisoformat(r['et_date']))}\n"
         from nbaprops import alerts              # intraday edge alerts to ntfy (sql/072); never fails the run
         md += f"\n{alerts.run(dt.date.fromisoformat(r['et_date']), live=r.get("live"), fetched=r.get("fetched_games"))}\n"
+        from nbaprops import novig               # Novig exchange collection + guarded bot (sql/085); never fails the run
+        md += f"\n{novig.run(et_date=dt.date.fromisoformat(r['et_date']))}\n"
     if args.store == "supabase":                 # NCAAM daily data job (sql/028), once per ET day; never fails the run
         try:
             from scripts import ncaab

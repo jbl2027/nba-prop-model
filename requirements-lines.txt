@@ -2,3 +2,4 @@
 requests>=2.32
 pandas>=2.2
 python-dotenv>=1.0
+cryptography>=42      # Novig API request signing (nbaprops/novig.py)

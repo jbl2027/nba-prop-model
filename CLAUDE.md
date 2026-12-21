@@ -443,6 +443,18 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   over +100% EV). Same in Parlay Pieces, My Bets (ops.bet_nba_fair) and the Fair Odds Calculator (`fairOverAtLine`). The record's math
   (sql/042 edge_calc, 044 DFS CLV, the tracker's fairAtLine) is unchanged. The site pages through parlay_pieces() (1,000-row API cap).
 
+## Novig exchange collection + bot (`sql/085`, `nbaprops/novig.py`, `docs/NOVIG_BOT.md`, 2026-12-21, user)
+- Every lines.yml run reads Novig's PUBLIC catalog (no key, no PropLine quota): today's NBA props, 8 markets x plain/`_PROTECTED`
+  -> `novig_markets` + change-only `novig_quotes`; sides at 0.20-0.85 priced with `public.novig_fair` (= ops.bet_nba_fair, the
+  My Bets fair at any strike) after Novig's taker fee (c x P x (1-P), c = market.fee.preGame, 0.03) -> `novig_evals` (EV >= 0).
+  Separate from everything: never in prop_lines / consensus / flags / record / posts / site.
+- Bot (`novig_bot_config`): env `shadow` (default) = picks under the guardrails on the REAL book, simulated IOC fill from its
+  depth, nothing sent; `paper` = also IOC orders on Novig's play-money exchange (secrets NOVIG_KEY_ID / NOVIG_PRIVATE_KEY);
+  `production` = real money ONLY on the user's go (also needs env NOVIG_ALLOW_PRODUCTION=yes + production keys). Guardrails:
+  quarter Kelly capped 1%/bet, 5%/day, 2%/game, 15% open, EV >= 4.5% after fee (v2 p) and >= 0 (market fair), skip if fair beats
+  the ask by > 8 pp, 3+ books, ask 0.30-0.75, P(play) >= 0.9 / not low confidence / not on the report, protected markets only,
+  15+ min before tip, one per player per game. Graded by `novig_bot_grade()`; `v_novig_bot`. Review ~early January.
+
 ## POTD paper run (`sql/079`, from 2026-12-12, user; POTD back on Reddit after the new year)
 - One pick a day per strategy, price -200 or better, logged once (`potd_paper`, pg_cron `nbaprops-potd-paper` -> `ops.potd_paper_tick`),
   graded by `v_potd_paper` (service role). `night5` = night-before college spread (`model_night`) with EV >= 5% (~21:30 ET, written the
