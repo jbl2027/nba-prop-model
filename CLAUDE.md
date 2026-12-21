@@ -452,7 +452,7 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   depth, nothing sent; `paper` = also IOC orders on Novig's play-money exchange (secrets NOVIG_KEY_ID / NOVIG_PRIVATE_KEY);
   `production` = real money ONLY on the user's go (also needs env NOVIG_ALLOW_PRODUCTION=yes + production keys). Guardrails:
   quarter Kelly capped 1%/bet, 5%/day, 2%/game, 15% open, EV >= 4.5% after fee (v2 p) and >= 0 (market fair), skip if fair beats
-  the ask by > 8 pp, 3+ books, ask 0.30-0.75, P(play) >= 0.9 / not low confidence / not on the report, protected markets only,
+  the ask by > 8 pp, 3+ books, ask 0.30-0.75, P(play) >= 0.9 / not low confidence / not on the report, regular + protected markets (086),
   15+ min before tip. Graded by `novig_bot_grade()`; `v_novig_bot`. Review ~early January.
 - `sql/086` (user 2026-12-21): pg_cron `nbaprops-novig-fast` scans today's props every 5 min (10:00 ET to the last tip,
   pg_net) against the fair stored by the hourly run (<= 90 min old); the bot is ONE SQL function `novig_bot_decide` (shadow fill =
