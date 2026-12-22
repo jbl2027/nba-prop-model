@@ -43,6 +43,13 @@ LATEST_SHORTLIST_ET = dt.time(10, 50)  # after this, shortlist from whatever ver
 # parlay and X write-ups; it picks no POTD and anything it sends for one is ignored. Flip POTD_ON to bring it back.
 POTD_ON = False
 AGENT_ON = True
+# Reddit break (user 2026-12-21: "taking a break on reddit ... weve been losing too much"): no r/sportsbook posts on the
+# Content page from REDDIT_OFF_FROM (props, parlay, weekly, NCAAB comments are built but not stored). Everything else
+# (rules, X / Threads / IG, the r/PropPredictor bot, picks recorded + graded) runs as before. To resume: REDDIT_ON =
+# True and close the pause in REDDIT_PAUSES with the day before the first posted slate, so the break stays out of the
+# posted record.
+REDDIT_ON = False
+REDDIT_OFF_FROM = dt.date(2026, 12, 22)   # 12/21's NCAAB comment was posted; 12/21's NBA props were not (NOT_POSTED)
 AGENT_DEADLINE_ET = dt.time(11, 55)    # picks wait for the agent (runs 10:40 and 11:40 ET) until then, then use rules
 SHORTLIST_COLS = ["absences", "key", "player_key", "player_name", "team", "matchup", "tip_utc", "market", "stat_label", "side",
                   "line", "projection", "edge_ratio", "edge_type", "best_play", "tier", "short_price", "model_prob", "book_prob", "proj_min", "l5_min",
@@ -260,6 +267,9 @@ def record(rec: list[dict]) -> dict:
 
 
 def store_posts(day: dt.date, slot: str, posts: list[dict], images: dict[str, Path], store: str) -> None:
+    if not REDDIT_ON and day >= REDDIT_OFF_FROM and any(p["platform"] == "reddit" for p in posts):
+        print(f"Reddit break: {sum(p['platform'] == 'reddit' for p in posts)} Reddit post(s) not stored (REDDIT_ON)")
+        posts = [p for p in posts if p["platform"] != "reddit"]
     posts = [{**p, "title": captions.finalize(p.get("title"), p["platform"], p["name"]),
               "body": captions.finalize(p["body"], p["platform"], p["name"])} for p in posts]
     posts += [social.threads_post(p) for p in posts if p["platform"] == "x"]     # Threads mirrors X (2026-11-16)
@@ -603,7 +613,14 @@ def x_pick_posts(day: dt.date, potd: dict | None, props: list[dict], prop_imgs: 
 
 RECORD_FROM = dt.date(2026, 11, 8)       # Monte Carlo (M8) live: the posted record starts here (user 2026-11-11)
 # Slates whose props Reddit post was never posted: left out of the posted record (picks stay recorded and graded).
-NOT_POSTED = {dt.date(2026, 12, 11)}      # user 2026-12-11: "didnt have time to post ... void it from the record"
+NOT_POSTED = {dt.date(2026, 12, 11),       # user 2026-12-11: "didnt have time to post ... void it from the record"
+              dt.date(2026, 12, 21)}       # user 2026-12-21: only the college comment went up
+# Reddit breaks (first day, last day or None = still on break): slates in them are left out of the posted record.
+REDDIT_PAUSES = [(dt.date(2026, 12, 22), None)]
+
+
+def not_posted(d: dt.date) -> bool:
+    return d in NOT_POSTED or any(a <= d and (b is None or d <= b) for a, b in REDDIT_PAUSES)
 
 
 def props_record_line(day: dt.date) -> str | None:
@@ -614,7 +631,7 @@ def props_record_line(day: dt.date) -> str | None:
     rows = db.select("content_picks", "*", {"kind": "eq.prop", "result": "not.is.null",
                                             "and": f"(pick_date.gte.{RECORD_FROM},pick_date.lt.{day})"})
     if not rows.empty:
-        rows = rows[~rows["pick_date"].astype(str).str[:10].isin({str(d) for d in NOT_POSTED})]
+        rows = rows[~rows["pick_date"].astype(str).str[:10].map(lambda x: not_posted(dt.date.fromisoformat(x)))]
     if rows.empty:
         return None
     last_date = rows["pick_date"].max()

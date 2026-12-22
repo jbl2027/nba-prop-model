@@ -44,6 +44,9 @@ or anything that writes, likes, follows or sends). The user posts by hand.
   Top-level comments have `parent_id` starting `t3_`. Permalink: `https://www.reddit.com/r/sportsbook/comments/<id>/comment/<comment id>/`.
   On a "Timeout" error wait a few seconds and retry once. If both sources fail, skip Reddit today and say so.
 
+**Reddit break (user 2026-12-21, until this line is removed): skip Reddit entirely. Draft and submit X replies
+only; submit no `platform: "reddit"` rows.**
+
 **Reddit:** take the r/sportsbook thread titled `NBA Props Daily - <M/D/YY> (<Weekday>)` for today. Read its comments
 (top level). Skip our own comments (u/No-pressure-1044), the bot's promo comment, image-only
 comments, "Link", parlays of 5+ legs. Good targets: a comment with a few straight picks and a line each

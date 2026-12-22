@@ -213,6 +213,10 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
 - **The POTD is OFF since 2026-11-01** (user, after a 1-5 start: "I just want the POTD gone", for the foreseeable
   future): `scripts/content.py` POTD_ON = False (no POTD pick, card, posts or record; the weekly card drops it). The
   agent still runs and writes the props, parlay and X write-ups (AGENT_ON = True); docs/CONTENT_AGENT.md says no POTD.
+- **Reddit BREAK since 2026-12-22 (user 2026-12-21: losing streak)**: `scripts/content.py` REDDIT_ON = False -> no r/sportsbook
+  posts are stored (props, parlay, weekly, NCAAB comment); the replies routine skips Reddit (docs/CONTENT_REPLIES.md). Rules,
+  picks, grading, X / Threads / IG and the r/PropPredictor bot are unchanged. 12/21 NBA props are in NOT_POSTED; the break
+  (`REDDIT_PAUSES`) stays out of the posted record. Resume: REDDIT_ON = True, close the REDDIT_PAUSES range, drop the doc line.
 - Daily posts for Reddit / X (no Instagram since 2026-10-30, user): POTD card, one card per highlighted prop, an alt-line
   parlay card, the morning cheat sheet, a weekly recap on Mondays (no daily results card since 2026-10-30), "cashed" recaps
   (1080x1350 PNG, headless Chrome) and captions per platform. Read-only on model data; writes only `content_*` tables
