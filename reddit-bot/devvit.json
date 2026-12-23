@@ -3,39 +3,13 @@
   "name": "proppredictorbot",
   "server": {
     "dir": "dist/server",
-    "entry": "index.cjs"
-  },
-  "scheduler": {
-    "tasks": {
-      "post-due": {
-        "endpoint": "/internal/scheduler/post-due",
-        "cron": "*/15 * * * *"
-      }
-    }
-  },
-  "menu": {
-    "items": [
-      {
-        "label": "PropPredictor bot: post what's due now",
-        "description": "Posts any queued PropPredictor post whose time has come (the bot also checks every 15 minutes).",
-        "location": "subreddit",
-        "forUserType": "moderator",
-        "endpoint": "/internal/menu/post-now"
-      }
-    ]
-  },
-  "settings": {
-    "global": {
-      "botToken": {
-        "type": "string",
-        "label": "PropPredictor bot token",
-        "helpText": "SUBREDDIT_BOT_TOKEN (sql/082 checks its SHA-256).",
-        "isSecret": true
-      },
-      "anonKey": {
-        "type": "string",
-        "label": "Supabase anon (public) key",
-        "isSecret": true
+    "entry": "index.cjs",
+    "externalEndpoints": {
+      "post": {
+        "endpoint": "/external/post",
+        "scopes": [
+          "global"
+        ]
       }
     }
   },
@@ -45,13 +19,7 @@
   },
   "permissions": {
     "reddit": true,
-    "media": true,
-    "http": {
-      "enable": true,
-      "domains": [
-        "theproppredictor.com"
-      ]
-    }
+    "media": true
   },
   "dev": {
     "subreddit": "proppredictorbot_dev"

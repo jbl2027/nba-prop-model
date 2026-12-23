@@ -1,49 +1,36 @@
-// r/PropPredictor bot (2026-12-14): every 15 minutes, ask our Supabase queue (sql/082 sub_bot_queue) for posts that
-// are due, upload their graphics to Reddit, submit them as rich-text posts, then report back (sub_bot_done).
-// Posts are written by nbaprops/content/subreddit.py; this app only delivers them. Plan: docs/SUBREDDIT_BOT.md.
+// r/PropPredictor bot (2026-12-14; push since 2026-12-22): Supabase pushes each due post (sql/087
+// ops.sub_bot_push_tick, every 5 minutes) to this app's external endpoint with a managed token. The app uploads the
+// graphics (sent as data URLs, so it fetches nothing: Reddit refused our fetch domains), submits the rich-text post and
+// answers with its id + link. Posts are written by nbaprops/content/subreddit.py. Plan: docs/SUBREDDIT_BOT.md.
 import { Hono } from 'hono';
 import { serve } from '@hono/node-server';
-import { context, createServer, getServerPort, media, reddit, settings } from '@devvit/web/server';
-import type { MenuItemRequest, UiResponse } from '@devvit/web/shared';
+import { createServer, getServerPort, media, reddit } from '@devvit/web/server';
 import { imageUrls, toRichText, type Block } from './richtext';
 
-// Reddit refused the HTTP allowlist for our supabase.co host (2026-12-18), so every call goes through our own site:
-// theproppredictor.com/api/sub-bot (frontend src/routes/api.sub-bot.$.ts) relays the two queue RPCs and the card images.
-const SITE = 'https://theproppredictor.com/api/sub-bot';
-const API = `${SITE}/rpc`;
-const STORAGE = /^https:\/\/[a-z0-9]+\.supabase\.co\/storage\/v1\/object\/public\/content-x\//;
-const viaSite = (url: string) => url.replace(STORAGE, `${SITE}/img/`);
+const SUBREDDIT = 'PropPredictor';
 
-type QueuedPost = { id: number; kind: string; title: string; flair: string | null; blocks: Block[]; sticky: boolean };
+type PushedPost = {
+  id: number;
+  kind: string;
+  title: string;
+  flair: string | null;
+  blocks: Block[];
+  sticky: boolean;
+  images?: Record<string, string>; // card url -> data:image/png;base64,...
+};
 
-async function rpc<T>(fn: string, body: object): Promise<T> {
-  const res = await fetch(`${API}/${fn}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(`${fn}: HTTP ${res.status} ${(await res.text()).slice(0, 300)}`);
-  return (await res.json()) as T;
-}
-
-async function token(): Promise<string> {
-  const t = await settings.get<string>('botToken');
-  if (!t) throw new Error('botToken setting is empty (npx devvit settings set botToken)');
-  return t;
-}
-
-async function publish(p: QueuedPost): Promise<{ id: string; url: string }> {
+async function publish(p: PushedPost): Promise<{ reddit_id: string; url: string }> {
   const uploaded = new Map<string, string>();
   for (const url of imageUrls(p.blocks)) {
     try {
-      const asset = await media.upload({ url: viaSite(url), type: 'image' });
+      const asset = await media.upload({ url: p.images?.[url] ?? url, type: 'image' });
       uploaded.set(url, asset.mediaUrl);
     } catch (e) {
       console.log(`image upload failed (left out): ${url} ${String(e)}`);
     }
   }
   const base = {
-    subredditName: context.subredditName,
+    subredditName: SUBREDDIT,
     title: p.title,
     richtext: toRichText(p.blocks, (u) => uploaded.get(u)),
   };
@@ -62,48 +49,32 @@ async function publish(p: QueuedPost): Promise<{ id: string; url: string }> {
       console.log(`sticky failed (the app account needs mod permissions): ${String(e)}`);
     }
   }
-  return { id: post.id, url: `https://www.reddit.com${post.permalink}` };
-}
-
-export async function postDue(): Promise<string> {
-  const t = await token();
-  const due = await rpc<QueuedPost[]>('sub_bot_queue', { p_token: t });
-  const done: string[] = [];
-  for (const p of due) {
-    try {
-      const r = await publish(p);
-      await rpc('sub_bot_done', { p_token: t, p_id: p.id, p_reddit_id: r.id, p_url: r.url });
-      done.push(`${p.kind}: ${r.url}`);
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      console.log(`post ${p.id} (${p.kind}) failed: ${msg}`);
-      await rpc('sub_bot_done', { p_token: t, p_id: p.id, p_error: msg }).catch(() => undefined);
-      done.push(`${p.kind}: failed`);
-    }
-  }
-  return done.length ? done.join('; ') : 'nothing due';
+  return { reddit_id: post.id, url: `https://www.reddit.com${post.permalink}` };
 }
 
 const app = new Hono();
 
-app.post('/internal/scheduler/post-due', async (c) => {
+// External endpoint (devvit.json server.externalEndpoints.post, global scope): Reddit checks the managed token in the
+// Authorization header before this runs; requests execute as the app account.
+app.post('/external/post', async (c) => {
+  let p: PushedPost;
   try {
-    console.log(`post-due: ${await postDue()}`);
-  } catch (e) {
-    console.log(`post-due error: ${String(e)}`);
+    p = await c.req.json<PushedPost>();
+  } catch {
+    return c.json({ error: 'body is not JSON' }, 400);
   }
-  return c.json({}, 200);
-});
-
-app.post('/internal/menu/post-now', async (c) => {
-  await c.req.json<MenuItemRequest>();
-  let msg: string;
+  if (!p || typeof p.title !== 'string' || !Array.isArray(p.blocks)) {
+    return c.json({ error: 'missing title / blocks' }, 400);
+  }
   try {
-    msg = await postDue();
+    const r = await publish(p);
+    console.log(`posted ${p.id} (${p.kind}): ${r.url}`);
+    return c.json(r, 200);
   } catch (e) {
-    msg = `Error: ${String(e)}`;
+    const msg = e instanceof Error ? e.message : String(e);
+    console.log(`post ${p.id} (${p.kind}) failed: ${msg}`);
+    return c.json({ error: msg.slice(0, 900) }, 500);
   }
-  return c.json<UiResponse>({ showToast: msg.slice(0, 200) }, 200);
 });
 
 serve({ fetch: app.fetch, createServer, port: getServerPort() });

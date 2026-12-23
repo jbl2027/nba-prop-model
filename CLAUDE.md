@@ -354,6 +354,9 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
     - write-ups + graphics
     - the r/sportsbook posts (content_posts, Content page) are unchanged; the user posts those by hand
   - **Preview:** `python -m scripts.subreddit preview --kind K`.
+  - **Push since 2026-12-22 (sql/087):** Reddit refused both fetch domains, so pg_cron `nbaprops-sub-bot-push` sends due posts
+    (images as data URLs, `sub_posts.images`) to the app's external endpoint (managed token; Vault `devvit_app_token` +
+    `devvit_bot_url`). Waits on Reddit granting external-endpoints access (user's form); setup in docs/SUBREDDIT_BOT.md.
 
 ## Frontend (separate repo; hosted on Cloudflare Workers since 2026-11-09, Lovable being retired)
 - `jbl2027/hardwood-projection-keeper`, cloned at `C:\Users\lasal\Projects\hardwood-projection-keeper` (readable via

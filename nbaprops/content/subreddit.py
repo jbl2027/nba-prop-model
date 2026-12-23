@@ -19,12 +19,14 @@ Blocks (what the Devvit app turns into Reddit rich text): {"t": "h", "text"}, {"
 """
 from __future__ import annotations
 
+import base64
 import datetime as dt
 import math
 import os
 import re
 import secrets
 import tempfile
+import urllib.request
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -143,9 +145,35 @@ def queue(day: dt.date, kind: str, title: str, blocks: list[dict], post_at: dt.d
     row = {"post_date": str(day), "kind": kind, "title": title[:300], "flair": FLAIR.get(kind), "blocks": blocks,
            "sticky": sticky, "post_at": post_at.astimezone(dt.timezone.utc).isoformat(), "status": status,
            "attempts": 0, "error": None, "updated_at": dt.datetime.now(dt.timezone.utc).isoformat()}
-    db.upsert("sub_posts", pd.DataFrame([row]), "post_date,kind")
+    imgs = data_urls(blocks)
+    if imgs:                                     # sql/087 push carries the graphics (the app fetches nothing)
+        row["images"] = imgs
+    try:
+        db.upsert("sub_posts", pd.DataFrame([row]), "post_date,kind")
+    except Exception as e:                       # noqa: BLE001 - sql/087 (images column) not run yet
+        if "images" not in row:
+            raise
+        print(f"r/{SUB} {kind}: stored without images ({e})")
+        row.pop("images")
+        db.upsert("sub_posts", pd.DataFrame([row]), "post_date,kind")
     print(f"r/{SUB} {kind} {day}: {status} for {post_at.astimezone(ET):%a %H:%M} ET ({title})")
     return True
+
+
+def data_urls(blocks: list[dict]) -> dict[str, str]:
+    """{card url: data URL} for every image block (sql/087: Reddit's media upload takes data URLs, so the pushed post
+    needs no fetch domain). An image that can't be read is left out; the app then tries the URL itself."""
+    out = {}
+    for b in blocks:
+        u = b.get("url") if b.get("t") == "img" else None
+        if not u or u in out:
+            continue
+        try:
+            with urllib.request.urlopen(u, timeout=30) as r:
+                out[u] = "data:image/png;base64," + base64.b64encode(r.read()).decode()
+        except Exception as e:                   # noqa: BLE001
+            print(f"r/{SUB} image not embedded ({e}): {u}")
+    return out
 
 
 def preview_md(title: str, blocks: list[dict], post_at: dt.datetime) -> str:

@@ -81,21 +81,27 @@ User, 2026-12-14: build the bot, post good consistent content to r/PropPredictor
 - **Post performance:** read engagement back through the app.
 
 ## Setup (one time)
-1. **Run `sql/082_subreddit_bot.sql`** in the Supabase SQL editor.
-2. **Log in to Devvit:** `cd reddit-bot && npx devvit login` (opens the browser; log in as the account that moderates r/PropPredictor).
-3. **Upload the app:** `npx devvit upload`.
-   - The first upload creates the app. If the name `proppredictorbot` is taken, change `name` in devvit.json.
-   - The upload asks Reddit to approve the HTTP domain `banxpoucbkhedslkzyca.supabase.co`. Until it's approved, the bot's queue calls fail; check with `npx devvit logs PropPredictor`.
-4. **Set the two secret settings:**
-   - `npx devvit settings set botToken`: the value is SUBREDDIT_BOT_TOKEN from .env.
-   - `npx devvit settings set anonKey`: the value is the Supabase anon key.
-5. **Install the app:** `npx devvit install PropPredictor`.
-   - Uploaded (unpublished) apps can only be installed on subs with under 200 members.
-   - If r/PropPredictor is bigger, run `npx devvit publish` (unlisted) and wait for Reddit's review.
-6. **Make u/proppredictorbot a moderator** with Posts permission, so it can sticky the Daily Highlights.
-   - Optional: add post flairs named like `subreddit.FLAIR`. The app retries without flair if Reddit refuses it.
-7. **Test:**
-   - `python -m scripts.subreddit build --kind discussion`, then in r/PropPredictor's mod menu "PropPredictor bot: post what's due now".
-   - Check the queue with `python -m scripts.subreddit queue`.
+Since 2026-12-22 the bot works by PUSH. Reddit refused the Devvit fetch allowlist for both supabase.co and
+theproppredictor.com (Reddit never approves personal domains), so the app makes no outbound requests. Supabase pg_cron
+`nbaprops-sub-bot-push` (sql/087, every 5 min) sends each due post to the app's external endpoint with a managed
+token. The card images travel as data URLs in `sub_posts.images`, filled by `subreddit.queue`.
+1. **Done:** `sql/082` + the app v0.0.4 (external endpoint `/external/post`) uploaded and installed on r/PropPredictor
+   (Devvit login u/No-Pressure-1044).
+2. **External-endpoints access:** a limited-access feature, requested through Reddit's form (linked from the Devvit docs,
+   capabilities/server/external-endpoints). Wait for the grant.
+3. **Run `sql/087_sub_bot_push.sql`** in the Supabase SQL editor.
+4. **Managed token:** https://developers.reddit.com/apps/proppredictorbot/developer-settings -> create an App Token. Copy
+   the `devvit_at_...` secret; Reddit shows it only once.
+5. **Subreddit id:** open https://www.reddit.com/r/PropPredictor/about.json in a browser and copy `"name": "t5_..."`.
+6. **Vault** (SQL editor):
+   `select vault.create_secret('<devvit_at_...>', 'devvit_app_token');`
+   `select vault.create_secret('https://proppredictorbot-<t5_...>-external.devvit.net/external/post', 'devvit_bot_url');`
+   (If the Developer Settings page shows the endpoint URL, use that one.)
+7. **Make u/proppredictorbot a moderator** with Posts permission, so it can sticky the Daily Highlights.
+8. **Test:** `select ops.sub_bot_push_tick();` then check `select id, kind, status, error, reddit_url from sub_posts
+   order by post_at desc limit 5;`. Logs: `cd reddit-bot && npx devvit logs PropPredictor`.
+   To send a post right away: `update sub_posts set post_at = now() where id = <id>;`.
+
+The old pull path (`sub_bot_queue` / `sub_bot_done`, the site relay `/api/sub-bot`) is no longer called by the app.
 
 **Local preview, without storing or posting anything:** `python -m scripts.subreddit preview --kind rankings|pieces|roles|cbb_games|discussion|daily [--date D]` writes `data/subreddit/<date>/`.
