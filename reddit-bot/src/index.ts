@@ -30,7 +30,8 @@ async function publish(p: PushedPost): Promise<{ reddit_id: string; url: string 
       const asset = await media.upload({ url: p.images?.[url] ?? url, type: 'image' });
       uploaded.set(url, asset.mediaUrl);
     } catch (e) {
-      console.log(`image upload failed (left out): ${url} ${String(e)}`);
+      // trimmed: the full error carries the upload lease's temporary S3 credentials (reddit/devvit#318)
+      console.log(`image upload failed (left out): ${url} ${String(e).slice(0, 160)}`);
     }
   }
   const base = {
