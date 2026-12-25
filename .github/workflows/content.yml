@@ -247,6 +247,28 @@ jobs:
           # X / Threads / Instagram through Buffer tomorrow morning)
           f=(); [ "$FORCE" = "true" ] && f=(--force)
           python -m scripts.content ncaab --store supabase --date "$DATE" "${f[@]}" || echo "::warning::night NCAAB content failed"
+      # r/PropPredictor bot (2026-12-25): Reddit refused the app's fetch domains, so each results / picks run bakes the
+      # due posts (graphics as data URLs) into reddit-bot/src/queue.json and uploads + installs a new app version; the app's
+      # 15-minute scheduler posts each once (Redis). DEVVIT_AUTH_TOKEN = the contents of ~/.devvit/token (never print it).
+      - uses: actions/setup-node@v4
+        if: always() && contains(fromJSON('["results", "picks"]'), inputs.task)
+        with:
+          node-version: "24"
+      - name: r/PropPredictor bot upload
+        if: always() && contains(fromJSON('["results", "picks"]'), inputs.task)
+        continue-on-error: true
+        timeout-minutes: 8
+        env:
+          DEVVIT_AUTH_TOKEN: ${{ secrets.DEVVIT_AUTH_TOKEN }}
+          DEVVIT_DISABLE_METRICS: "1"
+        run: |
+          [ -n "$DEVVIT_AUTH_TOKEN" ] || { echo "no DEVVIT_AUTH_TOKEN secret: skipped"; exit 0; }
+          n=$(python -m scripts.subreddit bundle | tee /dev/stderr | tail -1)
+          [ "$n" -gt 0 ] 2>/dev/null || { echo "nothing due for r/PropPredictor"; exit 0; }
+          cd reddit-bot
+          npm ci --no-audit --no-fund
+          npx devvit upload </dev/null
+          npx devvit install PropPredictor </dev/null
       - name: Buffer check
         if: always()
         run: |

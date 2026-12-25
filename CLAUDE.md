@@ -357,6 +357,9 @@ Anything tagged **[SP]** in the spec is a placeholder that MUST be re-estimated 
   - **Push since 2026-12-22 (sql/087):** Reddit refused both fetch domains, so pg_cron `nbaprops-sub-bot-push` sends due posts
     (images as data URLs, `sub_posts.images`) to the app's external endpoint (managed token; Vault `devvit_app_token` +
     `devvit_bot_url`). Waits on Reddit granting external-endpoints access (user's form); setup in docs/SUBREDDIT_BOT.md.
+  - **Bundle mode LIVE since 2026-12-25 (user):** content.yml results / picks runs bake the due posts into reddit-bot/src/queue.json
+    (`python -m scripts.subreddit bundle`) and `devvit upload` + `install` (secret DEVVIT_AUTH_TOKEN = ~/.devvit/token); the app's
+    15-min scheduler posts each once (Redis). Rows stay 'queued'; links in `npx devvit logs PropPredictor`.
 
 ## Frontend (separate repo; hosted on Cloudflare Workers since 2026-11-09, Lovable being retired)
 - `jbl2027/hardwood-projection-keeper`, cloned at `C:\Users\lasal\Projects\hardwood-projection-keeper` (readable via
