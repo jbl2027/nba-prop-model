@@ -46,13 +46,7 @@ async function publish(p: PushedPost): Promise<{ reddit_id: string; url: string 
     console.log(`submit with flair failed, retrying without it: ${String(e)}`);
     post = await reddit.submitPost(base);
   }
-  if (p.sticky) {
-    try {
-      await post.sticky(1); // the newest Daily Highlights takes the top slot
-    } catch (e) {
-      console.log(`sticky failed (the app account needs mod permissions): ${String(e)}`);
-    }
-  }
+  // never pinned (user 2026-12-25: pinned posts sit in Community highlights, not the feed)
   return { reddit_id: post.id, url: `https://www.reddit.com${post.permalink}` };
 }
 
@@ -60,7 +54,21 @@ type BundledPost = PushedPost & { post_at: string };
 const STALE_MS = 6 * 3600 * 1000;
 const doneKey = (id: number) => `posted:${id}`;
 
+// One-off (2026-12-25): unpin the first Daily Highlights, which an earlier version pinned.
+async function unpinOnce(): Promise<void> {
+  if (await redis.get('unpinned:1ytfgii')) return;
+  try {
+    const post = await reddit.getPostById('t3_1ytfgii');
+    await post.unsticky();
+    console.log('unpinned t3_1ytfgii');
+  } catch (e) {
+    console.log(`unpin failed: ${String(e)}`);
+  }
+  await redis.set('unpinned:1ytfgii', '1');
+}
+
 export async function postDue(now = Date.now()): Promise<string> {
+  await unpinOnce();
   const out: string[] = [];
   for (const p of bundled as BundledPost[]) {
     const at = Date.parse(p.post_at);

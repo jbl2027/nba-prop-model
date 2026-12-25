@@ -302,7 +302,7 @@ def build_daily(day: dt.date, local: Path | None = None, cbb_only_at: dt.time | 
                site_line("/props", "Full board and the tools behind these:")]
     when = soon(day, cbb_only_at or dt.time(10, 30))
     return queue(day, "daily", f"Daily Highlights · {day_label(day)}: {' + '.join(bits)}", blocks, when,
-                 sticky=True, local=local)
+                 local=local)
 
 
 # ---------------------------------------------------------------- Monday: college power rankings
