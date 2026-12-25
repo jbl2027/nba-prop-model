@@ -13,13 +13,33 @@
       }
     }
   },
+  "scheduler": {
+    "tasks": {
+      "post-due": {
+        "endpoint": "/internal/scheduler/post-due",
+        "cron": "*/15 * * * *"
+      }
+    }
+  },
+  "menu": {
+    "items": [
+      {
+        "label": "PropPredictor bot: post what's due now",
+        "description": "Posts any bundled PropPredictor post whose time has come (the bot also checks every 15 minutes).",
+        "location": "subreddit",
+        "forUserType": "moderator",
+        "endpoint": "/internal/menu/post-now"
+      }
+    ]
+  },
   "scripts": {
     "build": "vite build",
     "dev": "vite build --watch"
   },
   "permissions": {
     "reddit": true,
-    "media": true
+    "media": true,
+    "redis": true
   },
   "dev": {
     "subreddit": "proppredictorbot_dev"

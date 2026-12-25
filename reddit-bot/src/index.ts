@@ -1,10 +1,14 @@
-// r/PropPredictor bot (2026-12-14; push since 2026-12-22): Supabase pushes each due post (sql/087
-// ops.sub_bot_push_tick, every 5 minutes) to this app's external endpoint with a managed token. The app uploads the
-// graphics (sent as data URLs, so it fetches nothing: Reddit refused our fetch domains), submits the rich-text post and
-// answers with its id + link. Posts are written by nbaprops/content/subreddit.py. Plan: docs/SUBREDDIT_BOT.md.
+// r/PropPredictor bot (2026-12-14). Reddit refused our fetch domains, so the app fetches nothing. Two ways in:
+//  1. BUNDLE (live since 2026-12-25): content.yml writes the day's posts into src/queue.json (python -m scripts.subreddit
+//     bundle, graphics as data URLs) and uploads + installs a new app version. Every 15 minutes the scheduler posts each
+//     bundled post whose post_at has come (at most 6 h late), once: Redis remembers what was posted.
+//  2. PUSH (sql/087, waits on Reddit granting external endpoints): Supabase sends a due post to /external/post.
+// Posts are written by nbaprops/content/subreddit.py. Plan: docs/SUBREDDIT_BOT.md.
 import { Hono } from 'hono';
 import { serve } from '@hono/node-server';
-import { createServer, getServerPort, media, reddit } from '@devvit/web/server';
+import { createServer, getServerPort, media, reddit, redis } from '@devvit/web/server';
+import type { MenuItemRequest, UiResponse } from '@devvit/web/shared';
+import bundled from './queue.json';
 import { imageUrls, toRichText, type Block } from './richtext';
 
 const SUBREDDIT = 'PropPredictor';
@@ -52,7 +56,54 @@ async function publish(p: PushedPost): Promise<{ reddit_id: string; url: string 
   return { reddit_id: post.id, url: `https://www.reddit.com${post.permalink}` };
 }
 
+type BundledPost = PushedPost & { post_at: string };
+const STALE_MS = 6 * 3600 * 1000;
+const doneKey = (id: number) => `posted:${id}`;
+
+export async function postDue(now = Date.now()): Promise<string> {
+  const out: string[] = [];
+  for (const p of bundled as BundledPost[]) {
+    const at = Date.parse(p.post_at);
+    if (!(at <= now) || now - at > STALE_MS) continue;
+    if (await redis.get(doneKey(p.id))) continue;
+    // claim first so an overlapping tick can't post it twice; a failure releases the claim for the next tick
+    const claimed = await redis.set(doneKey(p.id), 'posting', { nx: true });
+    if (!claimed) continue;
+    try {
+      const r = await publish(p);
+      await redis.set(doneKey(p.id), r.url);
+      out.push(`${p.kind}: ${r.url}`);
+    } catch (e) {
+      await redis.del(doneKey(p.id));
+      console.log(`post ${p.id} (${p.kind}) failed: ${String(e)}`);
+      out.push(`${p.kind}: failed`);
+    }
+    if (out.length >= 2) break; // at most 2 posts per tick
+  }
+  return out.length ? out.join('; ') : 'nothing due';
+}
+
 const app = new Hono();
+
+app.post('/internal/scheduler/post-due', async (c) => {
+  try {
+    console.log(`post-due: ${await postDue()}`);
+  } catch (e) {
+    console.log(`post-due error: ${String(e)}`);
+  }
+  return c.json({}, 200);
+});
+
+app.post('/internal/menu/post-now', async (c) => {
+  await c.req.json<MenuItemRequest>();
+  let msg: string;
+  try {
+    msg = await postDue();
+  } catch (e) {
+    msg = `Error: ${String(e)}`;
+  }
+  return c.json<UiResponse>({ showToast: msg.slice(0, 200) }, 200);
+});
 
 // External endpoint (devvit.json server.externalEndpoints.post, global scope): Reddit checks the managed token in the
 // Authorization header before this runs; requests execute as the app account.

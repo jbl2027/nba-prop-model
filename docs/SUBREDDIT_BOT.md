@@ -81,6 +81,14 @@ User, 2026-12-14: build the bot, post good consistent content to r/PropPredictor
 - **Post performance:** read engagement back through the app.
 
 ## Setup (one time)
+**Live since 2026-12-25: BUNDLE mode.** Each content.yml results / picks run runs `python -m scripts.subreddit bundle`
+(queued posts due from 6 h ago to 24 h ahead, graphics as data URLs) into `reddit-bot/src/queue.json`, then
+`devvit upload` + `devvit install PropPredictor` with secret DEVVIT_AUTH_TOKEN (the contents of `~/.devvit/token`;
+the CLI refreshes it). The app's 15-minute scheduler posts each due post once (Redis key `posted:<id>`). sub_posts rows
+stay 'queued' (the app can't report back); the links are in `npx devvit logs PropPredictor`. Before switching to PUSH
+(below), mark the already-posted rows posted so they don't go out twice. Known issue 2026-12-25: Reddit's media service
+failed every image upload on @devvit 0.15.8 (internal parse error); upgraded to 0.15.9.
+
 Since 2026-12-22 the bot works by PUSH. Reddit refused the Devvit fetch allowlist for both supabase.co and
 theproppredictor.com (Reddit never approves personal domains), so the app makes no outbound requests. Supabase pg_cron
 `nbaprops-sub-bot-push` (sql/087, every 5 min) sends each due post to the app's external endpoint with a managed
