@@ -247,15 +247,15 @@ jobs:
           # X / Threads / Instagram through Buffer tomorrow morning)
           f=(); [ "$FORCE" = "true" ] && f=(--force)
           python -m scripts.content ncaab --store supabase --date "$DATE" "${f[@]}" || echo "::warning::night NCAAB content failed"
-      # r/PropPredictor bot (2026-12-25): Reddit refused the app's fetch domains, so each results / picks run bakes the
+      # r/PropPredictor bot (2026-12-25): Reddit refused the app's fetch domains, so each results / shortlist / picks / buffer / ncaab-night run bakes the
       # due posts (graphics as data URLs) into reddit-bot/src/queue.json and uploads + installs a new app version; the app's
       # 15-minute scheduler posts each once (Redis). DEVVIT_AUTH_TOKEN = the contents of ~/.devvit/token (never print it).
       - uses: actions/setup-node@v4
-        if: always() && contains(fromJSON('["results", "picks"]'), inputs.task)
+        if: always() && contains(fromJSON('["results", "shortlist", "picks", "buffer", "ncaab-night"]'), inputs.task)
         with:
           node-version: "24"
       - name: r/PropPredictor bot upload
-        if: always() && contains(fromJSON('["results", "picks"]'), inputs.task)
+        if: always() && contains(fromJSON('["results", "shortlist", "picks", "buffer", "ncaab-night"]'), inputs.task)
         continue-on-error: true
         timeout-minutes: 8
         env:
