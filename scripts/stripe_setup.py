@@ -60,7 +60,11 @@ COUPONS = {
     # (a month of a monthly plan, or the whole first year of a yearly plan); not the $1 trial fee (Pro / Sharp only).
     "pp_holiday_20": {"name": "Holiday 20% off (first charge)", "percent_off": 20, "duration": "repeating",
                       "duration_in_months": 1},
+    # New Year code (user 2027-01-01): same terms as HOLIDAY20, for the free-user email of 1/2
+    "pp_newyear_20": {"name": "New Year 20% off (first charge)", "percent_off": 20, "duration": "repeating",
+                      "duration_in_months": 1},
 }
+NEWYEAR_EXPIRES_AT = int(datetime(2027, 1, 4, 23, 59, tzinfo=ZoneInfo("America/New_York")).timestamp())
 HOLIDAY_EXPIRES_AT = int(datetime(2027, 1, 1, 23, 59, tzinfo=ZoneInfo("America/New_York")).timestamp())
 PROMOS = [  # coupon, code, extra params
     ("pp_waitlist_50", "FOUNDING50", {"expires_at": EXPIRES_AT,
@@ -69,6 +73,8 @@ PROMOS = [  # coupon, code, extra params
                                     "restrictions[first_time_transaction]": "true"}),
     ("pp_owner_test", None, {"max_redemptions": 1, "expires_at": EXPIRES_AT}),  # code = random, printed once
     ("pp_holiday_20", "HOLIDAY20", {"expires_at": HOLIDAY_EXPIRES_AT,
+                                     "restrictions[first_time_transaction]": "true"}),
+    ("pp_newyear_20", "NEWYEAR20", {"expires_at": NEWYEAR_EXPIRES_AT,
                                      "restrictions[first_time_transaction]": "true"}),
 ]
 WEBHOOK_EVENTS = ["checkout.session.completed", "customer.subscription.created", "customer.subscription.updated",
